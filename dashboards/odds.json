@@ -1,0 +1,28 @@
+{
+  "title": "Odds",
+  "widgets": [
+    {
+      "id": "nfl",
+      "type": "odds",
+      "x": 0,
+      "y": 0,
+      "w": 7,
+      "h": 8,
+      "settings": {
+        "source": "odds_nfl"
+      }
+    },
+    {
+      "id": "nba",
+      "type": "odds",
+      "x": 7,
+      "y": 0,
+      "w": 5,
+      "h": 8,
+      "settings": {
+        "source": "odds_nba"
+      }
+    }
+  ],
+  "theme": "aurora"
+}

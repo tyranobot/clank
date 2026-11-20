@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- App icon: the letter C as a robot's head. Rebuild the PNGs after editing:
+       inkscape client/icon.svg -o client/icon-512.png -w 512
+       inkscape client/icon.svg -o client/icon-180.png -w 180 -->
+<rect width="512" height="512" fill="#0d1014"/>
+<path d="M 367.5 175.6 A 150 150 0 1 0 367.5 376.4" fill="none" stroke="#e6ebf0" stroke-width="54" stroke-linecap="round"/>
+<circle cx="210" cy="276" r="29" fill="#f5b04f"/>
+<circle cx="296" cy="276" r="29" fill="#f5b04f"/>
+<line x1="256" y1="99" x2="256" y2="66" stroke="#e6ebf0" stroke-width="16" stroke-linecap="round"/>
+<circle cx="256" cy="52" r="20" fill="#f5b04f"/>
+</svg>

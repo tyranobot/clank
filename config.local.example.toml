@@ -1,0 +1,25 @@
+# Copy to config.local.toml and fill in. That file is git-ignored; everything in
+# it is merged over config.toml.
+
+[server]
+# Add this machine's Tailscale address (tailscale ip -4) to reach the display
+# from other devices, and list the devices allowed to connect.
+# hosts = ["127.0.0.1", "100.x.y.z"]
+# allowed_clients = ["127.0.0.1", "100.a.b.c"]
+
+[variables]
+# Turns the weather source on.
+# latitude = 00.00
+# longitude = 00.00
+
+# Google Calendar: Settings > your calendar > "Secret address in iCal format".
+# Treat it like a password.
+# calendar_url = "https://calendar.google.com/calendar/ical/.../basic.ics"
+
+# The Odds API key (the-odds-api.com), for the odds_* sources.
+# odds_api_key = "..."
+
+[sources.branches]
+# Folders to search for git repositories, and/or explicit repository paths.
+scan_dirs = ["~/code"]
+# repos = ["~/code/some-repo"]

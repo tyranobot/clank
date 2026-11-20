@@ -1,0 +1,669 @@
+/* Widget board: a 12 x 8 grid of widgets, plus its edit mode, sheets and the
+   building blocks widgets share. Widget-specific styles live with each widget. */
+
+#grid {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  grid-template-rows: repeat(8, minmax(0, 1fr));
+  gap: 0.8rem;
+  box-sizing: border-box;
+  height: 100%;
+  /* The bottom margin is where the shell page puts its dots and talk button. */
+  padding: 1rem 1rem max(2.4rem, 48px);
+}
+
+button {
+  color: inherit;
+  font: inherit;
+}
+
+/* Widgets */
+
+.widget {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0.9rem 1.1rem;
+}
+
+.widget-title {
+  flex: none;
+  margin-bottom: 0.6rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.widget-body {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: none;
+  container-type: size;
+}
+
+.widget-body::-webkit-scrollbar {
+  display: none;
+}
+
+.widget-tools,
+.resize-handle,
+.move-grip {
+  display: none;
+}
+
+.line-icon {
+  display: block;
+  width: 1.15em;
+  height: 1.15em;
+  margin: auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* Building blocks for widgets */
+
+.message {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  text-align: center;
+}
+
+.list-row {
+  display: flex;
+  align-items: baseline;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0.5rem 0;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: none;
+  font-size: 0.95rem;
+  line-height: 1.35;
+  text-align: left;
+}
+
+.list-row:first-child {
+  border-top: 0;
+  padding-top: 0;
+}
+
+button.list-row {
+  cursor: pointer;
+}
+
+button.list-row:active {
+  opacity: 0.6;
+}
+
+.figure {
+  flex: none;
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.grow {
+  flex: 1;
+  min-width: 0;
+}
+
+.clamp {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.aside,
+.muted {
+  color: var(--muted);
+}
+
+.aside {
+  flex: none;
+  font-size: 0.8rem;
+  white-space: nowrap;
+}
+
+.summary-note {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.good {
+  color: #7fd49b;
+}
+
+.bad {
+  color: #f08a7c;
+}
+
+.button,
+.icon-button {
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  cursor: pointer;
+}
+
+.button {
+  padding: 0.45rem 1rem;
+  font-size: 0.9rem;
+}
+
+.button.primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #1a1206;
+  font-weight: 600;
+}
+
+.button.danger {
+  border-color: #f08a7c;
+  color: #f08a7c;
+}
+
+.button:disabled {
+  opacity: 0.5;
+}
+
+.icon-button {
+  width: max(2rem, 34px);
+  height: max(2rem, 34px);
+  padding: 0;
+  font-size: 0.9rem;
+  line-height: 1;
+}
+
+.button-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.6rem;
+}
+
+/* Edit mode */
+
+#toolbar {
+  position: fixed;
+  left: 50%;
+  bottom: max(2.6rem, 52px);
+  z-index: 5;
+  display: flex;
+  gap: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: #0b0d10ee;
+  transform: translateX(-50%);
+}
+
+.editing #grid {
+  padding-bottom: max(6rem, 112px);
+}
+
+.editing .widget {
+  outline: 1px dashed #4a5563;
+  cursor: grab;
+  touch-action: none;
+}
+
+.editing .widget.dragging {
+  z-index: 2;
+  outline: 2px solid var(--accent);
+  cursor: grabbing;
+}
+
+.editing .widget-body,
+.editing .widget-title {
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.editing .widget-tools {
+  position: absolute;
+  top: 0.4rem;
+  right: max(2.2rem, 42px);
+  z-index: 4;
+  display: flex;
+  gap: 0.4rem;
+}
+
+.editing .resize-handle {
+  position: absolute;
+  z-index: 3;
+  display: block;
+  width: max(1.8rem, 36px);
+  height: max(1.8rem, 36px);
+  border: 0 solid var(--accent);
+  touch-action: none;
+}
+
+.resize-handle.nw {
+  top: 0;
+  left: 0;
+  border-width: 3px 0 0 3px;
+  border-top-left-radius: 1.1rem;
+  cursor: nwse-resize;
+}
+
+.resize-handle.ne {
+  top: 0;
+  right: 0;
+  border-width: 3px 3px 0 0;
+  border-top-right-radius: 1.1rem;
+  cursor: nesw-resize;
+}
+
+.resize-handle.sw {
+  bottom: 0;
+  left: 0;
+  border-width: 0 0 3px 3px;
+  border-bottom-left-radius: 1.1rem;
+  cursor: nesw-resize;
+}
+
+.resize-handle.se {
+  right: 0;
+  bottom: 0;
+  border-width: 0 3px 3px 0;
+  border-bottom-right-radius: 1.1rem;
+  cursor: nwse-resize;
+}
+
+/* Sheets: settings, pickers and widget detail views */
+
+#sheet {
+  position: fixed;
+  inset: 0;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1.2rem;
+  background: rgb(0 0 0 / 0.6);
+}
+
+.sheet-panel {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: min(100%, 34rem);
+  max-height: 100%;
+  padding: 1.2rem 1.4rem;
+  border: 1px solid var(--line);
+  border-radius: 1.2rem;
+  background: var(--surface);
+}
+
+#sheet.wide .sheet-panel {
+  width: min(100%, 52rem);
+}
+
+.sheet-header {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  margin-bottom: 1rem;
+}
+
+.sheet-header h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+#sheet-content {
+  min-height: 0;
+  overflow-y: auto;
+  font-size: 0.95rem;
+  line-height: 1.45;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.6rem 0;
+  border-top: 1px solid var(--line);
+}
+
+.field:first-child {
+  border-top: 0;
+}
+
+.field.stacked {
+  flex-direction: column;
+  align-items: stretch;
+  gap: 0.4rem;
+}
+
+.field input[type="text"],
+.field input[type="number"],
+.field input[type="datetime-local"],
+.field select,
+.field textarea,
+.text-input {
+  box-sizing: border-box;
+  min-width: 0;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.6rem;
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.field input[type="text"],
+.field select {
+  width: 55%;
+}
+
+.field input[type="number"] {
+  width: 6rem;
+}
+
+.field textarea {
+  width: 100%;
+  min-height: 8rem;
+  font-family: ui-monospace, monospace;
+  font-size: 0.85rem;
+}
+
+.field input[type="checkbox"] {
+  width: 1.3rem;
+  height: 1.3rem;
+  accent-color: var(--accent);
+}
+
+.field .hint {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem 1rem;
+}
+
+.choices label {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+.palette {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(13rem, 1fr));
+  gap: 0.7rem;
+}
+
+.palette button {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  padding: 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.9rem;
+  background: var(--bg);
+  text-align: left;
+  cursor: pointer;
+}
+
+.palette .name {
+  font-weight: 600;
+}
+
+.palette .about {
+  margin-top: 0.15rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.3;
+}
+
+.detail-table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.detail-table th,
+.detail-table td {
+  padding: 0.45rem 0.6rem 0.45rem 0;
+  border-top: 1px solid var(--line);
+  text-align: left;
+  font-weight: 400;
+}
+
+.detail-table th {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+#toast {
+  position: fixed;
+  left: 50%;
+  bottom: max(6.4rem, 120px);
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.6rem 1rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.9rem;
+  transform: translateX(-50%);
+}
+
+#toast button {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* Portrait screens: widgets stack in reading order and the page scrolls. */
+
+@media (orientation: portrait) {
+  html,
+  body {
+    height: auto;
+    overflow-y: auto;
+  }
+
+  #grid {
+    display: flex;
+    flex-direction: column;
+    height: auto;
+  }
+
+  .widget {
+    flex: none;
+    height: calc(var(--rows) * 5.5rem);
+  }
+
+  /* Stacked widgets scroll with a touch; only the grip and the corner drag. */
+  .editing .widget {
+    cursor: default;
+    touch-action: pan-y;
+  }
+
+  .editing .move-grip {
+    display: grid;
+  }
+
+  /* Stacked widgets only change height, so the bottom corners are enough. */
+  .editing .resize-handle.nw,
+  .editing .resize-handle.ne {
+    display: none;
+  }
+}
+
+/* Edit mode extras */
+
+.move-grip {
+  place-items: center;
+  width: max(2rem, 34px);
+  height: max(2rem, 34px);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 0.9rem;
+  cursor: grab;
+  touch-action: none;
+}
+
+.drop-target {
+  border: 2px dashed var(--accent);
+  border-radius: 1.1rem;
+  background: rgb(255 255 255 / 0.04);
+  pointer-events: none;
+}
+
+.editing .widget.dragging {
+  box-shadow: 0 1.2rem 3rem rgb(0 0 0 / 0.55);
+  opacity: 0.92;
+}
+
+/* ---- Look and motion ---- */
+
+/* Slow-drifting glow behind the widgets; each theme sets its two colours. */
+body {
+  --glow-a: rgb(242 178 92 / 0.2);
+  --glow-b: rgb(95 140 240 / 0.2);
+}
+
+body[data-theme="aurora"] {
+  --glow-a: rgb(95 208 150 / 0.22);
+  --glow-b: rgb(160 120 245 / 0.22);
+}
+
+body[data-theme="sunset"] {
+  --glow-a: rgb(245 140 80 / 0.24);
+  --glow-b: rgb(240 100 160 / 0.2);
+}
+
+body[data-theme="ocean"] {
+  --glow-a: rgb(70 200 200 / 0.2);
+  --glow-b: rgb(70 120 235 / 0.24);
+}
+
+body[data-theme="plain"] {
+  --glow-a: transparent;
+  --glow-b: transparent;
+}
+
+body::before {
+  content: "";
+  position: fixed;
+  inset: -25%;
+  z-index: -1;
+  background:
+    radial-gradient(38% 42% at 24% 28%, var(--glow-a), transparent 70%),
+    radial-gradient(42% 46% at 78% 72%, var(--glow-b), transparent 70%);
+  animation: drift 36s ease-in-out infinite alternate;
+  pointer-events: none;
+}
+
+@keyframes drift {
+  from { transform: translate(-4%, -3%) rotate(0deg) scale(1); }
+  to { transform: translate(5%, 4%) rotate(14deg) scale(1.12); }
+}
+
+.widget {
+  border: 1px solid rgb(255 255 255 / 0.06);
+  background: linear-gradient(160deg, rgb(30 36 44 / 0.82), rgb(18 22 28 / 0.86));
+  box-shadow: 0 0.5rem 1.6rem rgb(0 0 0 / 0.28);
+  animation: rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  animation-delay: calc(var(--index, 0) * 70ms);
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(1rem) scale(0.97); }
+}
+
+.widget-title {
+  color: var(--accent);
+}
+
+/* Things you can tap give a little under the finger. */
+button.list-row,
+.palette button,
+.button,
+.icon-button {
+  transition: transform 0.12s ease, opacity 0.12s ease, background 0.2s ease;
+}
+
+button.list-row:active,
+.palette button:active,
+.button:active,
+.icon-button:active {
+  transform: scale(0.97);
+}
+
+@keyframes fade-in {
+  from { opacity: 0; transform: translateY(0.3rem); }
+}
+
+.sheet-panel {
+  animation: sheet-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes sheet-in {
+  from { opacity: 0; transform: translateY(1.5rem) scale(0.97); }
+}
+
+#sheet {
+  animation: fade 0.2s ease;
+}
+
+#toast {
+  animation: toast-in 0.25s ease;
+}
+
+@keyframes toast-in {
+  from { opacity: 0; transform: translate(-50%, 0.8rem); }
+}
+
+@keyframes fade {
+  from { opacity: 0; }
+}
+
+@keyframes pulse {
+  50% { opacity: 0.35; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before {
+    animation: none !important;
+    transition: none !important;
+  }
+}

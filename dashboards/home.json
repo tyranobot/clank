@@ -1,0 +1,55 @@
+{
+  "title": "Home",
+  "widgets": [
+    {
+      "id": "clock",
+      "type": "clock",
+      "x": 0,
+      "y": 0,
+      "w": 7,
+      "h": 3,
+      "settings": {}
+    },
+    {
+      "id": "weather",
+      "type": "weather",
+      "x": 7,
+      "y": 0,
+      "w": 5,
+      "h": 2,
+      "settings": {}
+    },
+    {
+      "id": "agenda",
+      "type": "calendar",
+      "x": 7,
+      "y": 2,
+      "w": 5,
+      "h": 4,
+      "settings": {
+        "title": "Coming up"
+      }
+    },
+    {
+      "id": "branches",
+      "type": "branches",
+      "x": 0,
+      "y": 3,
+      "w": 7,
+      "h": 3,
+      "settings": {
+        "show": "all"
+      }
+    },
+    {
+      "id": "ticker",
+      "type": "ticker",
+      "x": 0,
+      "y": 6,
+      "w": 12,
+      "h": 2,
+      "settings": {}
+    }
+  ],
+  "theme": "midnight"
+}

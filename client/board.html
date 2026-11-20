@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Dashboard</title>
+  <link rel="stylesheet" href="/client/dashboard.css">
+  <link rel="stylesheet" href="/client/board.css">
+</head>
+<body>
+  <main id="grid"></main>
+
+  <nav id="toolbar" hidden>
+    <button type="button" class="button" id="add-widget">+ Add widget</button>
+    <button type="button" class="button" id="board-settings">Dashboard</button>
+    <button type="button" class="button primary" id="edit-done">Done</button>
+  </nav>
+
+  <div id="sheet" hidden>
+    <div class="sheet-panel" role="dialog" aria-modal="true">
+      <header class="sheet-header">
+        <h2 id="sheet-title"></h2>
+        <button type="button" class="icon-button" id="sheet-close" aria-label="Close"></button>
+      </header>
+      <div id="sheet-content"></div>
+    </div>
+  </div>
+
+  <div id="toast" role="status" hidden></div>
+
+  <script src="/client/dashboard.js"></script>
+  <script src="/client/board.js"></script>
+</body>
+</html>

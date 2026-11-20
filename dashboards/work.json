@@ -1,0 +1,37 @@
+{
+  "title": "Work",
+  "widgets": [
+    {
+      "id": "branches",
+      "type": "branches",
+      "x": 0,
+      "y": 0,
+      "w": 7,
+      "h": 8,
+      "settings": {
+        "show": "all"
+      }
+    },
+    {
+      "id": "agenda",
+      "type": "calendar",
+      "x": 7,
+      "y": 0,
+      "w": 5,
+      "h": 4,
+      "settings": {
+        "days": 3
+      }
+    },
+    {
+      "id": "todo",
+      "type": "todo",
+      "x": 7,
+      "y": 4,
+      "w": 5,
+      "h": 4,
+      "settings": {}
+    }
+  ],
+  "theme": "ocean"
+}

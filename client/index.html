@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#0b0d10">
+  <meta name="apple-mobile-web-app-title" content="Clank">
+  <link rel="manifest" href="/client/manifest.json">
+  <link rel="apple-touch-icon" href="/client/icon-180.png">
+  <title>Clank</title>
+  <link rel="stylesheet" href="/client/client.css">
+</head>
+<body>
+  <main id="track" aria-label="Dashboards"></main>
+  <div id="status" role="status" hidden>Reconnecting…</div>
+
+  <!-- What Clank heard and says, as captions over the bottom of the screen. -->
+  <aside id="answer" aria-live="polite" hidden>
+    <p id="answer-heard"></p>
+    <p id="answer-reply"></p>
+  </aside>
+
+  <!-- The strip under the dashboards: one dot per dashboard, then the talk button. -->
+  <footer id="dock">
+    <nav id="dots" aria-label="Dashboard picker"></nav>
+    <button type="button" id="talk" data-state="idle" aria-label="Talk to Clank" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M6 11a6 6 0 0 0 12 0 M12 17v4 M9 21h6"/>
+      </svg>
+    </button>
+  </footer>
+
+  <script src="/client/client.js"></script>
+</body>
+</html>

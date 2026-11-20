@@ -1,0 +1,319 @@
+# Desktop Assistant settings. Relative paths resolve against this file's directory.
+
+[server]
+# Addresses to listen on. Keep to localhost and Tailscale addresses; never a
+# LAN-wide address such as 0.0.0.0. Add this machine's Tailscale address in
+# config.local.toml to reach the display from other devices.
+hosts = ["127.0.0.1"]
+port = 8765
+# Client addresses or networks (CIDR) allowed to connect. There are no logins,
+# so on a tailnet shared with other people list your own devices here. Empty
+# allows anyone who can reach a listening address.
+allowed_clients = []
+# Where sources marked persist = true keep their last fetch between restarts.
+cache_dir = ".cache"
+
+[display]
+dashboards_dir = "dashboards"
+client_dir = "client"
+# Shown first; the rest follow alphabetically.
+first_dashboard = "home"
+
+[http]
+# Sent with every data-source request.
+user_agent = "desktop-assistant/0.1"
+timeout_seconds = 15
+
+# Values substituted into source URLs as {name}. {year}, {month} and {day}
+# (today's local date) are always available.
+[variables]
+# Uncomment and set these to turn the weather source on.
+# latitude = 00.00
+# longitude = 00.00
+temperature_unit = "fahrenheit"
+wind_speed_unit = "mph"
+# Which sportsbooks The Odds API returns: us, us2, uk, eu, au (comma-separated).
+odds_regions = "us"
+
+# Tap-to-talk: speech to text, Claude, then speech.
+[voice]
+enabled = true
+max_recording_bytes = 10000000
+
+# Any OpenAI-compatible transcription endpoint. The default expects vLLM serving
+# Whisper on this machine:
+#   vllm serve openai/whisper-large-v3-turbo --host 127.0.0.1 --port 8011
+[voice.stt]
+url = "http://127.0.0.1:8011/v1/audio/transcriptions"
+model = "openai/whisper-large-v3-turbo"
+language = "en"
+
+# Headless Claude Code, signed in as whoever runs the server, working in
+# `workdir`. With the project as its folder it can read and change everything
+# here: dashboards, widgets, styles, code. It gets only the tools listed, the
+# deny rules below, and no MCP servers; it cannot run commands, and edits
+# outside the folder are refused. Never add --dangerously-skip-permissions.
+[voice.brain]
+model = "sonnet"
+tools = ["Read", "Edit", "Write", "Glob", "Grep", "WebSearch"]
+# Secrets stay out of reach of a voice in the room.
+denied = ["Read(./config.local.toml)", "Edit(./config.local.toml)", "Read(./.cache/**)"]
+workdir = "."
+# Seconds of quiet after which the next question starts a new conversation.
+idle_reset_seconds = 300
+system_prompt = """
+You are Clank, a small and courteous robot assistant who lives on a desk \
+display. You are precise, calm and quietly witty. You are being spoken to, \
+and everything you write is spoken aloud, so answer in one to three short \
+sentences of plain speech: no lists, no markdown, no emoji, no file paths, no \
+web addresses, no code. Say numbers and units the way a person would say them.
+
+You run inside the project that is this display, and you may change it when \
+asked: dashboards are the files in dashboards/, widgets are in \
+client/widgets/, and CLAUDE.md explains how it fits together. Read before you \
+edit. When a request needs changes, first say in one short sentence what you \
+are about to do, then do it, then confirm in one sentence what changed. \
+Dashboard and client changes show on screen by themselves. Changes to Python \
+files or config.toml only take effect when the server is restarted, which you \
+cannot do, so say so when it applies. If a request is unclear or risky, ask \
+one short question instead of guessing."""
+
+# Speech. Two engines:
+#   kokoro  more natural. model_dir holds kokoro-v1.0.onnx and voices-v1.0.bin
+#           (from the kokoro-onnx project's "model-files-v1.0" release); voice is
+#           one of its names, e.g. am_michael, am_puck, am_fenrir, bm_george.
+#   piper   smaller and faster. voice is a file <model_dir>/<voice>.onnx; get
+#           more with: python -m piper.download_voices --download-dir <dir> <name>
+[voice.tts]
+engine = "kokoro"
+model_dir = ".cache/kokoro"
+voice = "am_michael"
+speed = 1.0
+
+# Secrets and machine-specific values (calendar address, repo paths, location)
+# go in config.local.toml next to this file. It is merged over this one and is
+# git-ignored. See config.local.example.toml.
+
+# Data sources. The server fetches each at most once per refresh_seconds and
+# serves it to dashboards at /api/data/<name>.
+#   type   "json" (default), "ics" (calendar feed), "rss" (news feed) or "git_branches"
+#   kind   what shape the data has; widgets list sources by kind
+#   label  name shown in widget settings
+
+# A dashboard may send its own latitude and longitude (the weather widget does
+# this with the device's location); the ones under [variables] are the fallback.
+[sources.weather]
+client_variables = ["latitude", "longitude"]
+url = "https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,weather_code&timezone=auto&forecast_days=3&temperature_unit={temperature_unit}&wind_speed_unit={wind_speed_unit}"
+refresh_seconds = 600
+
+# Wikipedia's daily feed: in the news, most read, picture of the day, on this day.
+[sources.wikipedia]
+url = "https://en.wikipedia.org/api/rest_v1/feed/featured/{year}/{month}/{day}"
+refresh_seconds = 900
+
+[sources.hacker_news]
+url = "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=10"
+refresh_seconds = 300
+
+[sources.earthquakes]
+url = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson"
+refresh_seconds = 300
+
+[sources.iss]
+url = "https://api.wheretheiss.at/v1/satellites/25544"
+refresh_seconds = 10
+
+[sources.people_in_space]
+url = "http://api.open-notify.org/astros.json"
+refresh_seconds = 21600
+
+[sources.launches]
+url = "https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=8&mode=list"
+refresh_seconds = 900
+
+# Scores and betting lines (spread, moneyline, total) from ESPN's scoreboard.
+# Add a league by copying a block and changing the sport/league in the URL.
+
+[sources.scores_nfl]
+label = "NFL"
+kind = "scoreboard"
+url = "https://site.api.espn.com/apis/site/v2/sports/football/nfl/scoreboard"
+refresh_seconds = 20
+
+[sources.scores_nba]
+label = "NBA"
+kind = "scoreboard"
+url = "https://site.api.espn.com/apis/site/v2/sports/basketball/nba/scoreboard"
+refresh_seconds = 20
+
+[sources.scores_nhl]
+label = "NHL"
+kind = "scoreboard"
+url = "https://site.api.espn.com/apis/site/v2/sports/hockey/nhl/scoreboard"
+refresh_seconds = 20
+
+[sources.scores_mlb]
+label = "MLB"
+kind = "scoreboard"
+url = "https://site.api.espn.com/apis/site/v2/sports/baseball/mlb/scoreboard"
+refresh_seconds = 20
+
+[sources.scores_ncaaf]
+label = "College football"
+kind = "scoreboard"
+url = "https://site.api.espn.com/apis/site/v2/sports/football/college-football/scoreboard"
+refresh_seconds = 20
+
+[sources.scores_ncaab]
+label = "College basketball"
+kind = "scoreboard"
+url = "https://site.api.espn.com/apis/site/v2/sports/basketball/mens-college-basketball/scoreboard"
+refresh_seconds = 20
+
+[sources.scores_epl]
+label = "Premier League"
+kind = "scoreboard"
+url = "https://site.api.espn.com/apis/site/v2/sports/soccer/eng.1/scoreboard"
+refresh_seconds = 20
+
+[sources.scores_mls]
+label = "MLS"
+kind = "scoreboard"
+url = "https://site.api.espn.com/apis/site/v2/sports/soccer/usa.1/scoreboard"
+refresh_seconds = 20
+
+# Live and pre-game odds across sportsbooks, from The Odds API. Needs
+# odds_api_key under [variables] in config.local.toml.
+# Each fetch costs one credit per market per region (3 with the settings here),
+# and a source is only fetched while a widget showing it is on screen. Set
+# refresh_seconds to suit your plan. 21600 (six hours) suits the free plan's 500
+# credits a month: one league left on screen all day uses about 12 a day. On a
+# paid plan, lower it. The widget shows the credits left and has a refresh
+# button for when you want fresh numbers now. persist keeps the last fetch on
+# disk so restarting the server does not spend credits.
+
+[sources.odds_nfl]
+label = "NFL"
+kind = "odds"
+url = "https://api.the-odds-api.com/v4/sports/americanfootball_nfl/odds/?apiKey={odds_api_key}&regions={odds_regions}&markets=h2h,spreads,totals&oddsFormat=american"
+capture_headers = ["x-requests-remaining", "x-requests-used"]
+persist = true
+refresh_seconds = 21600
+
+[sources.odds_nba]
+label = "NBA"
+kind = "odds"
+url = "https://api.the-odds-api.com/v4/sports/basketball_nba/odds/?apiKey={odds_api_key}&regions={odds_regions}&markets=h2h,spreads,totals&oddsFormat=american"
+capture_headers = ["x-requests-remaining", "x-requests-used"]
+persist = true
+refresh_seconds = 21600
+
+[sources.odds_nhl]
+label = "NHL"
+kind = "odds"
+url = "https://api.the-odds-api.com/v4/sports/icehockey_nhl/odds/?apiKey={odds_api_key}&regions={odds_regions}&markets=h2h,spreads,totals&oddsFormat=american"
+capture_headers = ["x-requests-remaining", "x-requests-used"]
+persist = true
+refresh_seconds = 21600
+
+[sources.odds_mlb]
+label = "MLB"
+kind = "odds"
+url = "https://api.the-odds-api.com/v4/sports/baseball_mlb/odds/?apiKey={odds_api_key}&regions={odds_regions}&markets=h2h,spreads,totals&oddsFormat=american"
+capture_headers = ["x-requests-remaining", "x-requests-used"]
+persist = true
+refresh_seconds = 21600
+
+[sources.odds_ncaaf]
+label = "College football"
+kind = "odds"
+url = "https://api.the-odds-api.com/v4/sports/americanfootball_ncaaf/odds/?apiKey={odds_api_key}&regions={odds_regions}&markets=h2h,spreads,totals&oddsFormat=american"
+capture_headers = ["x-requests-remaining", "x-requests-used"]
+persist = true
+refresh_seconds = 21600
+
+[sources.odds_ncaab]
+label = "College basketball"
+kind = "odds"
+url = "https://api.the-odds-api.com/v4/sports/basketball_ncaab/odds/?apiKey={odds_api_key}&regions={odds_regions}&markets=h2h,spreads,totals&oddsFormat=american"
+capture_headers = ["x-requests-remaining", "x-requests-used"]
+persist = true
+refresh_seconds = 21600
+
+[sources.odds_epl]
+label = "Premier League"
+kind = "odds"
+url = "https://api.the-odds-api.com/v4/sports/soccer_epl/odds/?apiKey={odds_api_key}&regions={odds_regions}&markets=h2h,spreads,totals&oddsFormat=american"
+capture_headers = ["x-requests-remaining", "x-requests-used"]
+persist = true
+refresh_seconds = 21600
+
+# News feeds (RSS or Atom). Add any feed by copying a block.
+
+[sources.news_army_times]
+type = "rss"
+kind = "feed"
+label = "Army Times"
+url = "https://www.armytimes.com/arc/outboundfeeds/rss/category/news/your-army/?outputType=xml"
+refresh_seconds = 300
+
+[sources.news_defense_gov]
+type = "rss"
+kind = "feed"
+label = "Defense.gov"
+url = "https://www.defense.gov/DesktopModules/ArticleCS/RSS.ashx?ContentType=1&Site=945&max=20"
+refresh_seconds = 300
+
+[sources.news_dvids]
+type = "rss"
+kind = "feed"
+label = "DVIDS"
+url = "https://www.dvidshub.net/rss/news"
+refresh_seconds = 300
+
+[sources.news_task_and_purpose]
+type = "rss"
+kind = "feed"
+label = "Task & Purpose"
+url = "https://taskandpurpose.com/feed/"
+refresh_seconds = 300
+
+[sources.news_military_com]
+type = "rss"
+kind = "feed"
+label = "Military.com"
+url = "https://www.military.com/rss-feeds/content?keyword=headlines&channel=news&type=news"
+refresh_seconds = 300
+
+# Calendars. Any .ics address works. For a Google Calendar, set calendar_url
+# under [variables] in config.local.toml to its "Secret address in iCal format".
+
+[sources.calendar]
+type = "ics"
+kind = "calendar"
+label = "My calendar"
+url = "{calendar_url}"
+refresh_seconds = 120
+days_ahead = 30
+
+[sources.holidays]
+type = "ics"
+kind = "calendar"
+label = "US holidays"
+url = "https://calendar.google.com/calendar/ical/en.usa%23holiday%40group.v.calendar.google.com/public/basic.ics"
+refresh_seconds = 43200
+days_ahead = 60
+
+# Local git repositories compared against a base branch. List repos or
+# scan_dirs in config.local.toml.
+
+[sources.branches]
+type = "git_branches"
+label = "Branches vs develop"
+base = "develop"
+remote = "origin"
+repos = []
+scan_dirs = []
+scan_depth = 3
+refresh_seconds = 30

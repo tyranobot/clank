@@ -1,0 +1,50 @@
+{
+  "title": "Sports",
+  "widgets": [
+    {
+      "id": "nfl",
+      "type": "scores",
+      "x": 0,
+      "y": 0,
+      "w": 6,
+      "h": 4,
+      "settings": {
+        "source": "scores_nfl"
+      }
+    },
+    {
+      "id": "nba",
+      "type": "scores",
+      "x": 6,
+      "y": 0,
+      "w": 6,
+      "h": 4,
+      "settings": {
+        "source": "scores_nba"
+      }
+    },
+    {
+      "id": "nhl",
+      "type": "scores",
+      "x": 0,
+      "y": 4,
+      "w": 6,
+      "h": 4,
+      "settings": {
+        "source": "scores_nhl"
+      }
+    },
+    {
+      "id": "ncaaf",
+      "type": "scores",
+      "x": 6,
+      "y": 4,
+      "w": 6,
+      "h": 4,
+      "settings": {
+        "source": "scores_ncaaf"
+      }
+    }
+  ],
+  "theme": "midnight"
+}
