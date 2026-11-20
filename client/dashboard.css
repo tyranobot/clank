@@ -1,16 +1,12 @@
+@import url("/client/palette.css");
+
 /* Shared base for every dashboard. Link it from a dashboard with:
      <link rel="stylesheet" href="/client/dashboard.css">
    Size everything in rem: 1rem tracks the screen, so a layout holds its
    proportions from a phone to a tablet at any pixel density. */
 
 :root {
-  --bg: #0b0d10;
-  --surface: #14181d;
-  --line: #262c34;
-  --text: #eef0f2;
-  --muted: #8b949e;
-  --accent: #f2b25c;
-  color-scheme: dark;
+  /* 1rem tracks the screen, so layouts keep their proportions at any size. */
   font-size: calc(1vmin + 1vmax);
 }
 

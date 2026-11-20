@@ -116,7 +116,7 @@
   }
 
   registerWidget("scores", {
-    accent: "#7fd49b",
+    accent: "var(--green)",
     name: "Scores and odds",
     description: "Live scores with spread, moneyline and total for a league. Tap a game for every line.",
     size: [6, 4],
@@ -130,8 +130,8 @@
       .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 0.6rem; }
       .game { display: block; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-radius: 0.8rem; background: var(--bg); text-align: left; cursor: pointer; }
       .game .status { margin-bottom: 0.3rem; color: var(--muted); font-size: 0.75rem; font-weight: 600; }
-      .game.in { border-color: #a04a40; }
-      .game.in .status { color: #f08a7c; }
+      .game.in { border-color: color-mix(in srgb, var(--red) 60%, transparent); }
+      .game.in .status { color: var(--red); }
       .game.in .status::before { content: "● "; animation: pulse 1.4s ease-in-out infinite; display: inline-block; margin-right: 0.3em; }
       .game { transition: transform 0.12s ease; }
       .game:active { transform: scale(0.97); }

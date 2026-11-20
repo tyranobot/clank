@@ -74,7 +74,7 @@
   }
 
   registerWidget("weather", {
-    accent: "#8fd0f5",
+    accent: "var(--sky)",
     name: "Weather",
     description: "Current conditions, high and low, next sunrise or sunset.",
     size: [5, 2],

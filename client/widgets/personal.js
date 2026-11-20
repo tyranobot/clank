@@ -2,7 +2,7 @@
 // Things you write yourself: a to-do list, a note, and free-form HTML.
 {
   registerWidget("todo", {
-    accent: "#f29cc0",
+    accent: "var(--pink)",
     name: "To-do list",
     description: "Tap to tick things off, add new ones, clear the finished.",
     title: "To do",
@@ -61,7 +61,7 @@
   });
 
   registerWidget("note", {
-    accent: "#f2d77c",
+    accent: "var(--yellow)",
     name: "Note",
     description: "A note that stays on screen. Tap to edit it.",
     size: [3, 2],
@@ -104,7 +104,7 @@
         key: "html",
         label: "HTML",
         type: "textarea",
-        default: '<body style="margin:0;display:grid;place-items:center;height:100vh;color:#eef0f2;font:1.2rem system-ui">Custom HTML goes here</body>',
+        default: '<body style="margin:0;display:grid;place-items:center;height:100vh;color:var(--text);font:1.2rem system-ui">Custom HTML goes here</body>',
       },
     ],
     styles: `.custom-frame { width: 100%; height: 100%; border: 0; }`,

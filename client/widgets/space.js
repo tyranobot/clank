@@ -11,16 +11,16 @@
   }
 
   registerWidget("iss", {
-    accent: "#b79cf5",
+    accent: "var(--mauve)",
     name: "Space station",
     description: "Where the ISS is right now, with its ground track.",
     title: "International Space Station, live",
     size: [8, 8],
     styles: `
       .iss { display: flex; flex-direction: column; height: 100%; }
-      .iss-map { flex: 1; width: 100%; min-height: 0; border-radius: 0.6rem; background: #0e1217; }
+      .iss-map { flex: 1; width: 100%; min-height: 0; border-radius: 0.6rem; background: var(--inset); }
       .iss-map line { stroke: var(--line); stroke-width: 0.4; }
-      .iss-map .equator { stroke: #3a434e; }
+      .iss-map .equator { stroke: var(--overlay); }
       .iss-map polyline { fill: none; stroke: var(--accent); stroke-width: 0.8; stroke-linecap: round; opacity: 0.5; }
       .iss-map .dot { fill: var(--accent); }
       .iss-map .ring { fill: none; stroke: var(--accent); stroke-width: 0.6; animation: iss-pulse 2.4s ease-out infinite; transform-box: fill-box; transform-origin: center; }
@@ -86,7 +86,7 @@
   });
 
   registerWidget("crew", {
-    accent: "#b79cf5",
+    accent: "var(--mauve)",
     name: "People in space",
     description: "Everyone in orbit right now, by spacecraft.",
     title: "People in space",
@@ -111,7 +111,7 @@
   });
 
   registerWidget("launches", {
-    accent: "#b79cf5",
+    accent: "var(--mauve)",
     name: "Rocket launches",
     description: "Countdowns to the next launches. Tap one for its launch window.",
     title: "Next launches",

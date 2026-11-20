@@ -11,7 +11,7 @@
       { key: "date", label: "Show date", type: "toggle", default: true },
     ],
     styles: `
-      .clock-time { font-size: min(52cqh, 21cqw); font-weight: 200; line-height: 1; letter-spacing: -0.03em; white-space: nowrap; background: linear-gradient(180deg, #ffffff 30%, color-mix(in srgb, var(--accent) 55%, #ffffff)); -webkit-background-clip: text; background-clip: text; color: transparent; }
+      .clock-time { font-size: min(52cqh, 21cqw); font-weight: 200; line-height: 1; letter-spacing: -0.03em; white-space: nowrap; background: linear-gradient(180deg, var(--text) 30%, color-mix(in srgb, var(--accent) 55%, var(--text))); -webkit-background-clip: text; background-clip: text; color: transparent; }
       .clock-period { -webkit-text-fill-color: var(--muted); }
       .clock-period { margin-left: 0.15em; color: var(--muted); font-size: 0.22em; font-weight: 400; letter-spacing: 0.04em; }
       .clock-date { margin-top: 5cqh; color: var(--accent); font-size: min(11cqh, 5cqw); }
@@ -62,14 +62,14 @@
   const KNOWN_NEW_MOON = Date.UTC(2000, 0, 6, 18, 14);
 
   registerWidget("moon", {
-    accent: "#b79cf5",
+    accent: "var(--mauve)",
     name: "Moon",
     description: "Tonight's moon phase and days until the next full moon.",
     size: [2, 2],
     styles: `
       .moon-disc { width: min(48cqh, 44cqw); height: min(48cqh, 44cqw); margin-bottom: 5cqh; }
-      .moon-disc circle { fill: #2c333d; stroke: #4a5563; stroke-width: 1; }
-      .moon-disc path { fill: #ece7da; }
+      .moon-disc circle { fill: var(--line); stroke: var(--overlay); stroke-width: 1; }
+      .moon-disc path { fill: var(--rosewater); }
       .moon-name { font-size: 0.95rem; font-weight: 500; }
     `,
     render({ body, every }) {
@@ -98,7 +98,7 @@
   });
 
   registerWidget("countdown", {
-    accent: "#7fb4f0",
+    accent: "var(--blue)",
     name: "Countdown",
     description: "Days, hours and minutes until a date you pick.",
     size: [4, 2],
@@ -137,7 +137,7 @@
   //   endsAt     timestamp (ms) while running, otherwise null
   //   remaining  seconds left while paused, otherwise null (null + null = reset)
   registerWidget("timer", {
-    accent: "#f29cc0",
+    accent: "var(--pink)",
     name: "Timer",
     description: "Tap to start, pause, add a minute or reset.",
     size: [3, 3],

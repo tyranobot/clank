@@ -64,7 +64,7 @@
   });
 
   registerWidget("most-read", {
-    accent: "#f08a7c",
+    accent: "var(--red)",
     name: "Most read",
     description: "What everyone is reading on Wikipedia. Tap for a summary.",
     title: "Most read on Wikipedia",
@@ -88,7 +88,7 @@
   });
 
   registerWidget("on-this-day", {
-    accent: "#b79cf5",
+    accent: "var(--mauve)",
     name: "On this day",
     description: "Something that happened on today's date. Tap for another.",
     title: "On this day",
@@ -120,7 +120,7 @@
   });
 
   registerWidget("picture", {
-    accent: "#7fd49b",
+    accent: "var(--green)",
     name: "Picture of the day",
     description: "Wikimedia's picture of the day. Tap to see it large.",
     size: [3, 4],
@@ -157,7 +157,7 @@
   });
 
   registerWidget("hacker-news", {
-    accent: "#f5915c",
+    accent: "var(--peach)",
     name: "Hacker News",
     description: "Front page stories with points. Tap for details.",
     title: "Hacker News",
@@ -187,7 +187,7 @@
   });
 
   registerWidget("earthquakes", {
-    accent: "#f08a7c",
+    accent: "var(--red)",
     name: "Earthquakes",
     description: "The strongest earthquakes of the past day.",
     title: "Earthquakes, past day",

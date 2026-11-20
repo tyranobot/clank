@@ -4,7 +4,7 @@
   registerWidget("headlines", {
     name: "News feed",
     description: "Latest headlines from a news feed, with pictures. Tap one for the summary.",
-    accent: "#f2b25c",
+    accent: "var(--peach)",
     size: [4, 4],
     settings: [
       { key: "source", label: "Feed", type: "source", kind: "feed" },

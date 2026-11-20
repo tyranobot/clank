@@ -14,22 +14,16 @@ const TOAST_MS = 6000;
 const HOLD_TO_EDIT_MS = 2000;
 const HOLD_SLOP_PX = 12;
 const MAX_PORTRAIT_ROWS = 12;
-// Accent colours a widget can be given in its settings.
-const ACCENTS = {
-  amber: "#f2b25c",
-  green: "#7fd49b",
-  blue: "#7fb4f0",
-  teal: "#5fd0c5",
-  purple: "#b79cf5",
-  pink: "#f29cc0",
-  red: "#f08a7c",
-};
-const THEMES = [
-  ["midnight", "Midnight"],
-  ["aurora", "Aurora"],
-  ["sunset", "Sunset"],
-  ["ocean", "Ocean"],
-  ["plain", "Plain"],
+// Accent colours a widget can be given in its settings: names from the palette.
+const ACCENTS = [
+  "rosewater", "flamingo", "pink", "mauve", "red", "maroon", "peach",
+  "yellow", "green", "teal", "sky", "sapphire", "blue", "lavender",
+];
+const FLAVORS = [
+  ["mocha", "Mocha (darkest)"],
+  ["macchiato", "Macchiato"],
+  ["frappe", "Frappé"],
+  ["latte", "Latte (light)"],
 ];
 
 const byId = (id) => document.getElementById(id);
@@ -320,7 +314,8 @@ function mount(widget) {
     // A corner resizes from that corner; anywhere else moves the widget.
     startGesture(event, instance, event.target.dataset.corner ?? "move");
   });
-  const accent = ACCENTS[widget.settings?.accent] ?? definition?.accent;
+  const chosen = widget.settings?.accent;
+  const accent = ACCENTS.includes(chosen) ? `var(--${chosen})` : definition?.accent;
   if (accent) node.style.setProperty("--accent", accent);
   node.style.setProperty("--index", layout.widgets.indexOf(widget));
   instances.set(widget.id, instance);
@@ -346,7 +341,7 @@ function remount(widget) {
 function applyLayout(next) {
   layout = next;
   document.title = layout.title || boardName;
-  document.body.dataset.theme = layout.theme ?? "midnight";
+  document.documentElement.dataset.flavor = layout.flavor ?? "mocha";
   const ids = new Set(layout.widgets.map((widget) => widget.id));
   for (const id of [...instances.keys()]) {
     if (!ids.has(id)) unmount(id);
@@ -781,7 +776,7 @@ async function openSettings(instance) {
       label: "Accent colour",
       type: "select",
       default: "",
-      options: [["", "Default"], ...Object.keys(ACCENTS).map((name) => [name, name[0].toUpperCase() + name.slice(1)])],
+      options: [["", "Default"], ...ACCENTS.map((name) => [name, name[0].toUpperCase() + name.slice(1)])],
     },
     ...definition.settings.filter((field) => field.type !== "hidden"),
   ];
@@ -844,11 +839,11 @@ function openBoardSettings() {
       })
     );
 
-    const themeField = { key: "theme", label: "Background", type: "select", options: THEMES };
+    const flavorField = { key: "flavor", label: "Colours", type: "select", options: FLAVORS };
     content.append(
-      buildField(themeField, layout.theme ?? "midnight", (value) => {
-        layout.theme = value;
-        document.body.dataset.theme = value;
+      buildField(flavorField, layout.flavor ?? "mocha", (value) => {
+        layout.flavor = value;
+        document.documentElement.dataset.flavor = value;
         scheduleSave();
       })
     );

@@ -132,7 +132,7 @@
   }
 
   registerWidget("odds", {
-    accent: "#7fd49b",
+    accent: "var(--green)",
     name: "Odds board",
     description: "Live and pre-game moneyline, spread and total across sportsbooks. Tap a game to compare books.",
     size: [6, 4],
@@ -148,8 +148,8 @@
       .odds .games { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; display: grid; grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0.6rem; align-content: start; }
       .odds-game { display: block; padding: 0.6rem 0.7rem; border: 1px solid var(--line); border-radius: 0.8rem; background: var(--bg); text-align: left; cursor: pointer; }
       .odds-game .status { margin-bottom: 0.3rem; color: var(--muted); font-size: 0.75rem; font-weight: 600; }
-      .odds-game.live { border-color: #a04a40; }
-      .odds-game.live .status { color: #f08a7c; animation: pulse 1.4s ease-in-out infinite; }
+      .odds-game.live { border-color: color-mix(in srgb, var(--red) 60%, transparent); }
+      .odds-game.live .status { color: var(--red); animation: pulse 1.4s ease-in-out infinite; }
       .odds-game { transition: transform 0.12s ease; }
       .odds-game:active { transform: scale(0.97); }
       .odds-game .side { display: flex; align-items: baseline; gap: 0.6rem; padding: 0.1rem 0; font-size: 0.9rem; }

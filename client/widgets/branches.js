@@ -20,7 +20,7 @@
   }
 
   registerWidget("branches", {
-    accent: "#5fd0c5",
+    accent: "var(--teal)",
     name: "Branches",
     description: "Which branches are behind the base branch. One repo lists its branches; several list each repo's checked-out branch. Fetch from here.",
     title: "Branches",

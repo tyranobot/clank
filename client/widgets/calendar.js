@@ -44,7 +44,7 @@
   }
 
   registerWidget("calendar", {
-    accent: "#7fb4f0",
+    accent: "var(--blue)",
     name: "Calendar",
     description: "Upcoming events from your calendars, grouped by day. Tap one for details.",
     title: "Calendar",
