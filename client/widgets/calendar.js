@@ -54,19 +54,32 @@
       { key: "days", label: "Days ahead", type: "number", default: 7, min: 1, max: 60, step: 1 },
     ],
     styles: `
+      .agenda-bar { display: flex; align-items: center; gap: 0.7rem; margin-bottom: 0.5rem; }
+      .agenda-bar .button { padding: 0.3rem 0.8rem; font-size: 0.8rem; }
       .agenda .day { margin: 0.7rem 0 0.2rem; color: var(--accent); font-size: 0.8rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
-      .agenda .day:first-child { margin-top: 0; }
+      .agenda .agenda-bar + .day { margin-top: 0; }
       .agenda .list-row { border-top: 0; padding: 0.3rem 0; }
       .agenda .when { flex: none; width: 4.6rem; color: var(--muted); font-size: 0.85rem; }
       .agenda .now .when { color: var(--accent); font-weight: 600; }
       .agenda .past { opacity: 0.45; }
       .agenda .problem { margin-top: 0.7rem; color: var(--muted); font-size: 0.78rem; line-height: 1.35; }
     `,
-    render({ body, settings, refresh, expand, sources }) {
-      refresh(120, async () => {
+    render({ body, settings, refresh, expand, sources, load, action, toast }) {
+      // Ask the server to fetch the chosen calendars again now, then redraw.
+      async function refreshNow(button) {
+        button.disabled = true;
+        button.textContent = "Refreshing…";
         const available = await sources("calendar");
         const chosen = settings.calendars.length ? available.filter((source) => settings.calendars.includes(source.name)) : available;
-        const results = await Promise.allSettled(chosen.map((source) => loadSource(source.name)));
+        const results = await Promise.allSettled(chosen.map((source) => action(source.name, "refresh")));
+        if (results.some((result) => result.status === "rejected")) toast("Some calendars could not be refreshed");
+        await draw();
+      }
+
+      async function draw() {
+        const available = await sources("calendar");
+        const chosen = settings.calendars.length ? available.filter((source) => settings.calendars.includes(source.name)) : available;
+        const results = await Promise.allSettled(chosen.map((source) => load(source.name)));
         const now = new Date();
         const today = startOfDay(now);
         const horizon = new Date(today.getTime() + settings.days * DAY_MS);
@@ -87,6 +100,10 @@
         events.sort((a, b) => a.day - b.day || b.all_day - a.all_day || a.startsAt - b.startsAt);
 
         const agenda = element("div", "agenda");
+        const bar = element("div", "agenda-bar");
+        const refreshButton = actionButton("Refresh", () => refreshNow(refreshButton));
+        bar.append(element("span", "summary-note grow", `Next ${settings.days} days`), refreshButton);
+        agenda.append(bar);
         let lastDay = null;
         for (const event of events) {
           if (lastDay?.getTime() !== event.day.getTime()) {
@@ -105,7 +122,9 @@
         if (!events.length && !problems.length) agenda.append(element("div", "message", `Nothing in the next ${settings.days} days`));
         for (const problem of problems) agenda.append(element("div", "problem", problem));
         body.replaceChildren(agenda);
-      });
+      }
+
+      refresh(120, draw);
     },
   });
 }

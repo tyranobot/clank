@@ -11,12 +11,19 @@ body {
   user-select: none;
 }
 
+/* Hidden means hidden, whatever display an element is otherwise given. */
+[hidden] {
+  display: none !important;
+}
+
 #track {
   display: flex;
   box-sizing: border-box;
   height: 100dvh;
   padding-top: env(safe-area-inset-top);
-  padding-bottom: env(safe-area-inset-bottom);
+  /* The dashboards stop above the strip with the dots and talk button, so the
+     strip never covers any of a dashboard, however it scrolls. */
+  padding-bottom: calc(env(safe-area-inset-bottom) + 46px);
   overflow-x: auto;
   overflow-y: hidden;
   scroll-snap-type: x mandatory;
@@ -37,8 +44,7 @@ body {
   scroll-snap-stop: always;
 }
 
-/* The strip under the dashboards. It sits in the margin every dashboard
-   leaves at the bottom, so nothing in it covers a widget. */
+/* The strip under the dashboards, in the space #track leaves free. */
 #dock {
   position: fixed;
   left: 0;
@@ -182,8 +188,9 @@ body {
   to { transform: rotate(360deg); }
 }
 
-/* Captions: the dashboard dims toward the bottom and the words sit on top of
-   it, with no box. Touches pass straight through to the dashboard. */
+/* The conversation panel: rises from the bottom, never taller than a little
+   over half the screen, scrolls inside, and leaves the strip below it free so
+   the talk button can always be reached. */
 #answer {
   position: fixed;
   left: 0;
@@ -191,57 +198,102 @@ body {
   bottom: 0;
   z-index: 25;
   box-sizing: border-box;
-  padding: 110px 28px calc(60px + env(safe-area-inset-bottom));
-  background: linear-gradient(to top, color-mix(in srgb, var(--crust) 98%, transparent) 0%, color-mix(in srgb, var(--crust) 95%, transparent) 58%, transparent 100%);
+  display: flex;
+  flex-direction: column;
+  max-height: 58dvh;
+  padding: 18px 0 calc(52px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--line);
+  border-radius: 22px 22px 0 0;
+  background: var(--mantle);
+  box-shadow: 0 -18px 50px color-mix(in srgb, var(--crust) 70%, transparent);
   color: var(--text);
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-  text-align: center;
-  pointer-events: none;
-  transition: opacity 0.5s ease;
-  animation: answer-in 0.4s ease;
+  transition: opacity 0.4s ease, transform 0.4s ease;
+  animation: answer-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
 #answer.leaving {
   opacity: 0;
+  transform: translateY(16px);
 }
 
-#answer p {
+#answer-log {
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+  padding: 0 54px 4px 22px;
+}
+
+#answer-log p {
   max-width: 760px;
   margin: 0 auto;
-  text-wrap: balance;
 }
 
-#answer-heard {
+#answer-log .heard {
+  margin-top: 14px;
   color: var(--muted);
   font-size: 15px;
   line-height: 1.4;
 }
 
-#answer-heard.quoted::before {
+#answer-log .heard:first-child {
+  margin-top: 0;
+}
+
+#answer-log .heard:not(.status)::before {
   content: "\201C";
 }
 
-#answer-heard.quoted::after {
+#answer-log .heard:not(.status)::after {
   content: "\201D";
 }
 
-#answer-reply {
-  font-size: 22px;
-  font-weight: 400;
+#answer-log .reply {
+  margin-top: 6px;
+  font-size: 20px;
   line-height: 1.45;
 }
 
-#answer-heard:not(:empty) + #answer-reply:not(:empty) {
-  margin-top: 10px;
+#answer-log .notice {
+  margin-top: 8px;
+  color: var(--peach);
+  font-size: 15px;
 }
 
 /* Each piece of the reply fades in as it arrives. */
-#answer-reply span {
+#answer-log .reply span {
   animation: word-in 0.45s ease both;
 }
 
+#answer-close {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--surface);
+  color: var(--text);
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#answer-close svg {
+  width: 16px;
+  height: 16px;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+}
+
 @keyframes answer-in {
-  from { opacity: 0; }
+  from { opacity: 0; transform: translateY(24px); }
 }
 
 @keyframes word-in {
@@ -251,7 +303,26 @@ body {
 @media (prefers-reduced-motion: reduce) {
   #talk::after,
   #answer,
-  #answer-reply span {
+  #answer-log .reply span {
     animation: none;
   }
+}
+
+/* Restart: appears in the strip only when a change is waiting for it. */
+
+#restart {
+  height: 30px;
+  padding: 0 14px;
+  border: 1px solid var(--peach);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--peach) 18%, var(--base));
+  color: var(--peach);
+  font: 600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#restart:disabled {
+  opacity: 0.6;
 }

@@ -159,13 +159,13 @@
       .odds-game .price { flex: none; width: 3.2rem; color: var(--accent); font-weight: 600; text-align: right; }
       .odds-game .totals { margin-top: 0.3rem; color: var(--muted); font-size: 0.75rem; }
     `,
-    render({ body, settings, refresh, expand, sources, action, setTitle }) {
+    render({ body, settings, refresh, expand, sources, action, setTitle, load }) {
       async function draw() {
         const leagues = await sources("odds");
-        const league = leagues.find((source) => source.name === settings.source) ?? leagues[0];
-        if (!league) throw new Error("No odds sources are configured");
+        const league = settings.source ? leagues.find((source) => source.name === settings.source) : leagues[0];
+        if (!league) throw new Error(settings.source ? `The league "${settings.source}" is not loaded. If it was just added, restart the server.` : "No odds sources are configured");
         setTitle(`${league.label} odds`);
-        const [data, scores] = await Promise.all([loadSource(league.name), loadScores(league.name)]);
+        const [data, scores] = await Promise.all([load(league.name), loadScores(league.name)]);
         const wanted = settings.teams.toLowerCase().split(",").map((text) => text.trim()).filter(Boolean);
         const events = data.body
           .filter((event) => settings.show !== "live" || isLive(event))

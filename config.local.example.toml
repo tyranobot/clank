@@ -16,6 +16,10 @@
 # Treat it like a password.
 # calendar_url = "https://calendar.google.com/calendar/ical/.../basic.ics"
 
+# Lets Clank add, change and delete events on your Google Calendar. The address
+# of the Apps Script web app you deploy from tools/google-calendar-bridge.gs.
+# calendar_bridge_url = "https://script.google.com/macros/s/.../exec"
+
 # The Odds API key (the-odds-api.com), for the odds_* sources.
 # odds_api_key = "..."
 

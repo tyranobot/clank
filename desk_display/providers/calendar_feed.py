@@ -11,7 +11,7 @@ from datetime import date, datetime, time, timedelta
 import icalendar
 import recurring_ical_events
 
-from desk_display.providers.web import resolve_url
+from desk_display.providers.web import refresh_now, resolve_url
 from desk_display.sources import FetchContext, Provider, Source
 
 DEFAULT_DAYS_AHEAD = 30
@@ -67,4 +67,6 @@ async def fetch_calendar(source: Source, context: FetchContext, url: str) -> dic
     )
 
 
-CALENDAR_PROVIDER = Provider(key=resolve_url, fetch=fetch_calendar)
+CALENDAR_PROVIDER = Provider(
+    key=resolve_url, fetch=fetch_calendar, actions={"refresh": refresh_now}
+)

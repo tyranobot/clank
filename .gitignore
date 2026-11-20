@@ -4,3 +4,7 @@ __pycache__/
 config.local.toml
 dashboards/.trash/
 .cache/
+clank-notes.md
+server-status.json
+screen.png
+screen-state.json

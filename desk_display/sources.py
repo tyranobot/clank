@@ -94,6 +94,8 @@ class SourceCache:
         self.providers = providers
         self.context = context
         self.cache_dir = cache_dir
+        # Sources whose latest fetch failed, and why.
+        self.problems: dict[str, str] = {}
         self.entries: dict[str, Entry] = {}
         self.locks = {name: asyncio.Lock() for name in sources}
         for source in sources.values():
@@ -180,6 +182,9 @@ class SourceCache:
             if not self.is_current(entry, source, key):
                 entry = await self.fetch(source, key, entry)
                 self.entries[slot] = entry
+        self.problems.pop(name, None)
+        if entry.failed:
+            self.problems[name] = entry.error or "The last fetch failed; showing older data."
         if entry.fetched_at is None:
             raise SourceError(entry.error)
         return {"data": entry.data, "fetched_at": entry.fetched_at}

@@ -28,7 +28,7 @@
       .iss-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 0.8rem; margin-top: 0.8rem; }
       .iss-stats .value { font-size: 1.4rem; font-weight: 300; }
     `,
-    render({ body, refresh }) {
+    render({ body, refresh, load }) {
       const trail = [];
       const wrap = element("div", "iss");
       const map = svgElement("svg", { class: "iss-map", viewBox: "0 0 360 180" });
@@ -56,7 +56,7 @@
       body.append(wrap);
 
       refresh(10, async () => {
-        const station = await loadSource("iss");
+        const station = await load("iss");
         const point = { x: station.longitude + 180, y: 90 - station.latitude };
         trail.push(point);
         if (trail.length > 600) trail.shift();
@@ -96,9 +96,9 @@
       .crew .craft { width: 100%; margin-top: 0.3rem; color: var(--accent); font-size: 0.85rem; font-weight: 600; }
       .crew .person { padding: 0.25rem 0.7rem; border: 1px solid var(--line); border-radius: 999px; font-size: 0.85rem; }
     `,
-    render({ body, refresh, setTitle }) {
+    render({ body, refresh, setTitle, load }) {
       refresh(3600, async () => {
-        const crew = await loadSource("people_in_space");
+        const crew = await load("people_in_space");
         const list = element("div", "crew");
         for (const [craft, people] of Map.groupBy(crew.people, (person) => person.craft)) {
           list.append(element("div", "craft", `${craft} · ${people.length}`));
@@ -117,7 +117,7 @@
     title: "Next launches",
     size: [4, 4],
     settings: [{ key: "count", label: "How many to show", type: "number", default: 5, min: 1, max: 8, step: 1 }],
-    render({ body, settings, refresh, every, expand }) {
+    render({ body, settings, refresh, every, expand, load }) {
       let upcoming = [];
       let shown = "";
       const draw = () => {
@@ -151,7 +151,7 @@
         );
       };
       refresh(900, async () => {
-        upcoming = (await loadSource("launches")).results;
+        upcoming = (await load("launches")).results;
         draw();
       });
       every(1000, draw);

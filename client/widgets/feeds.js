@@ -14,17 +14,18 @@
     styles: `
       .headline { align-items: center; }
       .headline img { flex: none; width: 4.2rem; height: 3rem; border-radius: 0.5rem; object-fit: cover; background: var(--line); }
+      .maximized .headline img { width: 6.4rem; height: 4.4rem; }
       .headline .when { display: block; margin-top: 0.15rem; color: var(--muted); font-size: 0.75rem; }
       .story-image { display: block; max-width: 100%; max-height: 45vh; margin: 0 auto 1rem; border-radius: 0.6rem; }
       .story-link { color: var(--accent); word-break: break-all; }
     `,
-    render({ body, settings, refresh, expand, sources, setTitle }) {
+    render({ body, settings, refresh, expand, sources, setTitle, load }) {
       refresh(300, async () => {
         const feeds = await sources("feed");
-        const feed = feeds.find((source) => source.name === settings.source) ?? feeds[0];
-        if (!feed) throw new Error("No news feeds are configured");
+        const feed = settings.source ? feeds.find((source) => source.name === settings.source) : feeds[0];
+        if (!feed) throw new Error(settings.source ? `The feed "${settings.source}" is not loaded. If it was just added, restart the server.` : "No news feeds are configured");
         setTitle(feed.label);
-        const { items } = await loadSource(feed.name);
+        const { items } = await load(feed.name);
         const rows = items.slice(0, settings.count).map((item) => {
           const row = element("button", "list-row headline");
           row.type = "button";

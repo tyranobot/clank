@@ -1,5 +1,5 @@
 "use strict";
-// Clock, moon phase, countdown and timer.
+// Clock, moon phase, countdown, days-since tracker and timer.
 {
   registerWidget("clock", {
     name: "Clock",
@@ -122,6 +122,57 @@
         big.textContent = passed ? "Now" : countdown(target);
         label.textContent = passed ? `${settings.label} is here` : `until ${settings.label}`;
       });
+    },
+  });
+
+  // A datetime-local value for now, in the device's own time zone.
+  function localNow() {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+  }
+
+  // State lives in the widget's settings so every screen shows the same count:
+  //   since   when the count last started
+  //   record  the longest run so far, in days
+  registerWidget("days-since", {
+    accent: "var(--green)",
+    name: "Days without incident",
+    description: "Counts the days since something last happened. Tap Reset when it happens again.",
+    size: [4, 3],
+    settings: [
+      { key: "label", label: "Days without", type: "text", default: "incident" },
+      { key: "since", label: "Counting since", type: "datetime", default: localNow() },
+      { key: "record", label: "Longest run in days", type: "number", default: 0, min: 0, step: 1 },
+    ],
+    styles: `
+      .days-since-count { font-size: min(44cqh, 22cqw); font-weight: 200; line-height: 1; color: var(--accent); }
+      .days-since-label { margin-top: 3cqh; font-size: max(0.8rem, min(11cqh, 5cqw)); }
+      .days-since-foot { justify-content: center; align-items: center; gap: 0.8em; margin-top: 5cqh; }
+    `,
+    render({ body, settings, every, save }) {
+      const count = element("div", "days-since-count");
+      const label = element("div", "days-since-label");
+      const record = element("span", "aside");
+      const reset = actionButton("Reset", () => {
+        save({ since: localNow(), record: Math.max(settings.record ?? 0, days()) });
+        draw();
+      });
+      const foot = element("div", "button-row days-since-foot");
+      foot.append(record, reset);
+      const wrap = element("div", "center");
+      wrap.append(count, label, foot);
+      body.append(wrap);
+      function days() {
+        return Math.max(0, Math.floor((Date.now() - new Date(settings.since)) / 86400000));
+      }
+      function draw() {
+        const value = days();
+        count.textContent = value;
+        label.textContent = `${value === 1 ? "day" : "days"} without ${settings.label}`;
+        const best = Math.max(settings.record ?? 0, value);
+        record.textContent = `Record: ${best} ${best === 1 ? "day" : "days"}`;
+      }
+      every(60000, draw);
     },
   });
 

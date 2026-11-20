@@ -31,16 +31,17 @@
 
       function draw() {
         rows.replaceChildren(
-          ...settings.items.map((item, index) =>
-            Object.assign(
-              listRow({
-                figure: item.done ? "✓" : "○",
-                main: item.text,
-                onTap: () => update(settings.items.map((other, position) => (position === index ? { ...other, done: !other.done } : other))),
-              }),
-              { className: item.done ? "list-row done" : "list-row" }
-            )
-          )
+          ...settings.items.map((item, index) => {
+            const row = listRow({
+              figure: item.done ? "✓" : "○",
+              main: item.text,
+              onTap: () => update(settings.items.map((other, position) => (position === index ? { ...other, done: !other.done } : other))),
+            });
+            if (item.done) row.classList.add("done");
+            // Ticked in place, rather than opening the widget full screen.
+            row.dataset.direct = "";
+            return row;
+          })
         );
         if (!settings.items.length) rows.append(message("Nothing to do"));
         clear.hidden = !settings.items.some((item) => item.done);

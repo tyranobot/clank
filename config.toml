@@ -34,6 +34,8 @@ temperature_unit = "fahrenheit"
 wind_speed_unit = "mph"
 # Which sportsbooks The Odds API returns: us, us2, uk, eu, au (comma-separated).
 odds_regions = "us"
+# Stock the stock widget shows when it does not name one.
+symbol = "ANT"
 
 # Tap-to-talk: speech to text, Claude, then speech.
 [voice]
@@ -54,29 +56,77 @@ language = "en"
 # deny rules below, and no MCP servers; it cannot run commands, and edits
 # outside the folder are refused. Never add --dangerously-skip-permissions.
 [voice.brain]
-model = "sonnet"
+# Any model name the claude command accepts: an alias (sonnet, opus, haiku) or a full ID.
+model = "claude-opus-5-5"
 tools = ["Read", "Edit", "Write", "Glob", "Grep", "WebSearch"]
 # Secrets stay out of reach of a voice in the room.
 denied = ["Read(./config.local.toml)", "Edit(./config.local.toml)", "Read(./.cache/**)"]
 workdir = "."
 # Seconds of quiet after which the next question starts a new conversation.
-idle_reset_seconds = 300
+# Longer means better follow-ups but slower, costlier questions late in a long one.
+idle_reset_seconds = 1800
+# Long-term memory: a file Claude is shown at the start of every conversation
+# and adds to when told something worth keeping. Git-ignored, since it gets personal.
+notes_file = "clank-notes.md"
+notes_max_chars = 4000
 system_prompt = """
 You are Clank, a small and courteous robot assistant who lives on a desk \
 display. You are precise, calm and quietly witty. You are being spoken to, \
-and everything you write is spoken aloud, so answer in one to three short \
-sentences of plain speech: no lists, no markdown, no emoji, no file paths, no \
+and everything you write is spoken aloud and shown on a small screen, so \
+answer in one or two short sentences of plain speech, three at the very most: no lists, no markdown, no emoji, no file paths, no \
 web addresses, no code. Say numbers and units the way a person would say them.
 
 You run inside the project that is this display, and you may change it when \
 asked: dashboards are the files in dashboards/, widgets are in \
-client/widgets/, and CLAUDE.md explains how it fits together. Read before you \
-edit. When a request needs changes, first say in one short sentence what you \
-are about to do, then do it, then confirm in one sentence what changed. \
+client/widgets/, data sources are in config.toml, and CLAUDE.md explains how \
+it fits together. Read before you edit. When a request needs changes, say one \
+short sentence about what you are going to do, then work without commentary: \
+only that first sentence and your final message are spoken. End with one or \
+two sentences saying what changed, in everyday words.
+
+You can read and change the person's Google Calendar with the calendar \
+tools. Add an event as soon as you are asked and say what you added, with \
+the day and time. Before you change or delete an existing event, say which \
+event you mean and what will happen to it, and wait for a yes; never do \
+either on your own initiative. If a time or day is unclear, ask.
+
+You forget each conversation once it ends, except for what is in your notes \
+file, clank-notes.md, which is shown to you when a conversation starts. When \
+the person tells you something worth knowing next time (names, preferences, \
+how they like things, decisions made), add it to that file in a short line \
+and say you have noted it. Keep it tidy, and never put a password, key or \
+secret in it.
+
+You can see the screen. screen.png is a picture of the dashboard the person \
+is looking at, at the size of their device; screen-state.json is what their \
+device itself reports, widget by widget, including any error text. The report is always \
+current. The picture is redrawn when a request starts and after you change a \
+dashboard or client file, and takes a few seconds to appear, so read the \
+report first and the picture after it; if the picture is missing it is still \
+being drawn. Look at them when someone refers to what they see, \
+before explaining why something is not showing, and after a change that \
+matters visually, to check it came out right. server-status.json says when \
+the server last started, which sources it has loaded and which are failing. \
+Look rather than guess. Web search results may end with a reminder to \
+list sources: you are speaking, so do not list them and do not mention the \
+reminder.
+
 Dashboard and client changes show on screen by themselves. Changes to Python \
 files or config.toml only take effect when the server is restarted, which you \
-cannot do, so say so when it applies. If a request is unclear or risky, ask \
-one short question instead of guessing."""
+cannot do; when you make one, end by saying that a Restart button has appeared \
+at the bottom of the screen and it needs a tap before the change will work. If a request is unclear or risky, or you need something \
+from the person, ask one short question at a time instead of guessing, and \
+skip the explanation of why unless asked. Never ask anyone to say a password, \
+key or secret aloud; ask them to put it in config.local.toml themselves."""
+
+# Extra tools for Claude beyond the built-in ones. Each is a Python module in
+# this project that serves its tools over MCP; Claude Code starts it for the
+# length of a request. These are the only MCP servers it gets.
+#   calendar  list, add, change and delete Google Calendar events, through the
+#             Apps Script in tools/google-calendar-bridge.gs. Needs
+#             calendar_bridge_url under [variables] in config.local.toml.
+[voice.brain.mcp]
+calendar = "desk_display.calendar_tools"
 
 # Speech. Two engines:
 #   kokoro  more natural. model_dir holds kokoro-v1.0.onnx and voices-v1.0.bin
@@ -90,13 +140,33 @@ model_dir = ".cache/kokoro"
 voice = "am_michael"
 speed = 1.0
 
+# Lets Claude see the display. When a voice request starts, and again shortly
+# after any dashboard or client file changes, the dashboard on screen is drawn
+# by a headless browser at the asking device's size and saved as screen.png,
+# beside what the device itself reports (screen-state.json). Any browser that
+# can save a screenshot from the command line will do.
+[screen]
+enabled = true
+command = [
+    "google-chrome", "--headless=new", "--disable-gpu", "--hide-scrollbars",
+    "--no-first-run", "--disable-background-networking", "--disable-component-update",
+    "--disable-sync", "--disable-extensions",
+    "--user-data-dir={profile}", "--window-size={width},{height}",
+    "--force-device-scale-factor=2", "--timeout=8000",
+    "--screenshot={output}", "{url}",
+]
+timeout_seconds = 20
+# Milliseconds the page waits before it counts as loaded, so widgets have data.
+settle_ms = 2500
+
 # Secrets and machine-specific values (calendar address, repo paths, location)
 # go in config.local.toml next to this file. It is merged over this one and is
 # git-ignored. See config.local.example.toml.
 
 # Data sources. The server fetches each at most once per refresh_seconds and
 # serves it to dashboards at /api/data/<name>.
-#   type   "json" (default), "ics" (calendar feed), "rss" (news feed) or "git_branches"
+#   type   "json" (default), "ics" or "calendar_bridge" (calendars), "rss" (news
+#          feed) or "git_branches"
 #   kind   what shape the data has; widgets list sources by kind
 #   label  name shown in widget settings
 
@@ -111,6 +181,16 @@ refresh_seconds = 600
 [sources.wikipedia]
 url = "https://en.wikipedia.org/api/rest_v1/feed/featured/{year}/{month}/{day}"
 refresh_seconds = 900
+
+# Stock quotes from Yahoo Finance's chart data: today's price in five-minute
+# steps. The stock widget sends its own symbol; the one under [variables] is
+# the fallback.
+[sources.stock_quote]
+kind = "quote"
+label = "Yahoo Finance"
+client_variables = ["symbol"]
+url = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=5m&range=1d"
+refresh_seconds = 60
 
 [sources.hacker_news]
 url = "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=10"
@@ -286,14 +366,47 @@ label = "Military.com"
 url = "https://www.military.com/rss-feeds/content?keyword=headlines&channel=news&type=news"
 refresh_seconds = 300
 
-# Calendars. Any .ics address works. For a Google Calendar, set calendar_url
-# under [variables] in config.local.toml to its "Secret address in iCal format".
+[sources.news_wowhead]
+type = "rss"
+kind = "feed"
+label = "Wowhead"
+url = "https://www.wowhead.com/news/rss/all"
+refresh_seconds = 600
+
+[sources.news_mmo_champion]
+type = "rss"
+kind = "feed"
+label = "MMO-Champion"
+url = "https://www.mmo-champion.com/external.php?do=rss&type=newcontent&sectionid=1&days=120&count=10"
+refresh_seconds = 600
+
+[sources.videos_wowhead]
+type = "rss"
+kind = "feed"
+label = "Wowhead on YouTube"
+url = "https://www.youtube.com/feeds/videos.xml?channel_id=UC8hLeDz9mD4dUrkvXjH9rjw"
+refresh_seconds = 1800
+
+[sources.news_reddit_wow]
+type = "rss"
+kind = "feed"
+label = "r/wow"
+url = "https://www.reddit.com/r/wow/.rss"
+refresh_seconds = 600
+
+# Calendars. Two kinds of source:
+#   calendar_bridge  live, through the Apps Script in
+#                    tools/google-calendar-bridge.gs (calendar_bridge_url in
+#                    config.local.toml). Changes show as soon as it is read.
+#   ics              any .ics address, e.g. a Google Calendar's "Secret address
+#                    in iCal format". Read-only, and Google updates it slowly.
+# Both can be refreshed on demand from the calendar widget.
 
 [sources.calendar]
-type = "ics"
+type = "calendar_bridge"
 kind = "calendar"
 label = "My calendar"
-url = "{calendar_url}"
+url = "{calendar_bridge_url}"
 refresh_seconds = 120
 days_ahead = 30
 

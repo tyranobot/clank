@@ -13,12 +13,24 @@
       }
     },
     {
-      "id": "nba",
-      "type": "odds",
+      "id": "anthropic-stock",
+      "type": "stock",
       "x": 7,
       "y": 0,
       "w": 5,
-      "h": 8,
+      "h": 3,
+      "settings": {
+        "symbol": "ANT",
+        "source": "stock_quote"
+      }
+    },
+    {
+      "id": "nba",
+      "type": "odds",
+      "x": 7,
+      "y": 3,
+      "w": 5,
+      "h": 5,
       "settings": {
         "source": "odds_nba"
       }

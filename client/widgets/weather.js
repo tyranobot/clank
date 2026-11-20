@@ -44,7 +44,8 @@
   // and it keeps nearby devices sharing one cached answer.
   function devicePosition() {
     return new Promise((resolve, reject) => {
-      if (!navigator.geolocation) return reject(new Error("This browser has no location service"));
+      // A page being photographed by the server has no location to give.
+      if (snapshotMs || !navigator.geolocation) return reject(new Error("No location service here"));
       navigator.geolocation.getCurrentPosition(
         ({ coords }) => resolve({ latitude: coords.latitude.toFixed(2), longitude: coords.longitude.toFixed(2) }),
         reject,
@@ -94,7 +95,7 @@
       .weather-now { font-size: min(30cqh, 9cqw); font-weight: 500; line-height: 1.15; }
       .weather-more { margin-top: 0.3rem; color: var(--muted); font-size: 0.9rem; line-height: 1.4; }
     `,
-    render({ body, settings, refresh, expand }) {
+    render({ body, settings, refresh, expand, load }) {
       refresh(600, async () => {
         let position = {};
         let where = "For the place set in the config.";
@@ -106,7 +107,7 @@
             where = "This device did not share its location, so this is for the place set in the config.";
           }
         }
-        const weather = await loadSource("weather", position);
+        const weather = await load("weather", position);
         const { current, daily } = weather;
         const sky = describe(current.weather_code, current.is_day);
         const sunrise = new Date(daily.sunrise[0]);

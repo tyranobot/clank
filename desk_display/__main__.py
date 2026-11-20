@@ -21,8 +21,14 @@ def bind(host: str, port: int) -> socket.socket:
 def main() -> None:
     parser = argparse.ArgumentParser(description="Desk Display server")
     parser.add_argument("--config", type=Path, default=Path("config.toml"))
+    parser.add_argument(
+        "--check", action="store_true", help="load the config and build the app, then exit"
+    )
     args = parser.parse_args()
     settings = load_settings(args.config)
+    if args.check:
+        create_app(settings)
+        return
     listeners = [bind(host, settings.port) for host in settings.hosts]
     uvicorn.Server(uvicorn.Config(create_app(settings))).run(sockets=listeners)
 

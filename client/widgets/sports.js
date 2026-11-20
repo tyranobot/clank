@@ -144,13 +144,13 @@
       .game .line { margin-top: 0.3rem; color: var(--accent); font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .game .line.muted { margin-top: 0.1rem; color: var(--muted); }
     `,
-    render({ body, settings, refresh, expand, sources, setTitle }) {
+    render({ body, settings, refresh, expand, sources, setTitle, load }) {
       refresh(20, async () => {
         const leagues = await sources("scoreboard");
-        const league = leagues.find((source) => source.name === settings.source) ?? leagues[0];
-        if (!league) throw new Error("No scoreboard sources are configured");
+        const league = settings.source ? leagues.find((source) => source.name === settings.source) : leagues[0];
+        if (!league) throw new Error(settings.source ? `The league "${settings.source}" is not loaded. If it was just added, restart the server.` : "No scoreboard sources are configured");
         setTitle(league.label);
-        const { events = [] } = await loadSource(league.name);
+        const { events = [] } = await load(league.name);
         const wanted = events
           .filter((event) => isWanted(event, settings))
           .sort((a, b) => STATE_ORDER[a.status.type.state] - STATE_ORDER[b.status.type.state] || new Date(a.date) - new Date(b.date));

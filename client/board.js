@@ -13,6 +13,14 @@ const SAVE_DELAY_MS = 300;
 const TOAST_MS = 6000;
 const HOLD_TO_EDIT_MS = 2000;
 const HOLD_SLOP_PX = 12;
+// How often a dashboard checks whether what it shows has changed, and how much
+// of each widget's text it reports.
+const SCREEN_REPORT_MS = 3000;
+const SCREEN_REPORT_TEXT = 400;
+// How many rows a list widget may show once it fills the screen.
+const MAXIMIZED_COUNT = 50;
+// Things inside a widget that respond to a tap themselves, even when the widget is small.
+const DIRECT_CONTROLS = "input, textarea, select, a, .button, .icon-button, [data-direct]";
 const MAX_PORTRAIT_ROWS = 12;
 // Accent colours a widget can be given in its settings: names from the palette.
 const ACCENTS = [
@@ -34,6 +42,8 @@ const widgetTypes = new Map();
 const instances = new Map(); // widget id -> { widget, node, body, title, intervals, tasks, signature }
 let layout = { title: "", widgets: [] };
 let editing = false;
+// The widget currently filling the screen, if any.
+let maximizedId = null;
 let gestureActive = false;
 let saveTimer = null;
 let toastTimer = null;
@@ -52,6 +62,9 @@ let sourcesPromise = null;
 //   styles                    optional CSS text for the widget
 //   render(context)           draws into context.body. The context also offers:
 //       settings              current settings with defaults filled in
+//       maximized             true while the widget fills the screen
+//       load(source, values)  latest data for a source; use this rather than
+//                             loadSource so the widget shows when it was refreshed
 //       refresh(seconds, fn)  run fn now and on a timer, paused while off screen
 //       every(ms, fn)         run fn now and on a timer that never pauses
 //       save(patch)           persist changes to this widget's settings
@@ -236,9 +249,24 @@ function showTitle(instance, fallback) {
   instance.title.hidden = !visible || !text;
 }
 
+const stampTime = new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" });
+const stampDay = new Intl.DateTimeFormat([], { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+
+// Show when a widget's data was last fetched. With several sources it is the
+// oldest of them, so the time never flatters data that has gone stale.
+function showRefreshed(instance) {
+  const oldest = new Date(Math.min(...instance.refreshed.values()) * 1000);
+  const today = oldest.toDateString() === new Date().toDateString();
+  instance.stamp.textContent = `Refreshed ${(today ? stampTime : stampDay).format(oldest)}`;
+  instance.stamp.hidden = false;
+}
+
 function createContext(instance, definition) {
   const { body } = instance;
   const settings = settingsWithDefaults(definition, instance.widget);
+  const maximized = instance.widget.id === maximizedId;
+  // A list that fills the screen has room for far more than its usual count.
+  if (maximized && "count" in settings) settings.count = MAXIMIZED_COUNT;
   const guarded = (task) => () =>
     Promise.resolve()
       .then(task)
@@ -249,6 +277,13 @@ function createContext(instance, definition) {
   return {
     body,
     settings,
+    maximized,
+    async load(name, values) {
+      const entry = await loadSourceEntry(name, values);
+      instance.refreshed.set(name, entry.fetched_at);
+      showRefreshed(instance);
+      return entry.data;
+    },
     refresh(seconds, task) {
       const entry = { missed: false, seconds, lastRun: 0 };
       entry.run = () => {
@@ -295,6 +330,8 @@ function mount(widget) {
   const title = element("header", "widget-title label");
   const body = element("div", "widget-body");
   const tools = element("div", "widget-tools");
+  const stamp = element("div", "widget-stamp");
+  stamp.hidden = true;
   const grip = element("span", "move-grip");
   grip.append(lineIcon("move"));
   const handles = ["nw", "ne", "sw", "se"].map((corner) => {
@@ -302,13 +339,43 @@ function mount(widget) {
     handle.dataset.corner = corner;
     return handle;
   });
-  const instance = { widget, node, body, title, intervals: [], tasks: [], signature: signatureOf(widget) };
+  const instance = {
+    widget,
+    node,
+    body,
+    title,
+    stamp,
+    // source name -> when the server fetched what this widget is showing
+    refreshed: new Map(),
+    intervals: [],
+    tasks: [],
+    signature: signatureOf(widget),
+  };
   tools.append(
     grip,
     iconButton("settings", "Widget settings", () => openSettings(instance)),
     iconButton("close", "Remove widget", () => removeWidget(instance))
   );
-  node.append(title, body, tools, ...handles);
+  node.append(title, body, stamp, tools, ...handles);
+  if (widget.id === maximizedId) {
+    node.classList.add("maximized");
+    const close = iconButton("close", "Back to the dashboard", restoreWidget);
+    close.classList.add("maximize-close");
+    node.append(close);
+  }
+  // A tap on a small widget makes it fill the screen; once it does, taps reach
+  // what is inside it. Scrolling never counts as a tap, and buttons and form
+  // fields work in place either way.
+  node.addEventListener(
+    "click",
+    (event) => {
+      if (editing || maximizedId !== null || event.target.closest(DIRECT_CONTROLS)) return;
+      event.stopPropagation();
+      event.preventDefault();
+      maximizeWidget(widget.id);
+    },
+    true
+  );
   node.addEventListener("pointerdown", (event) => {
     if (event.target.closest("button")) return;
     // A corner resizes from that corner; anywhere else moves the widget.
@@ -331,6 +398,19 @@ function mount(widget) {
   } catch (error) {
     body.replaceChildren(message(error.message));
   }
+}
+
+function maximizeWidget(id) {
+  const widget = layout.widgets.find((other) => other.id === id);
+  if (!widget) return;
+  maximizedId = id;
+  remount(widget);
+}
+
+function restoreWidget() {
+  const widget = layout.widgets.find((other) => other.id === maximizedId);
+  maximizedId = null;
+  if (widget) remount(widget);
 }
 
 function remount(widget) {
@@ -377,6 +457,7 @@ document.addEventListener("visibilitychange", () => {
 // ---- Edit mode: move, resize, add, remove ----
 
 function setEditing(next) {
+  if (next) restoreWidget();
   editing = next;
   document.body.classList.toggle("editing", editing);
   byId("toolbar").hidden = !editing;
@@ -493,10 +574,25 @@ function reflowAround(startBoxes, id, next) {
   return boxes;
 }
 
+// The widget (other than `ignoredId`) whose box, as given in `boxes`, contains
+// the grid cell under a point on screen; null if there is none.
+function widgetAt(clientX, clientY, boxes, ignoredId, step) {
+  const area = grid.getBoundingClientRect();
+  const style = getComputedStyle(grid);
+  const column = Math.floor((clientX - area.left - parseFloat(style.paddingLeft)) / step.x);
+  const row = Math.floor((clientY - area.top - parseFloat(style.paddingTop)) / step.y);
+  for (const [id, box] of boxes) {
+    const inside = column >= box.x && column < box.x + box.w && row >= box.y && row < box.y + box.h;
+    if (id !== ignoredId && inside) return id;
+  }
+  return null;
+}
+
 // Landscape: the widget follows the finger and redraws at its new size as it
 // goes, while an outline shows the grid cells it will snap to on release.
 // `mode` is "move" or the corner being dragged ("nw", "ne", "sw", "se").
-// Resizing makes the neighbours give way or fill in as you drag.
+// Resizing makes the neighbours give way or fill in as you drag; moving onto
+// another widget swaps the two.
 function gridGesture(event, instance, mode) {
   const { node, widget } = instance;
   const start = { x: widget.x, y: widget.y, w: widget.w, h: widget.h };
@@ -555,7 +651,18 @@ function gridGesture(event, instance, mode) {
         node.style.height = `${Math.max(step.y / 2, height)}px`;
       }
       if (mode === "move") {
-        if (!collides(next, widget.id)) target = next;
+        // Dragged over another widget, the two trade places (and sizes), which
+        // is the only way to rearrange a dashboard with no free space. The
+        // other widget moves into the gap straight away, as a preview.
+        const under = widgetAt(event.clientX + dx, event.clientY + dy, startBoxes, widget.id, step);
+        for (const other of instances.values()) {
+          if (other === instance) continue;
+          const id = other.widget.id;
+          Object.assign(other.widget, id === under ? start : startBoxes.get(id));
+          place(other);
+        }
+        if (under) target = startBoxes.get(under);
+        else target = collides(next, widget.id) ? start : next;
       } else {
         const boxes = reflowAround(startBoxes, widget.id, next);
         if (boxes) {
@@ -881,7 +988,8 @@ function cancelHold() {
 }
 
 document.addEventListener("pointerdown", (event) => {
-  if (editing || !byId("sheet").hidden || event.target.closest("input, textarea, select")) return;
+  if (editing || maximizedId !== null || !byId("sheet").hidden) return;
+  if (event.target.closest("input, textarea, select")) return;
   holdStart = { x: event.clientX, y: event.clientY };
   cancelHold();
   holdTimer = setTimeout(() => {
@@ -927,5 +1035,54 @@ async function start() {
   await Promise.all(scripts.map(loadScript));
   applyLayout(await fetchLayout());
 }
+
+window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && byId("sheet").hidden) restoreWidget();
+});
+
+// ---- Telling the server what is on screen ----
+//
+// Clank cannot see this device, so while this dashboard is the one in view it
+// reports what each widget is showing whenever that changes.
+
+function describeScreen() {
+  return {
+    title: layout.title,
+    width: window.innerWidth,
+    height: window.innerHeight,
+    stacked: getComputedStyle(grid).display !== "grid",
+    editing,
+    maximized: maximizedId,
+    widgets: layout.widgets.map((widget) => {
+      const instance = instances.get(widget.id);
+      const { x, y, w, h } = widget;
+      const text = (instance?.body.innerText ?? "").replace(/\s+/g, " ").trim();
+      return {
+        id: widget.id,
+        type: widget.type,
+        x,
+        y,
+        w,
+        h,
+        heading: instance?.title.hidden ? "" : instance?.title.textContent,
+        text: text.slice(0, SCREEN_REPORT_TEXT),
+      };
+    }),
+  };
+}
+
+let lastScreenReport = "";
+
+setInterval(() => {
+  if (snapshotMs || !isOnScreen() || document.visibilityState !== "visible") return;
+  const report = JSON.stringify(describeScreen());
+  if (report === lastScreenReport) return;
+  lastScreenReport = report;
+  fetch(`/api/screen/${encodeURIComponent(boardName)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: report,
+  }).catch(() => {});
+}, SCREEN_REPORT_MS);
 
 start().catch((error) => grid.replaceChildren(message(error.message)));

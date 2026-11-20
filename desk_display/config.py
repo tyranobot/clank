@@ -9,12 +9,15 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+from desk_display.screen import ScreenSettings
 from desk_display.sources import Source
 from desk_display.voice import VoiceSettings
 
 
 @dataclass(frozen=True)
 class Settings:
+    config_path: Path
+    local_config_path: Path
     hosts: list[str]
     port: int
     allowed_clients: list[str]
@@ -27,6 +30,7 @@ class Settings:
     variables: dict[str, object]
     sources: dict[str, Source]
     voice: VoiceSettings
+    screen: ScreenSettings
 
 
 def read_toml(path: Path) -> dict:
@@ -58,7 +62,7 @@ def parse_source(name: str, table: dict) -> Source:
     )
 
 
-def parse_voice(table: dict, base: Path) -> VoiceSettings:
+def parse_voice(table: dict, base: Path, config_path: Path) -> VoiceSettings:
     stt = table["stt"]
     brain = table["brain"]
     tts = table["tts"]
@@ -71,8 +75,12 @@ def parse_voice(table: dict, base: Path) -> VoiceSettings:
         brain_tools=brain["tools"],
         brain_denied=brain["denied"],
         brain_workdir=(base / brain["workdir"]).expanduser().resolve(),
+        brain_mcp=brain.get("mcp", {}),
+        config_path=config_path,
         system_prompt=brain["system_prompt"].strip(),
         idle_reset_seconds=brain["idle_reset_seconds"],
+        notes_path=(base / brain["notes_file"]).expanduser().resolve(),
+        notes_max_chars=brain["notes_max_chars"],
         tts_engine=tts["engine"],
         tts_model_dir=(base / tts["model_dir"]).expanduser().resolve(),
         tts_voice=tts["voice"],
@@ -92,6 +100,8 @@ def load_settings(config_path: Path) -> Settings:
     display = raw["display"]
     http = raw["http"]
     return Settings(
+        config_path=config_path,
+        local_config_path=local_path,
         hosts=server["hosts"],
         port=server["port"],
         allowed_clients=server["allowed_clients"],
@@ -103,5 +113,11 @@ def load_settings(config_path: Path) -> Settings:
         http_timeout_seconds=http["timeout_seconds"],
         variables=raw.get("variables", {}),
         sources={name: parse_source(name, table) for name, table in raw.get("sources", {}).items()},
-        voice=parse_voice(raw["voice"], base),
+        voice=parse_voice(raw["voice"], base, config_path),
+        screen=ScreenSettings(
+            enabled=raw["screen"]["enabled"],
+            command=raw["screen"]["command"],
+            timeout_seconds=raw["screen"]["timeout_seconds"],
+            settle_ms=raw["screen"]["settle_ms"],
+        ),
     )

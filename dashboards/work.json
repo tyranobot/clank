@@ -4,33 +4,37 @@
     {
       "id": "branches",
       "type": "branches",
-      "x": 0,
+      "x": 7,
       "y": 0,
-      "w": 7,
+      "w": 5,
       "h": 8,
       "settings": {
         "show": "all"
       }
     },
     {
+      "id": "days-since",
+      "type": "days-since",
+      "x": 0,
+      "y": 4,
+      "w": 7,
+      "h": 4,
+      "settings": {
+        "label": "incident",
+        "since": "2026-11-20T15:38",
+        "record": 0
+      }
+    },
+    {
       "id": "agenda",
       "type": "calendar",
-      "x": 7,
+      "x": 0,
       "y": 0,
-      "w": 5,
+      "w": 7,
       "h": 4,
       "settings": {
         "days": 3
       }
-    },
-    {
-      "id": "todo",
-      "type": "todo",
-      "x": 7,
-      "y": 4,
-      "w": 5,
-      "h": 4,
-      "settings": {}
     }
   ]
 }

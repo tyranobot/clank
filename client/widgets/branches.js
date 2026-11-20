@@ -40,7 +40,7 @@
       .branch-current { color: var(--accent); }
       .branch-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     `,
-    render({ body, settings, refresh, expand, sources, action, toast, setTitle }) {
+    render({ body, settings, refresh, expand, sources, action, toast, setTitle, load }) {
       let sourceName = settings.source;
 
       async function fetchRemotes(button, repo) {
@@ -126,7 +126,7 @@
       async function draw() {
         sourceName ||= (await sources("git_branches"))[0]?.name;
         if (!sourceName) throw new Error("No git sources are configured");
-        const { base, repos } = await loadSource(sourceName);
+        const { base, repos } = await load(sourceName);
         setTitle(`Branches vs ${base}`);
         if (!repos.length) {
           return body.replaceChildren(message("No repositories found. Add scan_dirs or repos for this source in config.local.toml."));

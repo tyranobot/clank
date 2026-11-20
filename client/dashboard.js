@@ -1,14 +1,31 @@
 // Shared helpers for dashboard pages and widgets. Load with:
 //   <script src="/client/dashboard.js"></script>
 
+// Set when the server is taking a picture of this page for Clank
+// (?snapshot=<milliseconds>). The page then holds off "finished loading" for
+// that long, by loading something the server is slow to answer, so the picture
+// is taken once the widgets have their data.
+const snapshotMs = Number(new URLSearchParams(location.search).get("snapshot")) || 0;
+if (snapshotMs) {
+  const hold = new Image();
+  hold.hidden = true;
+  hold.src = `/api/wait?ms=${snapshotMs}`;
+  document.documentElement.append(hold);
+}
+
 // Latest data for a source defined under [sources.<name>] in the config.
 // `values` overrides config variables the source lets a dashboard set.
 async function loadSource(name, values = {}) {
+  return (await loadSourceEntry(name, values)).data;
+}
+
+// The same, with when the server fetched it: { data, fetched_at } (seconds).
+async function loadSourceEntry(name, values = {}) {
   const query = new URLSearchParams(values).toString();
   const response = await fetch(`/api/data/${encodeURIComponent(name)}${query ? `?${query}` : ""}`);
   const body = await response.json();
   if (!response.ok) throw new Error(body.error ?? `Source ${name} failed`);
-  return body.data;
+  return body;
 }
 
 // Whether this dashboard is the one currently swiped into view.
@@ -69,7 +86,10 @@ for (const type of ["pointerup", "click"]) {
   window.addEventListener(
     type,
     () => {
-      if (window.parent !== window) window.parent.keepScreenAwake?.();
+      if (window.parent === window) return;
+      window.parent.keepScreenAwake?.();
+      // Also lets the shell start its speaker, which browsers only allow from a touch.
+      window.parent.unlockAudio?.();
     },
     true
   );

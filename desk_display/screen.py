@@ -1,0 +1,175 @@
+"""What is on the display, written to files so headless Claude can look.
+
+Two views of the same thing, both next to the config:
+
+  screen.png         the dashboard on screen, drawn by a headless browser on
+                     this computer at the asking device's size
+  screen-state.json  what that device's own page reports: each widget's place,
+                     heading and visible text, including error messages
+
+Both are refreshed when a voice request starts and again shortly after any
+dashboard or client file changes, so Claude can check the result of its edits.
+"""
+
+import asyncio
+import contextlib
+import json
+import time
+from dataclasses import asdict, dataclass
+from pathlib import Path
+
+IMAGE_FILE = "screen.png"
+STATE_FILE = "screen-state.json"
+# Changes arrive in bursts (an edit touches several files); wait for quiet.
+REDRAW_DELAY_SECONDS = 1.5
+MIN_SIDE, MAX_SIDE = 240, 4000
+
+
+@dataclass(frozen=True)
+class ScreenSettings:
+    enabled: bool
+    # The browser command, with {url}, {output}, {width}, {height} and
+    # {profile} (a folder the browser may keep its cache in) filled in.
+    command: list[str]
+    timeout_seconds: float
+    # How long the page holds off "finished loading" so its widgets have their
+    # data before the picture is taken.
+    settle_ms: int
+
+
+@dataclass(frozen=True)
+class View:
+    """What one device is looking at."""
+
+    client: str
+    dashboard: str
+    width: int
+    height: int
+
+
+def clamp_side(value: object, fallback: int) -> int:
+    try:
+        return min(max(int(float(value)), MIN_SIDE), MAX_SIDE)
+    except (TypeError, ValueError):
+        return fallback
+
+
+class Screen:
+    def __init__(
+        self, settings: ScreenSettings, base_url: str, folder: Path, profile_dir: Path
+    ) -> None:
+        self.settings = settings
+        self.base_url = base_url
+        self.image_path = folder / IMAGE_FILE
+        self.state_path = folder / STATE_FILE
+        self.profile_dir = profile_dir
+        # The device that last spoke to Claude; its view is the one kept on file.
+        self.view: View | None = None
+        # client address -> dashboard name -> what its page last reported
+        self.reports: dict[str, dict[str, dict]] = {}
+        self.drawing = asyncio.Lock()
+        self.pending: asyncio.Task | None = None
+        self.browser: asyncio.subprocess.Process | None = None
+        # Which dashboard the picture on disk shows.
+        self.pictured: str | None = None
+
+    def note_report(self, client: str, dashboard: str, report: dict) -> None:
+        """Record what a device says its dashboard is showing.
+
+        Only the dashboard in view on a device reports, so a report also says
+        where that device is and how big it is. The device being followed (the
+        last to speak to Claude, or failing that the first to report) has its
+        picture redrawn whenever it moves to another dashboard or changes size,
+        which keeps a picture ready before anyone asks about it.
+        """
+        self.reports.setdefault(client, {})[dashboard] = {**report, "reported_at": time.time()}
+        if self.view is not None and self.view.client != client:
+            return
+        seen = View(
+            client=client,
+            dashboard=dashboard,
+            width=clamp_side(report.get("width"), self.view.width if self.view else MIN_SIDE),
+            height=clamp_side(report.get("height"), self.view.height if self.view else MIN_SIDE),
+        )
+        moved = seen != self.view
+        self.view = seen
+        self.write_state()
+        if moved:
+            self.redraw()
+
+    def write_state(self) -> None:
+        if self.view is None:
+            return
+        state = {
+            "device": asdict(self.view),
+            "showing": self.view.dashboard,
+            "dashboards": self.reports.get(self.view.client, {}),
+        }
+        self.state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")
+
+    async def draw(self) -> None:
+        """Save a picture of the dashboard in view. Failures leave the old picture."""
+        view = self.view
+        if view is None or not self.settings.enabled:
+            return
+        values = {
+            "url": f"{self.base_url}/board?name={view.dashboard}&snapshot={self.settings.settle_ms}",
+            "output": str(self.image_path),
+            "width": view.width,
+            "height": view.height,
+            "profile": str(self.profile_dir),
+        }
+        command = [part.format_map(values) for part in self.settings.command]
+        async with self.drawing:
+            try:
+                self.browser = await asyncio.create_subprocess_exec(
+                    *command,
+                    stdin=asyncio.subprocess.DEVNULL,
+                    stdout=asyncio.subprocess.DEVNULL,
+                    stderr=asyncio.subprocess.DEVNULL,
+                )
+            except OSError:
+                return
+            try:
+                await asyncio.wait_for(self.browser.wait(), self.settings.timeout_seconds)
+            except TimeoutError:
+                self.stop_browser()
+                await self.browser.wait()
+            if self.image_path.exists():
+                self.pictured = view.dashboard
+
+    def stop_browser(self) -> None:
+        """End a drawing in progress, so no browser is left behind."""
+        if self.browser is not None and self.browser.returncode is None:
+            self.browser.kill()
+
+    def look(self, view: View) -> None:
+        """Start keeping `view` on file: its state now, its picture as soon as drawn."""
+        self.view = view
+        self.write_state()
+        if self.pictured != view.dashboard:
+            # A picture of some other dashboard would mislead; better none
+            # until the right one is drawn.
+            self.image_path.unlink(missing_ok=True)
+            self.pictured = None
+        self.redraw(delay=0)
+
+    def redraw(self, delay: float = REDRAW_DELAY_SECONDS) -> None:
+        """Draw the view again after `delay`, replacing any redraw still waiting."""
+        if self.view is None:
+            return
+        if self.pending is not None and not self.pending.done():
+            self.pending.cancel()
+
+        async def later() -> None:
+            await asyncio.sleep(delay)
+            await self.draw()
+
+        self.pending = asyncio.create_task(later())
+
+    async def close(self) -> None:
+        self.stop_browser()
+        if self.pending is not None:
+            self.pending.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await self.pending

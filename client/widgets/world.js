@@ -34,10 +34,10 @@
       .article-image { float: right; max-width: 35%; max-height: 14rem; margin: 0 0 0.8rem 1rem; border-radius: 0.6rem; }
       .related { clear: both; }
     `,
-    render({ body, settings, refresh, expand }) {
+    render({ body, settings, refresh, expand, load }) {
       body.classList.add("news");
       refresh(600, async () => {
-        const feed = await loadSource("wikipedia");
+        const feed = await load("wikipedia");
         const stories = (feed.news ?? []).slice(0, settings.count);
         body.replaceChildren(
           ...stories.map((story) => {
@@ -70,9 +70,9 @@
     title: "Most read on Wikipedia",
     size: [4, 4],
     settings: [countField(6)],
-    render({ body, settings, refresh, expand }) {
+    render({ body, settings, refresh, expand, load }) {
       refresh(600, async () => {
-        const articles = popularArticles(await loadSource("wikipedia")).slice(0, settings.count);
+        const articles = popularArticles(await load("wikipedia")).slice(0, settings.count);
         body.replaceChildren(
           ...articles.map((article, index) =>
             listRow({
@@ -96,7 +96,7 @@
     styles: `
       .history { width: 100%; height: 100%; padding: 0; border: 0; background: none; font-size: 1rem; line-height: 1.4; text-align: left; cursor: pointer; }
     `,
-    render({ body, refresh, setTitle }) {
+    render({ body, refresh, setTitle, load }) {
       let events = [];
       let index = 0;
       const button = element("button", "history");
@@ -112,7 +112,7 @@
         draw();
       });
       refresh(600, async () => {
-        events = (await loadSource("wikipedia")).onthisday ?? [];
+        events = (await load("wikipedia")).onthisday ?? [];
         if (!button.isConnected) body.replaceChildren(button);
         draw();
       });
@@ -130,9 +130,9 @@
       .picture .caption { margin-top: 0.5rem; color: var(--muted); font-size: 0.8rem; line-height: 1.35; }
       .picture-large { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto 1rem; border-radius: 0.6rem; }
     `,
-    render({ body, refresh, expand }) {
+    render({ body, refresh, expand, load }) {
       refresh(600, async () => {
-        const picture = (await loadSource("wikipedia")).image;
+        const picture = (await load("wikipedia")).image;
         if (!picture?.thumbnail?.source) return body.replaceChildren(message("No picture today"));
         const caption = picture.description?.text ?? "Picture of the day";
         const button = element("button", "picture");
@@ -163,9 +163,9 @@
     title: "Hacker News",
     size: [4, 4],
     settings: [countField(6)],
-    render({ body, settings, refresh, expand }) {
+    render({ body, settings, refresh, expand, load }) {
       refresh(300, async () => {
-        const { hits } = await loadSource("hacker_news");
+        const { hits } = await load("hacker_news");
         body.replaceChildren(
           ...hits.slice(0, settings.count).map((hit) =>
             listRow({
@@ -193,9 +193,9 @@
     title: "Earthquakes, past day",
     size: [3, 4],
     settings: [countField(4)],
-    render({ body, settings, refresh, expand }) {
+    render({ body, settings, refresh, expand, load }) {
       refresh(300, async () => {
-        const { features } = await loadSource("earthquakes");
+        const { features } = await load("earthquakes");
         const strongest = [...features].sort((a, b) => b.properties.mag - a.properties.mag).slice(0, settings.count);
         body.replaceChildren(
           ...strongest.map(({ properties, geometry }) =>
@@ -266,7 +266,7 @@
       .ticker.fading { opacity: 0; transform: translateY(0.6rem); }
       .ticker-story { margin-top: 0.4rem; font-size: 1.25rem; line-height: 1.35; }
     `,
-    render({ body, settings, refresh }) {
+    render({ body, settings, refresh, load }) {
       let stories = [];
       let index = 0;
       const button = element("button", "ticker");
@@ -291,7 +291,7 @@
 
       refresh(300, async () => {
         const feeds = Object.entries(TICKER_FEEDS).filter(([key]) => settings[key]).map(([, feed]) => feed);
-        const results = await Promise.allSettled(feeds.map((feed) => loadSource(feed.source)));
+        const results = await Promise.allSettled(feeds.map((feed) => load(feed.source)));
         const groups = results.map((result, position) => (result.status === "fulfilled" ? feeds[position].build(result.value) : []));
         // Interleave the groups so consecutive stories come from different places.
         const mixed = [];
