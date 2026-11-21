@@ -63,8 +63,10 @@ let sourcesPromise = null;
 //   render(context)           draws into context.body. The context also offers:
 //       settings              current settings with defaults filled in
 //       maximized             true while the widget fills the screen
-//       load(source, values)  latest data for a source; use this rather than
-//                             loadSource so the widget shows when it was refreshed
+//       load(source, values)  latest data for a source, at once if the board
+//                             already holds it; use this rather than loadSource,
+//                             so the widget shows when it was refreshed and is
+//                             redrawn the moment the source has new data
 //       refresh(seconds, fn)  run fn now and on a timer, paused while off screen
 //       every(ms, fn)         run fn now and on a timer that never pauses
 //       save(patch)           persist changes to this widget's settings
@@ -73,6 +75,11 @@ let sourcesPromise = null;
 //       sources(kind)         promise of the configured sources of that kind
 //       action(source, name, params)   run a source action on the server
 //       toast(text)           show a short message
+//       number(key, value, options)   a number that rolls to its new value
+//       chart(key, data)      a time chart that updates in place
+//       notice()              a brief glow round the widget: something happened
+//                             (those three are the kit: see client/kit.js, which
+//                             also gives every widget icon() and sparkline())
 function registerWidget(type, definition) {
   widgetTypes.set(type, { title: "", size: [4, 3], settings: [], ...definition, type });
   if (definition.styles) document.head.append(element("style", "", definition.styles));
@@ -133,6 +140,83 @@ function loadSources() {
   return sourcesPromise;
 }
 
+// ---- Source data held by this board ----
+//
+// What each source last returned is kept here, so that a widget redrawn (by a
+// tap that maximises it, say) has its data at once and widgets that share a
+// source share one request. A copy older than a moment is checked again in
+// the background, and when newer data arrives, by that check or because the
+// server said the source has changed, every widget that uses it is redrawn.
+
+// A copy this recent is not checked again.
+const SOURCE_FRESH_MS = 3000;
+const sourceData = new Map(); // key -> { name, values, entry, at, pending }
+
+function sourceKey(name, values) {
+  return `${name}?${new URLSearchParams(values ?? {})}`;
+}
+
+// Ask the server, once however many widgets want it. Redraws whoever uses the
+// source if what comes back is newer than what was held.
+function fetchSource(name, values) {
+  const key = sourceKey(name, values);
+  const held = sourceData.get(key) ?? { name, values };
+  sourceData.set(key, held);
+  held.pending ??= loadSourceEntry(name, values)
+    .then((entry) => {
+      const newer = held.entry && held.entry.fetched_at !== entry.fetched_at;
+      held.entry = entry;
+      held.at = Date.now();
+      if (newer) redrawUsersOf(name);
+      return entry;
+    })
+    .finally(() => (held.pending = null));
+  return held.pending;
+}
+
+async function heldSource(name, values) {
+  const held = sourceData.get(sourceKey(name, values));
+  if (!held?.entry) return fetchSource(name, values);
+  if (Date.now() - held.at > SOURCE_FRESH_MS) fetchSource(name, values).catch(() => {});
+  return held.entry;
+}
+
+function redrawUsersOf(name) {
+  for (const instance of instances.values()) {
+    if (!instance.sources.has(name)) continue;
+    for (const entry of instance.tasks) {
+      if (isOnScreen()) entry.run();
+      else entry.missed = true;
+    }
+  }
+}
+
+// The server fetched a source again. If its data changed, fetch it, which
+// redraws its users; if not, only the "Refreshed" times need to move on.
+function sourceRefreshed({ name, fetched_at: fetchedAt, changed }) {
+  for (const held of sourceData.values()) {
+    if (held.name !== name || !held.entry) continue;
+    if (!changed) {
+      held.entry.fetched_at = fetchedAt;
+      held.at = Date.now();
+    } else if (isOnScreen()) {
+      fetchSource(held.name, held.values).catch(() => {});
+    } else {
+      held.at = 0;
+    }
+  }
+  if (changed) return;
+  for (const instance of instances.values()) {
+    if (!instance.refreshed.has(name)) continue;
+    instance.refreshed.set(name, fetchedAt);
+    showRefreshed(instance);
+  }
+}
+
+function forgetSource(name) {
+  for (const [key, held] of sourceData) if (held.name === name) sourceData.delete(key);
+}
+
 async function runSourceAction(source, action, params = {}) {
   const response = await fetch(`/api/data/${encodeURIComponent(source)}/actions/${action}`, {
     method: "POST",
@@ -141,6 +225,8 @@ async function runSourceAction(source, action, params = {}) {
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(body.error ?? "That did not work");
+  // An action (Refresh, say) makes whatever is held out of date.
+  forgetSource(source);
   return body;
 }
 
@@ -216,7 +302,14 @@ async function reloadLayout() {
 }
 
 window.addEventListener("message", (event) => {
-  if (event.origin === location.origin && event.data?.type === "layout-changed") reloadLayout();
+  if (event.origin !== location.origin) return;
+  if (event.data?.type === "layout-changed") reloadLayout();
+  if (event.data?.type === "source") sourceRefreshed(event.data);
+  // Clank asked for a widget to fill the screen, or for none to.
+  if (event.data?.type === "maximize" && !editing) {
+    if (maximizedId !== null && maximizedId !== event.data.id) restoreWidget();
+    if (event.data.id && maximizedId !== event.data.id) maximizeWidget(event.data.id);
+  }
 });
 
 // ---- Mounting widgets ----
@@ -259,7 +352,28 @@ function showRefreshed(instance) {
   const today = oldest.toDateString() === new Date().toDateString();
   instance.stamp.textContent = `Refreshed ${(today ? stampTime : stampDay).format(oldest)}`;
   instance.stamp.hidden = false;
+  markStale(instance);
 }
+
+// Data is stale when it is three of its source's refresh periods old (and at
+// least this long): the source is failing, or the display has lost the server.
+// The widget keeps showing what it has, with a quiet mark that it is old.
+const STALE_PERIODS = 3;
+const STALE_AT_LEAST_SECONDS = 180;
+let refreshPeriods = null; // source name -> its refresh_seconds
+
+async function markStale(instance) {
+  refreshPeriods ??= new Map((await loadSources()).map((source) => [source.name, source.refresh_seconds]));
+  const now = Date.now() / 1000;
+  const stale = [...instance.refreshed].some(
+    ([name, fetchedAt]) => now - fetchedAt > Math.max(STALE_PERIODS * (refreshPeriods.get(name) ?? 0), STALE_AT_LEAST_SECONDS)
+  );
+  instance.node.classList.toggle("stale", stale);
+}
+
+setInterval(() => {
+  for (const instance of instances.values()) if (instance.refreshed.size) markStale(instance);
+}, 30000);
 
 function createContext(instance, definition) {
   const { body } = instance;
@@ -279,10 +393,12 @@ function createContext(instance, definition) {
     settings,
     maximized,
     async load(name, values) {
-      const entry = await loadSourceEntry(name, values);
+      instance.sources.add(name);
+      const entry = await heldSource(name, values);
       instance.refreshed.set(name, entry.fetched_at);
       showRefreshed(instance);
-      return entry.data;
+      // A copy, because every widget that uses the source is handed the same data.
+      return structuredClone(entry.data);
     },
     refresh(seconds, task) {
       const entry = { missed: false, seconds, lastRun: 0 };
@@ -313,6 +429,9 @@ function createContext(instance, definition) {
     sources: (kind) => loadSources().then((sources) => sources.filter((source) => source.kind === kind)),
     action: runSourceAction,
     toast,
+    number: instance.kit.number,
+    chart: instance.kit.chart,
+    notice: instance.kit.notice,
   };
 }
 
@@ -320,6 +439,7 @@ function unmount(id) {
   const instance = instances.get(id);
   if (!instance) return;
   instance.intervals.forEach(clearInterval);
+  instance.kit.discard();
   instance.node.remove();
   instances.delete(id);
 }
@@ -347,9 +467,13 @@ function mount(widget) {
     stamp,
     // source name -> when the server fetched what this widget is showing
     refreshed: new Map(),
+    // The sources this widget has loaded, so it can be redrawn when one changes.
+    sources: new Set(),
     intervals: [],
     tasks: [],
     signature: signatureOf(widget),
+    // What the kit remembers between drawings: rolling numbers, charts.
+    kit: widgetKit(node),
   };
   tools.append(
     grip,
@@ -400,17 +524,40 @@ function mount(widget) {
   }
 }
 
+// Filling the screen with a widget, and putting it back, redraws it at its new
+// size. Where the browser can, the widget grows or shrinks from one to the
+// other instead of cutting between them.
+function resize(widget, change) {
+  const moving = !matchMedia("(prefers-reduced-motion: reduce)").matches && document.startViewTransition;
+  if (!moving) return change();
+  const name = (id) => instances.get(id)?.node.style.setProperty("view-transition-name", "resizing-widget");
+  name(widget.id);
+  const transition = document.startViewTransition(() => {
+    change();
+    name(widget.id);
+  });
+  transition.finished.finally(() => instances.get(widget.id)?.node.style.removeProperty("view-transition-name"));
+}
+
 function maximizeWidget(id) {
   const widget = layout.widgets.find((other) => other.id === id);
   if (!widget) return;
-  maximizedId = id;
-  remount(widget);
+  resize(widget, () => {
+    maximizedId = id;
+    remount(widget);
+  });
 }
 
 function restoreWidget() {
   const widget = layout.widgets.find((other) => other.id === maximizedId);
-  maximizedId = null;
-  if (widget) remount(widget);
+  if (!widget) {
+    maximizedId = null;
+    return;
+  }
+  resize(widget, () => {
+    maximizedId = null;
+    remount(widget);
+  });
 }
 
 function remount(widget) {

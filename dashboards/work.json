@@ -2,39 +2,30 @@
   "title": "Work",
   "widgets": [
     {
-      "id": "branches",
-      "type": "branches",
-      "x": 7,
-      "y": 0,
-      "w": 5,
-      "h": 8,
-      "settings": {
-        "show": "all"
-      }
-    },
-    {
       "id": "days-since",
       "type": "days-since",
-      "x": 0,
-      "y": 4,
-      "w": 7,
-      "h": 4,
+      "x": 10,
+      "y": 0,
+      "w": 2,
+      "h": 8,
       "settings": {
         "label": "incident",
         "since": "2026-11-20T15:38",
         "record": 0
-      }
+      },
+      "portraitOrder": 2
     },
     {
       "id": "agenda",
       "type": "calendar",
       "x": 0,
       "y": 0,
-      "w": 7,
-      "h": 4,
+      "w": 10,
+      "h": 8,
       "settings": {
         "days": 3
-      }
+      },
+      "portraitOrder": 0
     }
   ]
 }

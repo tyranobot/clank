@@ -22,7 +22,10 @@
     };
   }
 
-  function teamRow(side, state) {
+  // A score rolls to its new value (the kit's number), so a point going up is
+  // seen to go up. Scores arrive as text; anything that is not a number is
+  // shown as it came.
+  function teamRow(side, state, event, number) {
     const row = element("div", side.winner ? "team winner" : "team");
     if (side.team.logo) {
       const logo = element("img");
@@ -32,7 +35,13 @@
     }
     row.append(element("span", "abbr", side.team.abbreviation ?? side.team.shortDisplayName));
     row.append(element("span", "record grow", side.records?.[0]?.summary ?? ""));
-    if (state !== "pre") row.append(element("span", "score", side.score));
+    if (state !== "pre") {
+      const score = element("span", "score");
+      const points = Number(side.score);
+      if (side.score !== "" && Number.isFinite(points)) score.append(number(`${event.id}:${side.homeAway}`, points, { flash: state === "in" }));
+      else score.textContent = side.score;
+      row.append(score);
+    }
     return row;
   }
 
@@ -88,13 +97,13 @@
     };
   }
 
-  function gameCard(event, settings, expand) {
+  function gameCard(event, settings, expand, number, justScored) {
     const game = event.competitions[0];
     const { away, home } = sides(game);
     const state = event.status.type.state;
-    const card = element("button", `game ${state}`);
+    const card = element("button", `game ${state}${justScored ? " scored" : ""}`);
     card.type = "button";
-    card.append(element("div", "status", statusLabel(event)), teamRow(away, state), teamRow(home, state));
+    card.append(element("div", "status", statusLabel(event)), teamRow(away, state, event, number), teamRow(home, state, event, number));
     const odds = game.odds?.[0];
     if (settings.odds && odds) {
       const total = odds.overUnder ? `O/U ${odds.overUnder}` : "";
@@ -133,6 +142,8 @@
       .game.in { border-color: color-mix(in srgb, var(--red) 60%, transparent); }
       .game.in .status { color: var(--red); }
       .game.in .status::before { content: "● "; animation: pulse 1.4s ease-in-out infinite; display: inline-block; margin-right: 0.3em; }
+      .game.scored { animation: game-scored 2.4s ease-out; }
+      @keyframes game-scored { 0%, 35% { background: color-mix(in srgb, var(--accent) 22%, var(--bg)); } 100% { background: var(--bg); } }
       .game { transition: transform 0.12s ease; }
       .game:active { transform: scale(0.97); }
       .game .team { display: flex; align-items: center; gap: 0.45rem; padding: 0.1rem 0; font-size: 0.95rem; }
@@ -144,7 +155,9 @@
       .game .line { margin-top: 0.3rem; color: var(--accent); font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .game .line.muted { margin-top: 0.1rem; color: var(--muted); }
     `,
-    render({ body, settings, refresh, expand, sources, setTitle, load }) {
+    render({ body, settings, refresh, expand, sources, setTitle, load, number, notice }) {
+      // The score of each live game when it was last drawn, to tell when one changes.
+      const lastScores = new Map();
       refresh(20, async () => {
         const leagues = await sources("scoreboard");
         const league = settings.source ? leagues.find((source) => source.name === settings.source) : leagues[0];
@@ -155,9 +168,18 @@
           .filter((event) => isWanted(event, settings))
           .sort((a, b) => STATE_ORDER[a.status.type.state] - STATE_ORDER[b.status.type.state] || new Date(a.date) - new Date(b.date));
         if (!wanted.length) return body.replaceChildren(message("No games to show"));
+        const scored = new Set();
+        for (const event of wanted) {
+          if (event.status.type.state !== "in") continue;
+          const score = event.competitions[0].competitors.map((side) => side.score).join("-");
+          if (lastScores.has(event.id) && lastScores.get(event.id) !== score) scored.add(event.id);
+          lastScores.set(event.id, score);
+        }
         const games = element("div", "games");
-        games.append(...wanted.map((event) => gameCard(event, settings, expand)));
+        games.append(...wanted.map((event) => gameCard(event, settings, expand, number, scored.has(event.id))));
         body.replaceChildren(games);
+        // A score in a live game is the thing worth a glance.
+        if (scored.size) notice();
       });
     },
   });

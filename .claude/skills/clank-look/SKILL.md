@@ -1,0 +1,32 @@
+---
+name: clank-look
+description: Draw one of Clank's dashboards, or the whole display, to a picture and look at it. Use after any change to a widget, a layout, a stylesheet or the shell, before saying the change is done.
+---
+
+# Looking at the display
+
+`tools/dev/look.py` draws with the headless browser from the config and prints the picture's path. Read that file to see it.
+
+```
+uv run python tools/dev/look.py home                 # wide, 1280 x 800
+uv run python tools/dev/look.py home --tablet        # upright, 800 x 1186, as the tablet shows it
+uv run python tools/dev/look.py --shell              # the whole display: dock, alarm screen, panels
+uv run python tools/dev/look.py lab --width 600 --height 400
+```
+
+## What to check
+
+- **Both shapes.** The tablet is used upright and on its side. Upright, widgets stack in one column; `portraitOrder` and `portraitRows` on a widget tune that.
+- **Small and large.** A widget may be two cells or the whole screen. Draw it in a test layout at both sizes if its text is sized by hand.
+- **The four flavours** if you touched colour: set `"flavor"` in the layout to `latte` (the light one) and look again. A literal colour shows up as unreadable text.
+- **Error text.** A widget that shows a sentence instead of data is reporting a failure. Then read `server-status.json`: `sources_failing` for the source, `client_problems` for a script error with file and line. A drawing counts as a display, so its script errors are reported there too.
+
+## Things it cannot show
+
+- Anything that needs a touch, a tap to maximise, or edit mode. For a maximised widget, post to `/api/show` with `{"dashboard": ..., "widget": ...}` while a real display is open, or reason from the code.
+- Sound.
+- The Android app's own behaviour.
+
+To see what the real tablet is showing, read `screen-state.json` (its own report, always current) rather than drawing.
+
+For a temporary test layout, write it to `dashboards/<name>.json`, look, and delete the file afterwards; the user's displays pick up every file in that folder at once.

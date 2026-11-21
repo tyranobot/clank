@@ -20,6 +20,15 @@
 # of the Apps Script web app you deploy from tools/google-calendar-bridge.gs.
 # calendar_bridge_url = "https://script.google.com/macros/s/.../exec"
 
+# Shows your important email. The address of the Apps Script web app you deploy
+# from tools/google-mail-bridge.gs. It can only read. Treat it like a password.
+# mail_bridge_url = "https://script.google.com/macros/s/.../exec"
+
+# Lets the Spotify dashboard and Clank see and control what plays on your
+# Spotify (Premium needed). The client ID of an app you register at
+# developer.spotify.com; docs/operations.md has the steps and the sign-in.
+# spotify_client_id = "..."
+
 # The Odds API key (the-odds-api.com), for the odds_* sources.
 # odds_api_key = "..."
 

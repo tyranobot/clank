@@ -26,6 +26,7 @@ function setCurrent(name) {
   for (const [entryName, entry] of entries) {
     entry.dot.setAttribute("aria-current", String(entryName === name));
   }
+  earSend({ type: "view", ...currentView() });
   try {
     localStorage.setItem(CURRENT_KEY, name);
   } catch {
@@ -104,6 +105,70 @@ track.addEventListener("scroll", () => {
   const name = order[Math.round(track.scrollLeft / track.clientWidth)];
   if (name && name !== current) setCurrent(name);
 });
+
+// ---- Sliding along the dots ----
+//
+// The strip of dots is also a scroll bar. A finger slid along it moves the
+// dashboards with it, continuously, as if they were one long page: the length
+// of the strip stands for all of them. Letting go settles on whichever
+// dashboard is nearest. A tap that does not move is still a tap on a dot.
+
+const SLIDE_SLOP_PX = 6;
+const SETTLE_MS = 450;
+let slide = null;
+let settleTimer = null;
+
+dots.addEventListener("pointerdown", (event) => {
+  if (order.length < 2) return;
+  const first = entries.get(order[0]).dot.getBoundingClientRect();
+  const last = entries.get(order.at(-1)).dot.getBoundingClientRect();
+  slide = {
+    pointer: event.pointerId,
+    startX: event.clientX,
+    startScroll: track.scrollLeft,
+    // How far the dashboards move for each pixel the finger does.
+    ratio: (track.scrollWidth - track.clientWidth) / Math.max(last.right - first.left, 1),
+    moved: false,
+  };
+});
+
+dots.addEventListener("pointermove", (event) => {
+  if (slide?.pointer !== event.pointerId) return;
+  const distance = event.clientX - slide.startX;
+  if (!slide.moved) {
+    if (Math.abs(distance) < SLIDE_SLOP_PX) return;
+    slide.moved = true;
+    clearTimeout(settleTimer);
+    // From here the strip keeps the finger, even when it strays off the dots.
+    // Not before: a tap must still land on the dot under it.
+    dots.setPointerCapture(event.pointerId);
+    // The dashboards must follow the finger, not jump from one to the next.
+    track.classList.add("sliding");
+  }
+  track.scrollLeft = slide.startScroll + distance * slide.ratio;
+});
+
+function endSlide(event) {
+  if (slide?.pointer !== event.pointerId) return;
+  const { moved } = slide;
+  slide = null;
+  if (!moved) return;
+  const nearest = order[Math.round(track.scrollLeft / track.clientWidth)] ?? current;
+  show(nearest, true);
+  // Snapping comes back once the dashboard has settled into place.
+  settleTimer = setTimeout(() => track.classList.remove("sliding"), SETTLE_MS);
+  // The release must not also count as a tap on whichever dot is under it.
+  dots.addEventListener("click", stopClick, true);
+  setTimeout(() => dots.removeEventListener("click", stopClick, true), 0);
+}
+
+function stopClick(click) {
+  click.stopPropagation();
+  click.preventDefault();
+}
+
+dots.addEventListener("pointerup", endSlide);
+dots.addEventListener("pointercancel", endSlide);
 
 window.addEventListener("resize", () => show(current, false));
 
@@ -240,6 +305,9 @@ function openPanel() {
 function closePanel() {
   clearTimeout(hideTimer);
   panel.hidden = true;
+  panel.classList.remove("typing");
+  compose.hidden = true;
+  composeText.blur();
   panelLog.replaceChildren();
   heardLine = null;
   replyLine = null;
@@ -338,6 +406,11 @@ const SILENCE_URL = silentClip();
 // silence so it may play by itself later, and one after a refused playback
 // starts the speech that was waiting.
 function unlockAudio() {
+  liftDim();
+  // The hands-free microphone may be waiting for a touch as well.
+  if (ear?.context.state === "suspended") ear.context.resume().catch(() => {});
+  // So may an alarm the browser would not sound without a touch.
+  soundAlarm();
   if (speechBlocked) {
     speechBlocked = false;
     playNextSpeech();
@@ -364,7 +437,9 @@ function stopSpeaking() {
   speechQueue = [];
   speechPlaying = false;
   speechBlocked = false;
-  speaker.pause();
+  // The first tap on the talk button both starts the speaker on silence and
+  // starts listening; pausing here would cancel that start before it finishes.
+  if (!speakerUnlocking) speaker.pause();
 }
 
 function speechFinished() {
@@ -376,6 +451,7 @@ function speechFinished() {
   }
   if (talkButton.dataset.state !== "listening") setVoiceState("idle");
   lingerThenClose();
+  afterReply();
   // A new version of the client arrived mid-conversation; take it now.
   if (reloadWaiting) setTimeout(() => location.reload(), PANEL_LINGER_MS);
 }
@@ -418,52 +494,151 @@ function queueSpeech(base64) {
 // ---- A turn ----
 
 function handleVoiceEvent(event) {
-  if (event.type === "transcript") showHeard(event.text);
-  if (event.type === "text") appendReply(event.delta);
+  if (event.type === "transcript") {
+    live.heard = event.text;
+    showHeard(event.text);
+    // From here he is thinking; say so under what was heard.
+    showActivity(lastActivity);
+  }
+  if (event.type === "text") {
+    live.reply += event.delta;
+    appendReply(event.delta);
+    // His words go above the line that says what he is doing.
+    if (activityLine?.isConnected) panelLog.append(activityLine);
+  }
+  if (event.type === "activity") showActivity(event.text);
   if (event.type === "audio") queueSpeech(event.data);
   if (event.type === "error") showNotice(event.message);
 }
 
+// ---- Showing that Clank is working ----
+//
+// From the moment a request is his until his answer is complete, a pill in
+// the dock says what he is doing and for how long, whether or not the
+// conversation panel is open, and the panel carries the same line under his
+// first words. When he finishes a job that took a while, the pill says so for
+// a few seconds before it goes.
+
+const workingPill = document.getElementById("working");
+const workingText = document.getElementById("working-text");
+const workingTime = document.getElementById("working-time");
+// A job shorter than this needs no announcement that it is done.
+const DONE_WORTH_SAYING_MS = 8000;
+const DONE_SHOWN_MS = 7000;
+// The exchange in progress, kept so that it can be shown again if the panel
+// is closed and reopened before Clank has finished.
+let live = { heard: "", reply: "" };
+let turnStartedAt = 0;
+let workingTimer = null;
+let activityLine = null;
+let lastActivity = "";
+
+function elapsed(milliseconds) {
+  const seconds = Math.floor(milliseconds / 1000);
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function showWorking() {
+  const time = elapsed(Date.now() - turnStartedAt);
+  workingText.textContent = lastActivity;
+  workingTime.textContent = time;
+  if (activityLine?.isConnected) activityLine.textContent = `${lastActivity} · ${time}`;
+}
+
+function showActivity(text) {
+  lastActivity = text;
+  if (!panel.hidden) {
+    if (!activityLine?.isConnected) activityLine = line("activity", "");
+    panelLog.append(activityLine);
+    scrollPanelToEnd();
+  }
+  showWorking();
+}
+
+function beginTurn() {
+  turnComplete = false;
+  turnStartedAt = Date.now();
+  live = { heard: "", reply: "" };
+  lastActivity = "Thinking";
+  clearTimeout(workingTimer);
+  clearInterval(workingTimer);
+  workingPill.hidden = false;
+  workingPill.classList.remove("done");
+  workingTimer = setInterval(showWorking, 1000);
+  showWorking();
+}
+
+// `finished` is false when the turn was stopped or came to nothing.
+function endWorking(finished) {
+  clearInterval(workingTimer);
+  activityLine?.remove();
+  activityLine = null;
+  const took = Date.now() - turnStartedAt;
+  if (!finished || !turnStartedAt || took < DONE_WORTH_SAYING_MS) {
+    workingPill.hidden = true;
+    return;
+  }
+  workingPill.classList.add("done");
+  workingText.textContent = "Done";
+  workingTime.textContent = `in ${elapsed(took)}`;
+  workingTimer = setTimeout(() => (workingPill.hidden = true), DONE_SHOWN_MS);
+}
+
+// The pill opens the conversation, to read what he said and what he is doing.
+workingPill.addEventListener("click", () => openConversation());
+
 function finishTurn() {
+  if (!turnComplete) endWorking(true);
   turnComplete = true;
   if (!speechPlaying && !speechBlocked) speechFinished();
 }
 
+// Which dashboard this device shows and how big, so the server can draw the
+// same view for Clank to look at.
+function currentView() {
+  const view = entries.get(current)?.frame.getBoundingClientRect();
+  return {
+    dashboard: current ?? "",
+    width: Math.round(view?.width ?? window.innerWidth),
+    height: Math.round(view?.height ?? window.innerHeight),
+  };
+}
+
+// Take a turn's events from the server as they arrive, one JSON line each.
+async function readTurn(response) {
+  if (!response.ok) throw new Error("Clank is not available right now.");
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let pending = "";
+  for (;;) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    pending += decoder.decode(value, { stream: true });
+    const lines = pending.split("\n");
+    pending = lines.pop();
+    lines.filter(Boolean).forEach((text) => handleVoiceEvent(JSON.parse(text)));
+  }
+}
+
 async function sendRecording(recording) {
-  turnComplete = false;
+  beginTurn();
   turnAbort = new AbortController();
   try {
-    // The size of the dashboard on this device goes along, so the server can
-    // draw the same view for Clank to look at.
-    const view = entries.get(current)?.frame.getBoundingClientRect();
-    const query = new URLSearchParams({
-      dashboard: current ?? "",
-      width: Math.round(view?.width ?? window.innerWidth),
-      height: Math.round(view?.height ?? window.innerHeight),
-    });
+    const query = new URLSearchParams(currentView());
     const response = await fetch(`/api/voice/turn?${query}`, {
       signal: turnAbort.signal,
       method: "POST",
       headers: { "Content-Type": recording.type.split(";")[0] || "audio/webm" },
       body: recording,
     });
-    if (!response.ok) throw new Error("Voice is not available right now.");
-    const reader = response.body.getReader();
-    const decoder = new TextDecoder();
-    let pending = "";
-    for (;;) {
-      const { value, done } = await reader.read();
-      if (done) break;
-      pending += decoder.decode(value, { stream: true });
-      const lines = pending.split("\n");
-      pending = lines.pop();
-      lines.filter(Boolean).forEach((text) => handleVoiceEvent(JSON.parse(text)));
-    }
+    await readTurn(response);
   } catch (error) {
     if (error.name !== "AbortError") reportProblem(`voice turn failed: ${error.name}: ${error.message}`);
     showNotice(error.name === "AbortError" ? "Stopped." : error.message);
   }
   finishTurn();
+  // The microphone is allowed now, so hands-free listening can begin.
+  openEar();
 }
 
 async function startListening() {
@@ -516,26 +691,446 @@ talkButton.addEventListener("contextmenu", (event) => event.preventDefault());
 talkButton.addEventListener("pointerup", () => {
   const state = talkButton.dataset.state;
   if (state === "idle") {
-    startListening();
+    if (earOpen()) listenNow();
+    else startListening();
   } else if (state === "listening") {
-    stopListening();
+    if (recorder?.state === "recording" || !earOpen()) stopListening();
+    else {
+      earSend({ type: "stop" });
+      setVoiceState("thinking");
+    }
   } else {
     // The speech is cut short and the request is dropped, which ends his work
     // on the server.
     stopSpeaking();
     turnAbort?.abort();
+    earSend({ type: "cancel" });
+    if (!turnComplete) endWorking(false);
+    turnComplete = true;
     setVoiceState("idle");
     lingerThenClose();
   }
 });
 
-// The microphone needs a secure page (HTTPS or localhost) and the server's voice side on.
-if (window.isSecureContext && navigator.mediaDevices && window.MediaRecorder) {
-  fetch("/api/voice")
-    .then((response) => response.json())
-    .then((voice) => (talkButton.hidden = !voice.enabled))
-    .catch(() => {});
+// ---- Typing to Clank ----
+//
+// For when nobody can speak or be spoken to. The keyboard button opens the
+// conversation panel at the top of the screen with a box to type in; what is
+// typed goes to Clank as a spoken request would, and his reply is shown and
+// not said. The panel stays until it is closed.
+
+const typeButton = document.getElementById("type");
+const compose = document.getElementById("compose");
+const composeText = document.getElementById("compose-text");
+
+function typing() {
+  return panel.classList.contains("typing");
 }
+
+// Open the conversation: everything said to Clank and by him since it began,
+// whether it was spoken or typed and whether or not the panel was closed in
+// between, with the box to type in. The server keeps it for as long as Clank
+// himself can continue it, which is half an hour after the last exchange.
+async function openConversation() {
+  stopSpeaking();
+  openPanel();
+  panel.classList.add("typing");
+  panelHeld = true;
+  compose.hidden = false;
+  composeText.focus();
+  let past = [];
+  try {
+    past = (await (await fetch("/api/voice/conversation")).json()).exchanges;
+  } catch {
+    // Out of reach of the server: show what this display has.
+  }
+  if (!typing()) return;
+  panelLog.replaceChildren();
+  heardLine = null;
+  replyLine = null;
+  activityLine = null;
+  for (const exchange of past) {
+    line("heard past", exchange.heard);
+    line("reply past", exchange.reply);
+  }
+  if (!turnComplete) {
+    // A request he is still working on is not in the server's record yet.
+    if (live.heard) heardLine = line("heard", live.heard);
+    if (live.reply.trim()) replyLine = line("reply", live.reply);
+    showActivity(lastActivity);
+  } else if (!past.length) {
+    line("notice quiet", "Nothing said lately. Type below, or just talk.");
+  }
+  scrollPanelToEnd();
+}
+
+typeButton.addEventListener("click", () => (typing() ? closePanel() : openConversation()));
+
+async function sendTyped(text) {
+  beginTurn();
+  live.heard = text;
+  turnAbort = new AbortController();
+  heardLine = line("heard", text);
+  replyLine = null;
+  showActivity(lastActivity);
+  setVoiceState("thinking");
+  try {
+    const response = await fetch("/api/voice/text", {
+      signal: turnAbort.signal,
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text, ...currentView() }),
+    });
+    await readTurn(response);
+  } catch (error) {
+    if (error.name !== "AbortError") reportProblem(`typed turn failed: ${error.name}: ${error.message}`);
+    showNotice(error.name === "AbortError" ? "Stopped." : error.message);
+  }
+  finishTurn();
+}
+
+compose.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const text = composeText.value.trim();
+  // One request at a time; the talk button stops the one in progress.
+  if (!text || !turnComplete) return;
+  composeText.value = "";
+  sendTyped(text);
+});
+
+// ---- Hands-free ----
+//
+// With the server's wake phrase on, the microphone stays open and its sound
+// goes to the server over a socket of its own. The server listens for the
+// phrase ("Hey Clank"), takes what is said next as the request and ends it
+// when the speaker stops, then answers over the same socket with the events a
+// tapped request gets. A tap still works, and uses the open microphone too.
+// The browser only opens a microphone it has been allowed, so the first
+// request on a new device is a tapped one; from then on listening starts by
+// itself whenever the page opens.
+
+// The server offers hands-free listening.
+let earWanted = false;
+// The open microphone: { socket, context, stream }.
+let ear = null;
+let earOpening = false;
+let earRetryMs = 1000;
+
+function earOpen() {
+  return ear?.socket.readyState === WebSocket.OPEN;
+}
+
+function earSend(message) {
+  if (earOpen()) ear.socket.send(JSON.stringify(message));
+}
+
+function showArmed() {
+  talkButton.dataset.armed = String(earOpen() && ear.context.state === "running");
+}
+
+// A short rising pair of notes: Clank is listening.
+function chime() {
+  const context = ear?.context;
+  if (context?.state !== "running") return;
+  for (const [pitch, start] of [[660, 0], [880, 0.09]]) {
+    const tone = context.createOscillator();
+    const volume = context.createGain();
+    tone.frequency.value = pitch;
+    volume.gain.setValueAtTime(0.0001, context.currentTime + start);
+    volume.gain.exponentialRampToValueAtTime(0.2, context.currentTime + start + 0.02);
+    volume.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + start + 0.16);
+    tone.connect(volume).connect(context.destination);
+    tone.start(context.currentTime + start);
+    tone.stop(context.currentTime + start + 0.18);
+  }
+}
+
+function closeEar() {
+  if (!ear) return;
+  ear.stream.getTracks().forEach((track) => track.stop());
+  ear.context.close().catch(() => {});
+  if (ear.socket.readyState <= WebSocket.OPEN) ear.socket.close();
+  ear = null;
+  showArmed();
+}
+
+async function openEar() {
+  if (ear || earOpening || !earWanted || !window.AudioWorkletNode) return;
+  earOpening = true;
+  try {
+    // Never the cause of a permission prompt: that belongs to a tap. Inside
+    // Clank's Android app the app itself holds the permission, and the page
+    // cannot ask the browser about it.
+    if (!window.ClankShell) {
+      const permission = await navigator.permissions?.query({ name: "microphone" }).catch(() => null);
+      if (permission && permission.state !== "granted") return;
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+    });
+    // The browser converts the microphone to the rate the server wants.
+    const context = new AudioContext({ sampleRate: 16000 });
+    await context.audioWorklet.addModule("/client/ear-worklet.js");
+    const pieces = new AudioWorkletNode(context, "ear");
+    // Sound only flows through a node that leads somewhere, so it leads to
+    // the speaker at no volume.
+    const silent = context.createGain();
+    silent.gain.value = 0;
+    context.createMediaStreamSource(stream).connect(pieces).connect(silent).connect(context.destination);
+    const scheme = location.protocol === "https:" ? "wss" : "ws";
+    const socket = new WebSocket(`${scheme}://${location.host}/ws/listen`);
+    ear = { socket, context, stream };
+    pieces.port.onmessage = (event) => {
+      if (socket.readyState === WebSocket.OPEN) socket.send(event.data);
+    };
+    context.addEventListener("statechange", showArmed);
+    socket.addEventListener("open", () => {
+      earRetryMs = 1000;
+      earSend({ type: "view", ...currentView() });
+      showArmed();
+    });
+    socket.addEventListener("message", (event) => handleEarEvent(JSON.parse(event.data)));
+    socket.addEventListener("close", () => {
+      if (ear?.socket !== socket) return;
+      closeEar();
+      // A request that was under way went with the connection.
+      if (!turnComplete) finishTurn();
+      else if (talkButton.dataset.state === "listening") setVoiceState("idle");
+      setTimeout(openEar, earRetryMs);
+      earRetryMs = Math.min(earRetryMs * 2, 30000);
+    });
+  } catch (error) {
+    reportProblem(`hands-free listening could not start: ${error.name}: ${error.message}`);
+    // Inside Clank's Android app this is usually the page asking before the
+    // person has answered Android's own microphone question; ask again.
+    if (window.ClankShell) {
+      setTimeout(openEar, earRetryMs);
+      earRetryMs = Math.min(earRetryMs * 2, 30000);
+    }
+  } finally {
+    earOpening = false;
+  }
+}
+
+// Take a request now, with no wake phrase: a tap, or an answer to a question.
+function listenNow() {
+  stopSpeaking();
+  earSend({ type: "view", ...currentView() });
+  earSend({ type: "listen" });
+  chime();
+  setVoiceState("listening");
+  beginExchange();
+}
+
+function handleEarEvent(event) {
+  if (event.type === "wake") {
+    stopSpeaking();
+    earSend({ type: "view", ...currentView() });
+    chime();
+    setVoiceState("listening");
+    beginExchange();
+  } else if (event.type === "nothing") {
+    // The phrase and then silence, or a false wake.
+    if (!turnComplete) endWorking(false);
+    turnComplete = true;
+    if (heardLine?.classList.contains("status")) heardLine.remove();
+    setVoiceState("idle");
+    if (panelLog.childElementCount) lingerThenClose();
+    else closePanel();
+  } else if (event.type === "heard") {
+    beginTurn();
+    setVoiceState("thinking");
+  } else {
+    handleVoiceEvent(event);
+    if (event.type === "done" || event.type === "error") finishTurn();
+  }
+}
+
+// Once a reply has been heard out: listen for the answer if Clank asked
+// something, otherwise for the wake phrase again.
+function afterReply() {
+  if (!earOpen()) return;
+  // A typed exchange stays silent: an answer to his question is typed too.
+  if (replyLine?.textContent.trim().endsWith("?") && !typing()) {
+    earSend({ type: "listen" });
+    chime();
+    setVoiceState("listening");
+  } else {
+    earSend({ type: "resume" });
+  }
+}
+
+// A page that was hidden may have had its microphone taken away.
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState !== "visible") return;
+  ear?.context.resume().catch(() => {});
+  openEar();
+});
+
+// Typing needs only the server's voice side on. The microphone also needs a
+// secure page (HTTPS or localhost).
+const canListen = window.isSecureContext && navigator.mediaDevices && window.MediaRecorder;
+fetch("/api/voice")
+  .then((response) => response.json())
+  .then((voice) => {
+    typeButton.hidden = !voice.enabled;
+    if (!canListen) return;
+    talkButton.hidden = !voice.enabled;
+    earWanted = Boolean(voice.wake);
+    if (voice.wake_phrase) talkButton.setAttribute("aria-label", `Talk to Clank, or say "${voice.wake_phrase}"`);
+    openEar();
+  })
+  .catch(() => {});
+
+// ---- The tablet's other apps ----
+//
+// Inside Clank's Android app the page is given window.ClankShell, which can
+// list the tablet's apps and open them. The server passes Clank's requests
+// here; a display in an ordinary browser has no shell and stays silent, so
+// the server learns nothing answered.
+
+function answerShell(message) {
+  const shell = window.ClankShell;
+  if (!shell) return;
+  let result = null;
+  try {
+    if (message.action === "list_apps") result = JSON.parse(shell.listApps());
+    if (message.action === "open_app") result = shell.openApp(String(message.package ?? ""));
+    if (message.action === "open_link") result = shell.openLink(String(message.url ?? ""));
+  } catch (error) {
+    reportProblem(`shell ${message.action} failed: ${error.message}`);
+  }
+  fetch("/api/shell/answer", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id: message.id, result }),
+  }).catch(() => {});
+}
+
+// ---- Dimming after dark ----
+//
+// The server says when it is dark where the display is, and how far to dim.
+// A veil is laid over the display then, and lifted for a while by a touch, by
+// talking to Clank or by an alarm, so it never has to be read through.
+
+const veil = document.getElementById("veil");
+const DIM_CHECK_MS = 5 * 60 * 1000;
+const DIM_LIFT_MS = 2 * 60 * 1000;
+let dimTo = 0;
+let liftedUntil = 0;
+let liftTimer = null;
+
+function showDim() {
+  const busy = talkButton.dataset.state !== "idle" || ringing.length > 0;
+  const dimmed = dimTo > 0 && !busy && Date.now() >= liftedUntil;
+  veil.hidden = !dimmed;
+  veil.style.opacity = dimmed ? String(dimTo) : "";
+}
+
+// Any touch, on the shell or inside a dashboard, brings the brightness back.
+function liftDim() {
+  if (!dimTo) return;
+  liftedUntil = Date.now() + DIM_LIFT_MS;
+  clearTimeout(liftTimer);
+  liftTimer = setTimeout(showDim, DIM_LIFT_MS + 100);
+  showDim();
+}
+
+async function checkDim() {
+  try {
+    const ambient = await (await fetch("/api/ambient")).json();
+    dimTo = ambient.night ? Number(ambient.dim) || 0 : 0;
+  } catch {
+    // Out of reach of the server: stay as we are.
+  }
+  showDim();
+}
+
+checkDim();
+setInterval(checkDim, DIM_CHECK_MS);
+
+// ---- Alarms and timers ----
+//
+// The server keeps them and says when one is ringing; this display makes the
+// noise and offers Stop and Snooze. Clank can silence one too, so the noise
+// pauses whenever he is listening or talking.
+
+const alarmPanel = document.getElementById("alarm");
+const alarmSound = new Audio();
+alarmSound.loop = true;
+let ringing = [];
+
+// Two short notes and a rest, as a WAV file that loops.
+function alarmClip() {
+  const sampleRate = 22050;
+  const samples = sampleRate;
+  const view = new DataView(new ArrayBuffer(44 + samples * 2));
+  const text = (offset, value) => [...value].forEach((character, index) => view.setUint8(offset + index, character.charCodeAt(0)));
+  text(0, "RIFF");
+  view.setUint32(4, 36 + samples * 2, true);
+  text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  text(36, "data");
+  view.setUint32(40, samples * 2, true);
+  for (let index = 0; index < samples; index++) {
+    const seconds = index / sampleRate;
+    const note = seconds < 0.18 ? 880 : seconds >= 0.26 && seconds < 0.44 ? 1175 : 0;
+    const within = seconds < 0.18 ? seconds : seconds - 0.26;
+    // Each note fades in and out so that it does not click.
+    const shape = note ? Math.min(1, within / 0.01, (0.18 - within) / 0.03) : 0;
+    view.setInt16(44 + index * 2, Math.sin(2 * Math.PI * note * seconds) * shape * 0.6 * 32767, true);
+  }
+  return URL.createObjectURL(new Blob([view], { type: "audio/wav" }));
+}
+
+alarmSound.src = alarmClip();
+
+function soundAlarm() {
+  const quietFor = ["listening", "thinking", "speaking"].includes(talkButton.dataset.state);
+  if (ringing.length && !quietFor) {
+    if (alarmSound.paused) alarmSound.play().catch((error) => reportProblem(`alarm sound refused: ${error.name}: ${error.message}`));
+  } else {
+    alarmSound.pause();
+  }
+}
+
+function showAlarms(alarms) {
+  ringing = alarms.filter((alarm) => alarm.ringing);
+  alarmPanel.hidden = !ringing.length;
+  showDim();
+  if (ringing.length) {
+    const first = ringing[0];
+    document.getElementById("alarm-kind").textContent = first.kind === "timer" ? "Timer" : `Alarm · ${first.when}`;
+    document.getElementById("alarm-label").textContent = first.label || (first.kind === "timer" ? "Time is up" : "Wake up");
+  }
+  soundAlarm();
+}
+
+function stopAlarms(snoozeMinutes) {
+  alarmSound.pause();
+  alarmPanel.hidden = true;
+  fetch("/api/alarms/stop", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ snooze_minutes: snoozeMinutes }),
+  }).catch(() => {});
+}
+
+document.getElementById("alarm-stop").addEventListener("click", () => stopAlarms(0));
+document.getElementById("alarm-snooze").addEventListener("click", () => stopAlarms(9));
+// The talk button's colour is the sign that Clank is listening or talking.
+new MutationObserver(() => {
+  soundAlarm();
+  // Clank being spoken to, or answering, lifts the night dimming too.
+  if (talkButton.dataset.state !== "idle") liftDim();
+  showDim();
+}).observe(talkButton, { attributes: true, attributeFilter: ["data-state"] });
 
 // ---- Restart button ----
 //
@@ -587,6 +1182,21 @@ function connect() {
   });
   socket.addEventListener("message", (event) => {
     const message = JSON.parse(event.data);
+    // Clank asked for a dashboard to be brought into view.
+    if (message.type === "show") {
+      if (entries.has(message.name)) show(message.name, true);
+      else pendingShow = message.name;
+      // And for one widget to fill the screen, or for none to.
+      entries.get(message.name)?.frame.contentWindow?.postMessage({ type: "maximize", id: message.widget ?? null }, location.origin);
+      return;
+    }
+    if (message.type === "alarms") return showAlarms(message.alarms);
+    // A source has new data: every dashboard that shows it should hear at once.
+    if (message.type === "source") {
+      for (const entry of entries.values()) entry.frame.contentWindow?.postMessage(message, location.origin);
+      return;
+    }
+    if (message.type === "shell") return answerShell(message);
     if (message.type !== "dashboards") return;
     // The client's own files changed on the server: load the new ones.
     const changed =

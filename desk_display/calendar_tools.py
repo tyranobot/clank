@@ -14,6 +14,7 @@ from pathlib import Path
 
 import httpx
 from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from desk_display.config import load_settings
 
@@ -28,8 +29,9 @@ tell the person which event you mean and what will happen to it, and call the
 tool only after they have said yes."""
 
 
-class CalendarError(Exception):
-    """A calendar request failed; the message is fit to say aloud."""
+class CalendarError(ToolError):
+    """A calendar request failed; the message is fit to say aloud. Being a
+    ToolError, it reaches Claude instead of a bare "tool failed"."""
 
 
 class CalendarBridge:

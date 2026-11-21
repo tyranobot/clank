@@ -1,19 +1,23 @@
 """Display server: serves the client page and dashboards, pushes changes over WebSocket."""
 
 import asyncio
+import collections
 import contextlib
+import gzip
 import ipaddress
 import json
 import logging
 import os
 import re
+import secrets
 import sys
 import time
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from pathlib import Path
 from urllib.parse import urlsplit
 
 import httpx
+import numpy
 from starlette.applications import Starlette
 from starlette.exceptions import HTTPException
 from starlette.middleware import Middleware
@@ -23,6 +27,7 @@ from starlette.responses import (
     HTMLResponse,
     JSONResponse,
     PlainTextResponse,
+    RedirectResponse,
     Response,
     StreamingResponse,
 )
@@ -32,7 +37,9 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocket, WebSocketDisconnect
 from watchfiles import awatch
 
-from desk_display.config import Settings
+from desk_display import housekeeping, savepoints, spotify
+from desk_display.alarms import AlarmClock, AlarmError
+from desk_display.config import Settings, load_settings
 from desk_display.dashboards import (
     dashboard_path,
     is_valid_name,
@@ -43,16 +50,32 @@ from desk_display.dashboards import (
 from desk_display.providers import PROVIDERS
 from desk_display.screen import Screen, View, clamp_side
 from desk_display.sources import FetchContext, SourceCache, SourceError
+from desk_display.sun import is_night
 from desk_display.voice import VoiceAssistant
+from desk_display.wake import Ear, WakeModels
+from desk_display.wake import to_wav as wake_wav
 
 NO_CACHE = {"Cache-Control": "no-cache"}
 PACKAGE_DIR = Path(__file__).resolve().parent
 RESTART_CHECK_TIMEOUT_SECONDS = 60
 MAX_CLIENT_LOG_LENGTH = 500
+# How many of the displays' latest problem reports are kept on file for Claude.
+CLIENT_PROBLEMS_KEPT = 20
 MAX_SCREEN_REPORT_BYTES = 200_000
 # The size a dashboard is drawn at when a device does not say how big it is.
 DEFAULT_VIEW = (1280, 800)
 MAX_WAIT_MS = 10_000
+# What a display inside Clank's Android app may be asked to do, and how long
+# it has to answer.
+SHELL_ACTIONS = ("list_apps", "open_app", "open_link")
+SHELL_TIMEOUT_SECONDS = 6
+SHELL_APP_FILE = "clank.apk"
+GZIP_OVER_BYTES = 2000
+MAX_TYPED_LENGTH = 2000
+# What speech recognition makes of "Hey Clank" at the start of a request. It
+# often mishears the name ("Hey, Clink", "Hey Plank", "Hey, Glenn"), so this is
+# loose: "hey" and then a word that begins the way Clank does.
+WAKE_WORDS = re.compile(r"\bh[ae]y\b[ ,.!?]*[ckgfpb]l[aeiy]\w*", re.IGNORECASE)
 # Written beside the config: what the running server has loaded and what is
 # failing. Claude cannot ask the server anything, but it can read this.
 STATUS_FILE = "server-status.json"
@@ -187,9 +210,41 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         settings.cache_dir,
     )
 
+    # Spotify sends a sign-in back to an address on this computer itself,
+    # which it allows over plain http and which no other device can reach.
+    spotify.ACCOUNT = spotify.Spotify(
+        http_client,
+        settings.cache_dir / "spotify-account.json",
+        f"http://127.0.0.1:{settings.port}/api/spotify/callback",
+        lambda: str(source_cache.context.variables.get("spotify_client_id") or ""),
+    )
+
+    # Questions put to displays that are waiting for an answer, by id.
+    shell_answers: dict[str, asyncio.Future] = {}
+
+    async def source_refreshed(name: str, fetched_at: float, changed: bool) -> None:
+        """A source was fetched again in the background: tell the displays. If
+        the data changed they fetch it and redraw now, rather than when each
+        widget next asks; if not, they only note that it is still current."""
+        write_status()
+        await hub.broadcast(
+            {"type": "source", "name": name, "fetched_at": fetched_at, "changed": changed}
+        )
+
+    source_cache.refreshed = source_refreshed
+
+    async def alarms_changed() -> None:
+        await hub.broadcast({"type": "alarms", "alarms": alarm_clock.describe()})
+
+    alarm_clock = AlarmClock(settings.cache_dir / "alarms.json", alarms_changed)
+
     assistant = VoiceAssistant(
         settings.voice, http_client, settings.cache_dir / "voice-session.json"
     )
+
+    wake_models = WakeModels(settings.wake)
+    # display address -> the last half minute its microphone sent (debug only)
+    recent_sound: dict[str, collections.deque[bytes]] = {}
 
     screen = Screen(
         settings.screen,
@@ -198,14 +253,32 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         settings.cache_dir / "screen-browser",
     )
     status_path = settings.config_path.parent / STATUS_FILE
+    # When the config on disk was last taken up in full: at start, and again
+    # whenever a reload finds that only sources and variables have changed.
+    config_applied_at = started_at
+
+    def config_files() -> list[Path]:
+        return [
+            path for path in (settings.config_path, settings.local_config_path) if path.is_file()
+        ]
+
+    def restart_needed() -> bool:
+        return any(path.stat().st_mtime > started_at for path in PACKAGE_DIR.rglob("*.py")) or any(
+            path.stat().st_mtime > config_applied_at for path in config_files()
+        )
+
     written_status: dict = {}
+    client_problems: collections.deque[dict] = collections.deque(maxlen=CLIENT_PROBLEMS_KEPT)
 
     def write_status() -> None:
         status = {
             "started": time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(started_at)),
-            "note": "Sources added to config.toml after 'started' are not loaded until a restart.",
-            "sources_loaded": sorted(settings.sources),
+            "note": "Sources in config.toml are loaded at start and by the reload_sources tool.",
+            "sources_loaded": sorted(source_cache.sources),
             "sources_failing": dict(source_cache.problems),
+            # What displays have reported going wrong on them, latest last:
+            # script errors in widgets, refused sound, failed requests.
+            "client_problems": list(client_problems),
         }
         if status != written_status:
             written_status.clear()
@@ -226,9 +299,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             "server_started": started_at,
             # The server's code or config changed since it started; clients
             # offer a Restart button, and a person decides when to press it.
-            "restart_needed": any(
-                path.stat().st_mtime > started_at for path in server_files(settings)
-            ),
+            "restart_needed": restart_needed(),
         }
 
     async def index(request: Request) -> HTMLResponse:
@@ -282,7 +353,13 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             write_status()
             return json_error(str(error), 503)
         write_status()
-        return JSONResponse(payload, headers=NO_CACHE)
+        body = json.dumps(payload, separators=(",", ":")).encode()
+        headers = {**NO_CACHE, "Vary": "Accept-Encoding"}
+        # Scoreboards and feeds run to hundreds of kilobytes and shrink tenfold.
+        if len(body) > GZIP_OVER_BYTES and "gzip" in request.headers.get("accept-encoding", ""):
+            body = await asyncio.to_thread(gzip.compress, body, 5)
+            headers["Content-Encoding"] = "gzip"
+        return Response(body, media_type="application/json", headers=headers)
 
     async def source_action(request: Request) -> JSONResponse:
         params = await read_json_body(request)
@@ -296,8 +373,172 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             return json_error(str(error), 400)
         return JSONResponse(result, headers=NO_CACHE)
 
+    async def reload_sources(request: Request) -> JSONResponse:
+        """Take up the sources and variables now in the config, without a
+        restart. Anything else that changed in the config still waits for one."""
+        nonlocal config_applied_at
+        await read_json_body(request)
+        read_at = time.time()
+        try:
+            fresh = load_settings(settings.config_path)
+            changes = source_cache.replace(fresh.sources, fresh.variables)
+        except Exception as error:  # noqa: BLE001 - a config can be wrong in many ways
+            return json_error(f"The config could not be loaded: {error}", 400)
+        rest_unchanged = (
+            replace(fresh, sources=settings.sources, variables=settings.variables) == settings
+        )
+        if rest_unchanged:
+            config_applied_at = read_at
+        write_status()
+        await hub.broadcast(dashboards_message())
+        return JSONResponse({**changes, "restart_still_needed": restart_needed()}, headers=NO_CACHE)
+
+    async def show_dashboard(request: Request) -> JSONResponse:
+        """Bring a dashboard into view on every display."""
+        body = await read_json_body(request)
+        name = str(body.get("dashboard", ""))
+        known = {
+            item.name for item in list_dashboards(settings.dashboards_dir, settings.first_dashboard)
+        }
+        if name not in known:
+            return json_error("No such dashboard", 404)
+        # With a widget's id, that widget fills the screen; without, none does.
+        widget = body.get("widget")
+        await hub.broadcast(
+            {"type": "show", "name": name, "widget": widget if isinstance(widget, str) else None}
+        )
+        return JSONResponse({"ok": True}, headers=NO_CACHE)
+
+    async def alarms_api(request: Request) -> JSONResponse:
+        """The alarms and timers that are set; POST adds one. `at` is a moment
+        in seconds since 1970, or `in_seconds` a length of time from now."""
+        if request.method == "POST":
+            body = await read_json_body(request)
+            try:
+                if "in_seconds" in body:
+                    at = time.time() + float(body["in_seconds"])
+                else:
+                    at = float(body["at"])
+                alarm = await alarm_clock.add(
+                    at,
+                    str(body.get("label", "")),
+                    str(body.get("repeat", "")),
+                    str(body.get("kind", "alarm")),
+                )
+            except AlarmError as error:
+                return json_error(str(error), 400)
+            except (KeyError, TypeError, ValueError):
+                return json_error("An alarm needs a time", 400)
+            return JSONResponse({"set": alarm_clock.describe_one(alarm)}, headers=NO_CACHE)
+        return JSONResponse({"alarms": alarm_clock.describe()}, headers=NO_CACHE)
+
+    async def alarm_cancel(request: Request) -> JSONResponse:
+        await read_json_body(request)
+        if not await alarm_clock.cancel(request.path_params["alarm_id"]):
+            return json_error("There is no such alarm", 404)
+        return JSONResponse({"ok": True}, headers=NO_CACHE)
+
+    async def alarms_stop(request: Request) -> JSONResponse:
+        """Silence whatever is ringing; with snooze_minutes, to ring again."""
+        body = await read_json_body(request)
+        try:
+            snooze = max(float(body.get("snooze_minutes") or 0), 0)
+        except (TypeError, ValueError):
+            snooze = 0
+        stopped = await alarm_clock.stop(snooze)
+        return JSONResponse(
+            {"stopped": [alarm["label"] or alarm["kind"] for alarm in stopped]}, headers=NO_CACHE
+        )
+
+    async def spotify_login(request: Request) -> Response:
+        """Begin signing in to Spotify, in a browser on this computer: it is
+        sent to Spotify, and comes back to spotify_callback."""
+        # A browser on another device would be sent back by Spotify to an
+        # address that is not this computer.
+        here = request.client is not None and request.client.host == "127.0.0.1"
+        if not here or request.url.hostname != "127.0.0.1":
+            return PlainTextResponse(
+                f"Open http://127.0.0.1:{settings.port}/api/spotify/login in a browser on the "
+                "computer that runs Clank.",
+                status_code=400,
+            )
+        try:
+            return RedirectResponse(spotify.ACCOUNT.begin_sign_in(), headers=NO_CACHE)
+        except spotify.SpotifyError as error:
+            return PlainTextResponse(str(error), status_code=400)
+
+    async def spotify_callback(request: Request) -> Response:
+        code = request.query_params.get("code", "")
+        state = request.query_params.get("state", "")
+        if not code:
+            return PlainTextResponse("Spotify was not connected: the sign-in was refused.", 400)
+        try:
+            await spotify.ACCOUNT.finish_sign_in(code, state)
+        except spotify.SpotifyError as error:
+            return PlainTextResponse(str(error), status_code=400)
+        # What the displays hold says "not connected"; have them ask again.
+        for source in source_cache.sources.values():
+            if source.type == "spotify":
+                source_cache.forget(source.name)
+        return PlainTextResponse("Spotify is connected. You can close this page.")
+
+    async def shell_ask(request: Request) -> JSONResponse:
+        """Ask the tablet itself to do something: list its apps, open one, open
+        a link. Only a display running inside Clank's Android app can; it
+        answers at /api/shell/answer. The first answer is the one used."""
+        body = await read_json_body(request)
+        if body.get("action") not in SHELL_ACTIONS:
+            return json_error("Unknown action", 400)
+        ask_id = secrets.token_hex(6)
+        answer = asyncio.get_running_loop().create_future()
+        shell_answers[ask_id] = answer
+        await hub.broadcast({"type": "shell", "id": ask_id, **body})
+        try:
+            result = await asyncio.wait_for(answer, SHELL_TIMEOUT_SECONDS)
+        except TimeoutError:
+            return json_error(
+                "No display running Clank's Android app answered. In a browser, "
+                "Clank cannot reach other apps.",
+                503,
+            )
+        finally:
+            shell_answers.pop(ask_id, None)
+        return JSONResponse({"result": result}, headers=NO_CACHE)
+
+    async def shell_answer(request: Request) -> JSONResponse:
+        body = await read_json_body(request)
+        waiting = shell_answers.get(str(body.get("id")))
+        if waiting is not None and not waiting.done():
+            waiting.set_result(body.get("result"))
+        return JSONResponse({"ok": True}, headers=NO_CACHE)
+
+    async def shell_app(request: Request) -> FileResponse:
+        """Clank's Android app, once it has been built and copied to the cache
+        folder (see android/README.md), for a tablet to download and install."""
+        path = settings.cache_dir / SHELL_APP_FILE
+        if not path.is_file():
+            raise HTTPException(status_code=404)
+        return FileResponse(
+            path, media_type="application/vnd.android.package-archive", filename=SHELL_APP_FILE
+        )
+
+    async def ambient(request: Request) -> JSONResponse:
+        """Whether displays should be dimmed now, and by how much."""
+        return JSONResponse(
+            {"night": is_night(source_cache.context.variables), "dim": settings.night_dim},
+            headers=NO_CACHE,
+        )
+
     async def voice_status(request: Request) -> JSONResponse:
-        return JSONResponse({"enabled": settings.voice.enabled}, headers=NO_CACHE)
+        return JSONResponse(
+            {
+                "enabled": settings.voice.enabled,
+                # Whether a display may send its microphone to /ws/listen.
+                "wake": settings.wake.enabled,
+                "wake_phrase": settings.wake.phrase,
+            },
+            headers=NO_CACHE,
+        )
 
     async def voice_turn(request: Request) -> StreamingResponse:
         """One spoken exchange. The body is the recording; the reply is a stream of
@@ -310,6 +551,9 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         recording = await request.body()
         if len(recording) > settings.voice.max_recording_bytes:
             raise HTTPException(status_code=413, detail="Recording is too long")
+        # So that whatever this request changes can be undone by a later one.
+        with contextlib.suppress(OSError):
+            savepoints.take(settings)
         query = request.query_params
         if is_valid_name(query.get("dashboard", "")):
             # Put what this device is looking at on file for Claude.
@@ -325,6 +569,44 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         async def events():
             dashboard = request.query_params.get("dashboard")
             async for event in assistant.turn_with_notices(recording, dashboard):
+                yield json.dumps(event) + "\n"
+
+        return StreamingResponse(events(), media_type="application/x-ndjson", headers=NO_CACHE)
+
+    async def voice_conversation(request: Request) -> JSONResponse:
+        """The conversation with Clank in progress, so a display can show it
+        again after its panel was closed, and when it will be forgotten."""
+        return JSONResponse(
+            {**assistant.conversation(), "busy": assistant.lock.locked()}, headers=NO_CACHE
+        )
+
+    async def voice_text(request: Request) -> StreamingResponse:
+        """One typed exchange, for when nobody can speak or listen. The body is
+        JSON: the text, and the dashboard on screen with its size. The reply is
+        the same stream of JSON lines as a spoken turn, with no audio."""
+        body = await read_json_body(request)
+        if not settings.voice.enabled:
+            raise HTTPException(status_code=404)
+        text = str(body.get("text", "")).strip()[:MAX_TYPED_LENGTH]
+        if not text:
+            raise HTTPException(status_code=400, detail="Nothing was typed")
+        with contextlib.suppress(OSError):
+            savepoints.take(settings)
+        dashboard = body.get("dashboard")
+        if isinstance(dashboard, str) and is_valid_name(dashboard):
+            screen.look(
+                View(
+                    client=request.client.host if request.client else "unknown",
+                    dashboard=dashboard,
+                    width=clamp_side(body.get("width"), DEFAULT_VIEW[0]),
+                    height=clamp_side(body.get("height"), DEFAULT_VIEW[1]),
+                )
+            )
+        else:
+            dashboard = None
+
+        async def events():
+            async for event in assistant.turn_with_notices(b"", dashboard, typed=text):
                 yield json.dumps(event) + "\n"
 
         return StreamingResponse(events(), media_type="application/x-ndjson", headers=NO_CACHE)
@@ -395,6 +677,10 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         text = str(body.get("message", ""))[:MAX_CLIENT_LOG_LENGTH].replace("\n", " ")
         client = request.client.host if request.client else "unknown"
         log.warning("client %s reports: %s", client, text)
+        client_problems.append(
+            {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "client": client, "problem": text}
+        )
+        write_status()
         return JSONResponse({"ok": True})
 
     async def widgets_api(request: Request) -> JSONResponse:
@@ -410,12 +696,169 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         hub.clients.add(websocket)
         try:
             await websocket.send_json(dashboards_message())
+            await websocket.send_json({"type": "alarms", "alarms": alarm_clock.describe()})
             while True:
                 await websocket.receive_text()
         except WebSocketDisconnect:
             pass
         finally:
             hub.clients.discard(websocket)
+
+    async def listen(websocket: WebSocket) -> None:
+        """A display's open microphone. Sound arrives as binary messages
+        (16 kHz, 16-bit, mono); what happens goes back as JSON: "wake" when the
+        phrase is heard, "nothing" when no request followed, then the same
+        events as /api/voice/turn. The display may also send JSON:
+          view    which dashboard it shows and how big, for Clank's picture
+          listen  take a request now, without the phrase (a tap, or a reply
+                  that ended with a question)
+          stop    the request ends here (a second tap)
+          cancel  drop the request or the reply in progress
+          resume  the reply has been heard out; listen for the phrase again
+        """
+        origin = websocket.headers.get("origin")
+        own_hosts = {websocket.headers.get("host"), websocket.headers.get("x-forwarded-host")}
+        if not settings.wake.enabled or (
+            origin is not None and urlsplit(origin).netloc not in own_hosts
+        ):
+            await websocket.close(code=1008)
+            return
+        await websocket.accept()
+        ear = await asyncio.to_thread(Ear, wake_models)
+        client = websocket.client.host if websocket.client else "unknown"
+        view: dict = {}
+        turn: asyncio.Task | None = None
+        recent: collections.deque[bytes] = collections.deque(maxlen=300)
+        if settings.wake.debug:
+            recent_sound[client] = recent
+        level_bytes, level_peak, level_at = 0, 0, time.time()
+        nearly_at = 0.0
+
+        async def run_turn(recording: bytes, woken: bool) -> None:
+            with contextlib.suppress(OSError):
+                savepoints.take(settings)
+            dashboard = view.get("dashboard")
+            if isinstance(dashboard, str) and is_valid_name(dashboard):
+                screen.look(
+                    View(
+                        client=client,
+                        dashboard=dashboard,
+                        width=clamp_side(view.get("width"), DEFAULT_VIEW[0]),
+                        height=clamp_side(view.get("height"), DEFAULT_VIEW[1]),
+                    )
+                )
+            else:
+                dashboard = None
+            # Said at once, so the display shows he is on it before the words
+            # he heard are ready.
+            await websocket.send_json({"type": "heard"})
+            # A request begun by the wake phrase has the phrase at its start.
+            # If the words heard do not, it was a false wake and goes no further.
+            must_hear = WAKE_WORDS if woken else None
+            async for event in assistant.turn_with_notices(recording, dashboard, must_hear):
+                await websocket.send_json(event)
+                if event["type"] == "nothing":
+                    log.info("client %s: woke, but the phrase was not in what was said", client)
+                    ear.wait()
+
+        def start_turn() -> None:
+            nonlocal turn
+            woken = ear.woken
+            ear.deafen()
+            turn = asyncio.create_task(run_turn(ear.recording(), woken))
+
+        async def cancel_turn() -> None:
+            nonlocal turn
+            if turn is not None and not turn.done():
+                turn.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await turn
+            turn = None
+
+        try:
+            while True:
+                message = await websocket.receive()
+                if message["type"] == "websocket.disconnect":
+                    break
+                if message.get("bytes") is not None:
+                    if settings.wake.debug:
+                        sound = message["bytes"]
+                        recent.append(sound)
+                        level_bytes += len(sound)
+                        samples = numpy.frombuffer(sound[: len(sound) // 2 * 2], dtype=numpy.int16)
+                        if samples.size:
+                            level_peak = max(level_peak, int(numpy.abs(samples).max()))
+                        if time.time() - level_at >= 10:
+                            log.info(
+                                "client %s: %.1f s of sound in %.0f s, peak %d of 32767, ear %s",
+                                client,
+                                level_bytes / 32000,
+                                time.time() - level_at,
+                                level_peak,
+                                ear.state,
+                            )
+                            level_bytes, level_peak, level_at = 0, 0, time.time()
+                    heard = ear.feed(message["bytes"])
+                    if ear.nearly and time.time() - nearly_at >= 5:
+                        # At most one line every few seconds, so a television
+                        # that sounds a little like the phrase cannot fill the log.
+                        log.info(
+                            "client %s: nearly woke, as sure as %.2f of the %.2f needed",
+                            client,
+                            ear.nearly,
+                            settings.wake.threshold,
+                        )
+                        ear.nearly, nearly_at = 0.0, time.time()
+                    if heard == "wake":
+                        log.info("client %s: wake phrase heard", client)
+                        await websocket.send_json({"type": "wake"})
+                    elif heard == "request":
+                        start_turn()
+                    elif heard == "nothing":
+                        ear.wait()
+                        await websocket.send_json({"type": "nothing"})
+                    continue
+                try:
+                    control = json.loads(message.get("text") or "{}")
+                except ValueError:
+                    continue
+                kind = control.get("type") if isinstance(control, dict) else None
+                if kind == "view":
+                    view = control
+                elif kind == "listen":
+                    await cancel_turn()
+                    ear.capture()
+                elif kind == "stop" and ear.state == "capturing":
+                    start_turn()
+                elif kind == "cancel":
+                    await cancel_turn()
+                    ear.wait()
+                elif kind == "resume" and (turn is None or turn.done()):
+                    ear.wait()
+        except (WebSocketDisconnect, RuntimeError):
+            pass
+        finally:
+            await cancel_turn()
+
+    async def wake_recent(request: Request) -> JSONResponse:
+        """Save what each display's microphone last sent, for listening to.
+        Only with debug on in [voice.wake], and only from this computer."""
+        if not settings.wake.debug or (request.client and request.client.host != "127.0.0.1"):
+            raise HTTPException(status_code=404)
+        saved = []
+        for address, pieces in recent_sound.items():
+            path = settings.cache_dir / "logs" / f"wake-{address}.wav"
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(wake_wav(numpy.frombuffer(b"".join(pieces), dtype=numpy.int16)))
+            saved.append(str(path))
+        return JSONResponse({"saved": saved}, headers=NO_CACHE)
+
+    async def keep_house() -> None:
+        """Tidy the disk at start and once a day (see housekeeping.py)."""
+        housekeeping.quiet_access_log()
+        while True:
+            await asyncio.to_thread(housekeeping.run, settings)
+            await asyncio.sleep(housekeeping.DAY_SECONDS)
 
     async def watch_dashboards() -> None:
         # The server's own files are watched too, only so clients learn that a
@@ -430,8 +873,18 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
     @contextlib.asynccontextmanager
     async def lifespan(app: Starlette):
         watcher = asyncio.create_task(watch_dashboards())
+        clock = asyncio.create_task(alarm_clock.run())
+        warmer = asyncio.create_task(source_cache.keep_warm())
+        housekeeper = asyncio.create_task(keep_house())
+        if settings.voice.enabled:
+            # Load the voice now, so the first reply does not wait for it.
+            warm_up = asyncio.create_task(asyncio.to_thread(assistant.speaker.speak, "Ready."))
+            warm_up.add_done_callback(lambda task: task.cancelled() or task.exception())
         yield
         watcher.cancel()
+        clock.cancel()
+        warmer.cancel()
+        housekeeper.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await watcher
         await screen.close()
@@ -444,17 +897,32 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             Route("/api/dashboards", dashboards_api),
             Route("/api/dashboards/{name}", layout_api, methods=["GET", "PUT", "DELETE"]),
             Route("/api/sources", sources_api),
+            Route("/api/sources/reload", reload_sources, methods=["POST"]),
+            Route("/api/show", show_dashboard, methods=["POST"]),
             Route("/api/data/{name}", source_data),
             Route("/api/data/{name}/actions/{action}", source_action, methods=["POST"]),
             Route("/api/widgets", widgets_api),
+            Route("/api/alarms", alarms_api, methods=["GET", "POST"]),
+            Route("/api/alarms/stop", alarms_stop, methods=["POST"]),
+            Route("/api/alarms/{alarm_id}", alarm_cancel, methods=["DELETE"]),
+            Route("/api/spotify/login", spotify_login),
+            Route("/api/spotify/callback", spotify_callback),
+            Route("/clank.apk", shell_app),
+            Route("/api/shell", shell_ask, methods=["POST"]),
+            Route("/api/shell/answer", shell_answer, methods=["POST"]),
+            Route("/api/ambient", ambient),
             Route("/api/voice", voice_status),
             Route("/api/voice/turn", voice_turn, methods=["POST"]),
+            Route("/api/voice/text", voice_text, methods=["POST"]),
+            Route("/api/voice/conversation", voice_conversation),
             Route("/api/restart", restart, methods=["POST"]),
             Route("/api/client-log", client_log, methods=["POST"]),
             Route("/api/screen/{name}", screen_report, methods=["PUT"]),
             Route("/api/wait", wait),
             Route("/dashboards/{name}", dashboard_page),
             WebSocketRoute("/ws", socket),
+            WebSocketRoute("/ws/listen", listen),
+            Route("/api/wake/recent", wake_recent),
             Mount("/client", RevalidatedStaticFiles(directory=settings.client_dir)),
         ],
         middleware=[Middleware(ClientFilter, allowed=settings.allowed_clients)],

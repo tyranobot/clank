@@ -3,7 +3,10 @@
 from desk_display.providers.calendar_bridge import CALENDAR_BRIDGE_PROVIDER
 from desk_display.providers.calendar_feed import CALENDAR_PROVIDER
 from desk_display.providers.git_branches import GIT_BRANCHES_PROVIDER
+from desk_display.providers.mail_bridge import MAIL_BRIDGE_PROVIDER
+from desk_display.providers.mcp_tool import MCP_PROVIDER
 from desk_display.providers.news_feed import FEED_PROVIDER
+from desk_display.providers.spotify import SPOTIFY_PROVIDER
 from desk_display.providers.web import JSON_PROVIDER
 
 PROVIDERS = {
@@ -12,4 +15,7 @@ PROVIDERS = {
     "calendar_bridge": CALENDAR_BRIDGE_PROVIDER,
     "rss": FEED_PROVIDER,
     "git_branches": GIT_BRANCHES_PROVIDER,
+    "mcp": MCP_PROVIDER,
+    "mail_bridge": MAIL_BRIDGE_PROVIDER,
+    "spotify": SPOTIFY_PROVIDER,
 }

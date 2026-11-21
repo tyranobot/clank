@@ -6,7 +6,7 @@ The reply is streamed: each sentence is spoken as soon as Claude has written it.
 
 Claude runs headless in the folder named in the config (the project itself, so
 a spoken request can change dashboards, widgets and code). It gets only the
-tools the config lists, the config's deny rules, and no MCP servers. Edits
+tools the config lists, the config's deny rules, and only the MCP servers the config names. Edits
 outside that folder are refused because nothing is there to approve them.
 """
 
@@ -43,6 +43,80 @@ WORKING_NOTICE_SECONDS = 5
 TRANSCRIBE_TIMEOUT_SECONDS = 60
 STREAM_LINE_LIMIT = 4 * 1024 * 1024
 SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
+# How much of a conversation is kept for a display to show again.
+MAX_EXCHANGES = 40
+MAX_EXCHANGE_CHARS = 4000
+
+# What Clank is doing, in words fit to show while he works: each of his tools
+# as a short phrase. {file} is the name of the file the tool was given.
+ACTIVITIES = {
+    "Read": "Reading {file}",
+    "Edit": "Changing {file}",
+    "Write": "Writing {file}",
+    "Glob": "Looking through the project",
+    "Grep": "Looking through the project",
+    "WebSearch": "Searching the web",
+    "WebFetch": "Reading a web page",
+    "mcp__workshop__probe_url": "Trying a data source",
+    "mcp__workshop__list_sources": "Checking the data sources",
+    "mcp__workshop__read_source": "Reading the live data",
+    "mcp__workshop__reload_sources": "Loading the new source",
+    "mcp__workshop__check_dashboard": "Checking the layout",
+    "mcp__workshop__preview": "Drawing a preview",
+    "mcp__workshop__show_dashboard": "Bringing it on screen",
+    "mcp__workshop__delete_dashboard": "Removing a dashboard",
+    "mcp__workshop__list_save_points": "Finding an earlier version",
+    "mcp__workshop__restore_save_point": "Putting it back as it was",
+    "mcp__workshop__mcp_list_tools": "Looking over a data service",
+    "mcp__workshop__mcp_call_tool": "Trying a data service",
+    "mcp__calendar__list_events": "Checking your calendar",
+    "mcp__calendar__create_event": "Adding to your calendar",
+    "mcp__calendar__update_event": "Changing your calendar",
+    "mcp__calendar__delete_event": "Changing your calendar",
+    "mcp__alarms__set_alarm": "Setting an alarm",
+    "mcp__alarms__set_timer": "Starting a timer",
+    "mcp__alarms__list_alarms": "Checking your alarms",
+    "mcp__alarms__cancel_alarm": "Cancelling an alarm",
+    "mcp__alarms__stop_alarm": "Silencing the alarm",
+    "mcp__spotify__now_playing": "Checking what is playing",
+    "mcp__spotify__devices": "Looking for speakers",
+    "mcp__spotify__play": "Putting the music on",
+    "mcp__spotify__pause": "Pausing the music",
+    "mcp__spotify__skip": "Changing the song",
+    "mcp__spotify__move_to": "Moving the music",
+    "mcp__spotify__set_volume": "Setting the volume",
+    "mcp__spotify__search": "Searching Spotify",
+    "mcp__spotify__my_playlists": "Looking at your playlists",
+    "mcp__spotify__recently_played": "Looking at what you played",
+    "mcp__tablet__list_apps": "Looking at the tablet's apps",
+    "mcp__tablet__open_app": "Opening an app",
+    "mcp__tablet__open_link": "Opening a link",
+}
+# Files whose names mean more said another way.
+FILE_NAMES = {
+    "screen.png": "the picture of the screen",
+    "screen-state.json": "what the screen reports",
+    "server-status.json": "the server's status",
+    "preview.png": "the preview",
+    "clank-playbook.md": "the playbook",
+    "clank-notes.md": "my notes",
+    "config.toml": "the settings",
+    "CLAUDE.md": "the project notes",
+}
+
+
+def describe_activity(tool: str, given: dict) -> str:
+    """What a tool call is, in a few plain words for the display."""
+    phrase = ACTIVITIES.get(tool, "Working")
+    name = Path(str(given.get("file_path", ""))).name
+    file = FILE_NAMES.get(name, name) or "a file"
+    if name.endswith(".json") and "dashboards" in str(given.get("file_path", "")):
+        file = f"the {Path(name).stem} dashboard"
+    elif name.endswith(".js") and "widgets" in str(given.get("file_path", "")):
+        file = f"the {Path(name).stem} widget"
+    return phrase.format(file=file)
+
+
 MARKUP = re.compile(r"[*_#`]+")
 
 
@@ -58,9 +132,10 @@ class VoiceSettings:
     # Permission rules that are always refused, e.g. "Read(./config.local.toml)".
     brain_denied: list[str]
     brain_workdir: Path
-    # Extra tools: name -> Python module in this project that serves them over
-    # MCP. Each is started by Claude Code for the length of a request.
-    brain_mcp: dict[str, str]
+    # Extra tools, by name. A string is a Python module in this project that
+    # serves them over MCP, started by Claude Code for the length of a request.
+    # A table with a `url` (and optional `headers`) is a remote MCP server.
+    brain_mcp: dict[str, str | dict]
     # The config these settings came from, handed on to those modules.
     config_path: Path
     system_prompt: str
@@ -140,6 +215,9 @@ class VoiceAssistant:
         self.lock = asyncio.Lock()
         self.session_id: str | None = None
         self.last_turn_at = 0.0
+        # The conversation in progress, for a display to show again after its
+        # panel has been closed: [{heard, reply, at, typed}], oldest first.
+        self.exchanges: list[dict] = []
         self.load_state()
         self.speaker = create_speaker(
             settings.tts_engine, settings.tts_model_dir, settings.tts_voice, settings.tts_speed
@@ -150,13 +228,27 @@ class VoiceAssistant:
             state = json.loads(self.state_path.read_text(encoding="utf-8"))
             self.session_id = state["session_id"]
             self.last_turn_at = float(state["last_turn_at"])
+            self.exchanges = list(state.get("exchanges", []))
         except (OSError, ValueError, KeyError, TypeError):
             return
 
     def save_state(self) -> None:
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
-        state = {"session_id": self.session_id, "last_turn_at": self.last_turn_at}
+        state = {
+            "session_id": self.session_id,
+            "last_turn_at": self.last_turn_at,
+            "exchanges": self.exchanges,
+        }
         self.state_path.write_text(json.dumps(state), encoding="utf-8")
+
+    def conversation(self) -> dict:
+        """The conversation in progress, and when it will be forgotten: the
+        same moment Claude stops being able to continue it. Empty once that
+        has passed."""
+        forgotten_at = self.last_turn_at + self.settings.idle_reset_seconds
+        if time.time() > forgotten_at:
+            return {"exchanges": [], "forgotten_at": None}
+        return {"exchanges": self.exchanges, "forgotten_at": forgotten_at}
 
     def read_notes(self) -> str:
         try:
@@ -184,16 +276,23 @@ class VoiceAssistant:
     def mcp_servers(self) -> dict:
         """How Claude Code should start each extra tool module."""
         project = Path(__file__).resolve().parent.parent
-        return {
-            name: {
-                "command": sys.executable,
-                "args": ["-m", module, "--config", str(self.settings.config_path)],
-                "env": {"PYTHONPATH": str(project)},
-            }
-            for name, module in self.settings.brain_mcp.items()
-        }
+        servers = {}
+        for name, entry in self.settings.brain_mcp.items():
+            if isinstance(entry, dict):
+                servers[name] = {
+                    "type": "http",
+                    "url": entry["url"],
+                    "headers": entry.get("headers", {}),
+                }
+            else:
+                servers[name] = {
+                    "command": sys.executable,
+                    "args": ["-m", entry, "--config", str(self.settings.config_path)],
+                    "env": {"PYTHONPATH": str(project)},
+                }
+        return servers
 
-    def with_context(self, text: str, dashboard: str | None) -> str:
+    def with_context(self, text: str, dashboard: str | None, typed: bool = False) -> str:
         """What was said, preceded by what Claude should know about this moment.
 
         This goes in the message rather than the system prompt because a resumed
@@ -203,6 +302,11 @@ class VoiceAssistant:
         context = f"It is {now:%A, %B %-d, %Y, %-I:%M %p %Z}."
         if dashboard and is_valid_name(dashboard):
             context += f" The display is showing the dashboard named '{dashboard}'."
+        if typed:
+            context += (
+                " This request was typed, not spoken, and your reply will be shown on"
+                " screen and not said aloud; the person cannot talk or listen just now."
+            )
         # A new conversation starts with the notes kept from earlier ones.
         notes = self.read_notes() if self.session_id is None else ""
         if notes:
@@ -210,11 +314,15 @@ class VoiceAssistant:
             context += f" Your notes from earlier conversations ({name}):\n{notes}\n"
         return f"[{context}]\n\n{text}"
 
-    async def ask(self, text: str, dashboard: str | None) -> AsyncIterator[str]:
-        """Claude's reply to `text`, in pieces as it is written."""
+    async def ask(
+        self, text: str, dashboard: str | None, typed: bool = False
+    ) -> AsyncIterator[tuple[str, str]]:
+        """Claude's reply to `text`, as it happens: ("text", a piece of the
+        reply as it is written) and ("activity", what he has started doing,
+        in a few words) each time he uses a tool."""
         settings = self.settings
         command = [
-            "claude", "-p", self.with_context(text, dashboard),
+            "claude", "-p", self.with_context(text, dashboard, typed),
             "--model", settings.brain_model,
             "--append-system-prompt", settings.system_prompt,
             "--strict-mcp-config",
@@ -246,6 +354,7 @@ class VoiceAssistant:
         # on; a later message is held until it is known to be the last.
         message_number = 0
         held = ""
+        seen_tools: set[str] = set()
         try:
             async for line in process.stdout:
                 try:
@@ -263,17 +372,27 @@ class VoiceAssistant:
                         held = ""
                     elif delta.get("type") == "text_delta":
                         if message_number == 1:
-                            yield delta["text"]
+                            yield "text", delta["text"]
                         else:
                             held += delta["text"]
                     elif event.get("type") == "message_delta":
                         if message_number == 1:
                             # Ends the opening sentence so it is spoken now
                             # rather than when more text arrives.
-                            yield " "
+                            yield "text", " "
                         elif held and delta.get("stop_reason") != "tool_use":
-                            yield f"{held} "
+                            yield "text", f"{held} "
                         held = ""
+                elif kind == "assistant":
+                    # A finished piece of a message; a tool call in it is the
+                    # next thing he is doing.
+                    for block in message.get("message", {}).get("content", []):
+                        if block.get("type") == "tool_use" and block.get("id") not in seen_tools:
+                            seen_tools.add(block.get("id"))
+                            yield (
+                                "activity",
+                                describe_activity(block.get("name", ""), block.get("input") or {}),
+                            )
                 elif kind == "result" and message.get("is_error"):
                     self.session_id = None
                     raise VoiceError("I could not think of an answer just now.")
@@ -290,7 +409,11 @@ class VoiceAssistant:
         return {"type": "audio", "format": "wav", "data": base64.b64encode(audio).decode()}
 
     async def turn_with_notices(
-        self, recording: bytes, dashboard: str | None = None
+        self,
+        recording: bytes,
+        dashboard: str | None = None,
+        must_hear: re.Pattern | None = None,
+        typed: str | None = None,
     ) -> AsyncIterator[dict]:
         """The events of `turn`, with a "working" event whenever it has been quiet
         for a while. Closing this stream stops the turn, Claude included, so
@@ -299,7 +422,7 @@ class VoiceAssistant:
 
         async def run() -> None:
             try:
-                async for event in self.turn(recording, dashboard):
+                async for event in self.turn(recording, dashboard, must_hear, typed):
                     events.put_nowait(event)
             finally:
                 events.put_nowait(None)
@@ -318,23 +441,49 @@ class VoiceAssistant:
         finally:
             task.cancel()
 
-    async def turn(self, recording: bytes, dashboard: str | None = None) -> AsyncIterator[dict]:
+    async def turn(
+        self,
+        recording: bytes,
+        dashboard: str | None = None,
+        must_hear: re.Pattern | None = None,
+        typed: str | None = None,
+    ) -> AsyncIterator[dict]:
         """Events for one exchange: transcript, text deltas, audio per sentence, done.
 
-        Anything that goes wrong arrives as a single error event.
+        Anything that goes wrong arrives as a single error event. With
+        `must_hear`, words that do not match it end the turn with a single
+        "nothing" event and Claude is never asked. With `typed`, those words
+        are the request, the recording is ignored, and the reply is not
+        spoken: no audio events are sent.
         """
         async with self.lock:
             try:
-                wav = await to_wav(recording)
-                heard = await self.transcribe(wav) if holds_speech(wav) else ""
+                if typed is not None:
+                    heard = typed.strip()
+                else:
+                    wav = await to_wav(recording)
+                    heard = await self.transcribe(wav) if holds_speech(wav) else ""
+                if must_hear is not None and not must_hear.search(heard):
+                    yield {"type": "nothing"}
+                    return
                 if not HAS_WORDS.search(heard):
                     raise VoiceError("I did not catch that.")
                 yield {"type": "transcript", "text": heard}
                 if time.time() - self.last_turn_at > self.settings.idle_reset_seconds:
                     self.session_id = None
+                    self.exchanges = []
                 pending = ""
-                async for delta in self.ask(heard, dashboard):
+                reply = ""
+                steps = 0
+                async for kind, delta in self.ask(heard, dashboard, typed is not None):
+                    if kind == "activity":
+                        steps += 1
+                        yield {"type": "activity", "text": delta, "step": steps}
+                        continue
+                    reply += delta
                     yield {"type": "text", "delta": delta}
+                    if typed is not None:
+                        continue
                     sentences, pending = split_sentences(pending + delta)
                     for sentence in sentences:
                         event = await self.speech_event(sentence)
@@ -344,7 +493,16 @@ class VoiceAssistant:
                 if event:
                     yield event
                 self.last_turn_at = time.time()
+                self.exchanges.append(
+                    {
+                        "heard": heard[:MAX_EXCHANGE_CHARS],
+                        "reply": reply.strip()[:MAX_EXCHANGE_CHARS],
+                        "at": self.last_turn_at,
+                        "typed": typed is not None,
+                    }
+                )
+                del self.exchanges[:-MAX_EXCHANGES]
                 self.save_state()
-                yield {"type": "done"}
+                yield {"type": "done", "steps": steps}
             except VoiceError as error:
                 yield {"type": "error", "message": str(error)}

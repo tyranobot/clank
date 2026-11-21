@@ -193,10 +193,15 @@
     title: "Earthquakes, past day",
     size: [3, 4],
     settings: [countField(4)],
-    render({ body, settings, refresh, expand, load }) {
+    render({ body, settings, refresh, expand, load, notice }) {
+      // The strongest earthquake when last drawn, to tell when a stronger one strikes.
+      let top = null;
       refresh(300, async () => {
         const { features } = await load("earthquakes");
         const strongest = [...features].sort((a, b) => b.properties.mag - a.properties.mag).slice(0, settings.count);
+        // A new earthquake at the head of the list is worth a glance.
+        if (top !== null && strongest[0] && strongest[0].id !== top) notice();
+        top = strongest[0]?.id ?? top ?? "";
         body.replaceChildren(
           ...strongest.map(({ properties, geometry }) =>
             listRow({

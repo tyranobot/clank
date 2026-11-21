@@ -1,0 +1,58 @@
+---
+name: clank-wake
+description: Diagnose and tune Clank's wake phrase and hands-free listening. Use when the user says "Hey Clank" is not heard, wakes when it should not, cuts requests short or never stops listening.
+---
+
+# Diagnosing "Hey Clank"
+
+Work down this list. Each step rules out a layer; do not skip to tuning.
+
+## 1. Is the display's microphone reaching the server?
+
+```
+tools/dev/services.sh status
+grep -E 'ws/listen|wake phrase|woke, but|reports:' .cache/logs/server.log | tail -20
+```
+
+- No recent `/ws/listen` connection from the tablet's address: the page has not opened its microphone. Look for `hands-free listening could not start` among the problems reported. On screen, the talk button shows a steady ring when listening is on.
+- `nearly woke, as sure as 0.34 of the 0.30 needed` lines show how sure the model was when it did not wake (one look over the threshold is not enough; two in a row are). Real attempts that score just under the threshold say to lower it; attempts that score near zero say the model does not know the voice, and only retraining helps.
+- `wake phrase heard` lines mean detection works and the trouble is later.
+- `woke, but the phrase was not in what was said` means the detector fired and the second check dropped it: a false wake, or Whisper mishearing the name (see `WAKE_WORDS` in `desk_display/server.py`).
+
+## 2. Does the path work at all?
+
+```
+uv run python tools/dev/talk.py --wake "Hey Clank, what time is it?"
+```
+
+This bypasses the tablet. If it works, the server side is sound and the problem is the room, the voice or the tablet.
+
+## 3. What is the tablet actually sending?
+
+Set `debug = true` under `[voice.wake]` in `config.toml`, restart the server, and wait for the tablet to reconnect.
+
+- The log then shows each display's level every ten seconds: `peak N of 32767`. Near zero means silence is arriving.
+- `curl -s http://127.0.0.1:8765/api/wake/recent` saves the last half minute each display sent to `.cache/logs/wake-<address>.wav`. Transcribe it to hear what is in the room: `curl -s http://127.0.0.1:8011/v1/audio/transcriptions -F file=@<that file> -F model=openai/whisper-large-v3-turbo -F language=en`.
+- Ask the user to say the phrase several times, then save and examine. **Judge by their real voice in their real room.** Synthetic tests were badly optimistic here once.
+
+These recordings are the user's room. Delete them when done, and set `debug` back to `false`.
+
+## 4. Tune
+
+All under `[voice.wake]`:
+
+- `threshold` (0 to 1, 0.3 here; the model was trained for 0.5): lower hears the phrase more readily and false-wakes more.
+- `silence_seconds`: how long the speaker must be quiet for a request to end.
+- `no_speech_seconds`: how long to wait for a request after the phrase.
+
+In `desk_display/wake.py`: `SPOT_AGREE` (how many looks in a row must agree; 1 gave six false wakes in 16 minutes of television, 2 gave none) and `NEAR_FRACTION` (how loud, relative to the speaker, counts as them still talking).
+
+Measure before and after on saved recordings, not by feel: feed a WAV through `Ear` from `desk_display/wake.py` and count the `wake` events.
+
+## 5. Retrain
+
+If the model simply does not hear someone, retrain with recordings of them: `tools/wake-training/README.md`. Twenty repetitions of the phrase from the real speaker, in the real room, help more than any amount of synthetic data. The training needs several GB of downloads; say so before starting.
+
+## What is normal
+
+About one real attempt in five is missed, and about 1.5 false wakes an hour on general audio before the second check. Speech from a television louder than the speaker will keep a request open. Clank cannot be woken while he is working or talking; that is deliberate.

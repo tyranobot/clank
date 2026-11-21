@@ -6,7 +6,7 @@
       "type": "odds",
       "x": 0,
       "y": 0,
-      "w": 7,
+      "w": 6,
       "h": 8,
       "settings": {
         "source": "odds_nfl"
@@ -15,9 +15,9 @@
     {
       "id": "anthropic-stock",
       "type": "stock",
-      "x": 7,
+      "x": 6,
       "y": 0,
-      "w": 5,
+      "w": 6,
       "h": 3,
       "settings": {
         "symbol": "ANT",
@@ -27,9 +27,9 @@
     {
       "id": "nba",
       "type": "odds",
-      "x": 7,
+      "x": 6,
       "y": 3,
-      "w": 5,
+      "w": 6,
       "h": 5,
       "settings": {
         "source": "odds_nba"

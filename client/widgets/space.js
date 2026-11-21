@@ -2,7 +2,7 @@
 // Space: live ISS position, who is in orbit, upcoming launches.
 {
   const SVG = "http://www.w3.org/2000/svg";
-  const whole = new Intl.NumberFormat([], { maximumFractionDigits: 0 });
+  const whole = { maximumFractionDigits: 0 };
 
   function svgElement(tag, attributes = {}) {
     const node = document.createElementNS(SVG, tag);
@@ -28,7 +28,7 @@
       .iss-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(7rem, 1fr)); gap: 0.8rem; margin-top: 0.8rem; }
       .iss-stats .value { font-size: 1.4rem; font-weight: 300; }
     `,
-    render({ body, refresh, load }) {
+    render({ body, refresh, load, number }) {
       const trail = [];
       const wrap = element("div", "iss");
       const map = svgElement("svg", { class: "iss-map", viewBox: "0 0 360 180" });
@@ -78,8 +78,9 @@
         const latitude = `${Math.abs(station.latitude).toFixed(1)}°${station.latitude >= 0 ? "N" : "S"}`;
         const longitude = `${Math.abs(station.longitude).toFixed(1)}°${station.longitude >= 0 ? "E" : "W"}`;
         position.textContent = `${latitude} ${longitude}`;
-        altitude.textContent = whole.format(station.altitude);
-        speed.textContent = whole.format(station.velocity);
+        // The kit's numbers roll as the station climbs, sinks and changes speed.
+        altitude.replaceChildren(number("altitude", Math.round(station.altitude), { format: whole }));
+        speed.replaceChildren(number("speed", Math.round(station.velocity), { format: whole }));
         light.textContent = station.visibility === "daylight" ? "Day" : "Night";
       });
     },
@@ -101,7 +102,9 @@
         const crew = await load("people_in_space");
         const list = element("div", "crew");
         for (const [craft, people] of Map.groupBy(crew.people, (person) => person.craft)) {
-          list.append(element("div", "craft", `${craft} · ${people.length}`));
+          const heading = element("div", "craft");
+          heading.append(icon(/tiangong|shenzhou/i.test(craft) ? "orbit" : "satellite"), ` ${craft} · ${people.length}`);
+          list.append(heading);
           list.append(...people.map((person) => element("span", "person", person.name)));
         }
         setTitle(`${crew.number} people in space`);

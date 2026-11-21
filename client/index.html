@@ -11,6 +11,7 @@
   <link rel="manifest" href="/client/manifest.json">
   <link rel="apple-touch-icon" href="/client/icon-180.png">
   <title>Clank</title>
+  <link rel="stylesheet" href="/client/type.css">
   <link rel="stylesheet" href="/client/palette.css">
   <link rel="stylesheet" href="/client/client.css">
 </head>
@@ -24,14 +25,44 @@
     <button type="button" id="answer-close" aria-label="Close">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12 M18 6L6 18"/></svg>
     </button>
+    <!-- For when nobody can speak or listen: type to Clank, and read his reply. -->
+    <form id="compose" hidden>
+      <input type="text" id="compose-text" placeholder="Type to Clank" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" maxlength="2000" aria-label="Type to Clank">
+      <button type="submit" id="compose-send">Send</button>
+    </form>
     <div id="answer-log" aria-live="polite"></div>
   </aside>
+
+  <!-- After dark the display dims: a veil over everything but a ringing alarm. -->
+  <div id="veil" hidden></div>
+
+  <!-- An alarm or timer that is ringing: over everything until it is stopped. -->
+  <section id="alarm" role="alertdialog" aria-label="Alarm" hidden>
+    <p id="alarm-kind"></p>
+    <p id="alarm-label"></p>
+    <div id="alarm-buttons">
+      <button type="button" id="alarm-snooze">Snooze 9 minutes</button>
+      <button type="button" id="alarm-stop">Stop</button>
+    </div>
+  </section>
 
   <!-- The strip under the dashboards: one dot per dashboard, then the talk button. -->
   <footer id="dock">
     <!-- Shown when the server's code or config has changed and it needs restarting. -->
     <button type="button" id="restart" hidden>Restart to apply changes</button>
     <nav id="dots" aria-label="Dashboard picker"></nav>
+    <!-- What Clank is doing while he works, and for how long; then that he is done. -->
+    <button type="button" id="working" hidden>
+      <span id="working-mark"></span>
+      <span id="working-text"></span>
+      <span id="working-time"></span>
+    </button>
+    <!-- Opens the conversation: what has been said lately, and a box to type in. -->
+    <button type="button" id="type" aria-label="Conversation with Clank" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M8 9h8 M8 12.5h5"/>
+      </svg>
+    </button>
     <button type="button" id="talk" data-state="idle" aria-label="Talk to Clank" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M6 11a6 6 0 0 0 12 0 M12 17v4 M9 21h6"/>

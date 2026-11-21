@@ -1,0 +1,65 @@
+{
+  "title": "Spotify",
+  "flavor": "mocha",
+  "widgets": [
+    {
+      "id": "player",
+      "type": "spotify-player",
+      "x": 0,
+      "y": 0,
+      "w": 5,
+      "h": 8,
+      "portraitRows": 6,
+      "portraitOrder": 1,
+      "settings": {}
+    },
+    {
+      "id": "search",
+      "type": "spotify-search",
+      "x": 5,
+      "y": 0,
+      "w": 4,
+      "h": 4,
+      "portraitRows": 3,
+      "portraitOrder": 2,
+      "settings": {}
+    },
+    {
+      "id": "devices",
+      "type": "spotify-devices",
+      "x": 9,
+      "y": 0,
+      "w": 3,
+      "h": 4,
+      "portraitRows": 2,
+      "portraitOrder": 3,
+      "settings": {}
+    },
+    {
+      "id": "playlists",
+      "type": "spotify-playlists",
+      "x": 9,
+      "y": 4,
+      "w": 3,
+      "h": 4,
+      "portraitRows": 3,
+      "portraitOrder": 5,
+      "settings": {
+        "count": 5
+      }
+    },
+    {
+      "id": "recent",
+      "type": "spotify-recent",
+      "x": 5,
+      "y": 4,
+      "w": 4,
+      "h": 4,
+      "portraitRows": 3,
+      "portraitOrder": 4,
+      "settings": {
+        "count": 5
+      }
+    }
+  ]
+}

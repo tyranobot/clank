@@ -59,9 +59,26 @@ body {
   pointer-events: none;
 }
 
+/* The dots are also a scroll bar: a finger slid along the strip moves the
+   dashboards with it. The padding makes the strip easy to catch. */
 #dots {
   display: flex;
+  align-items: center;
   gap: 10px;
+  padding: 13px 14px;
+  pointer-events: auto;
+  touch-action: none;
+  cursor: ew-resize;
+}
+
+/* While a finger is sliding along the dots, the dashboards follow it freely
+   instead of jumping from one to the next, and cannot take the touch. */
+#track.sliding {
+  scroll-snap-type: none;
+}
+
+#track.sliding iframe {
+  pointer-events: none;
 }
 
 #dots:has(button:only-child) {
@@ -94,12 +111,13 @@ body {
   border-radius: 999px;
   background: color-mix(in srgb, var(--peach) 18%, transparent);
   color: var(--accent);
-  font: 500 13px system-ui, sans-serif;
+  font: 500 13px "Inter", system-ui, sans-serif;
 }
 
 /* Tap to talk */
 
-#talk {
+#talk,
+#type {
   position: relative;
   display: grid;
   place-items: center;
@@ -122,17 +140,86 @@ body {
 }
 
 /* A larger invisible area around the button so it is easy to hit. */
-#talk::before {
+#talk::before,
+#type::before {
   content: "";
   position: absolute;
   inset: -10px;
 }
 
-#talk:active {
+#talk:active,
+#type:active {
   transform: scale(0.92);
 }
 
-#talk svg {
+/* The conversation button is the quieter of the two. */
+#type {
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+/* What Clank is doing, and for how long; then that he is done. */
+#working {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: min(46vw, 340px);
+  height: 34px;
+  padding: 0 14px 0 11px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: 500 13px "Inter", system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+#working[hidden] {
+  display: none;
+}
+
+#working-mark {
+  flex: none;
+  width: 13px;
+  height: 13px;
+  border: 2px solid var(--accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  animation: talk-spin 0.9s linear infinite;
+}
+
+#working-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#working-time {
+  flex: none;
+  color: var(--muted);
+}
+
+#working.done {
+  border-color: var(--green);
+}
+
+#working.done #working-mark {
+  width: 7px;
+  height: 12px;
+  margin: -3px 3px 0 3px;
+  border: solid var(--green);
+  border-width: 0 2px 2px 0;
+  border-radius: 0;
+  transform: rotate(45deg);
+  animation: none;
+}
+
+#talk svg,
+#type svg {
   width: 17px;
   height: 17px;
   fill: none;
@@ -150,6 +237,93 @@ body {
   border: 2px solid transparent;
   border-radius: 50%;
   pointer-events: none;
+}
+
+/* After dark the whole display dims. The veil never takes a touch, and fades
+   so the change is not startling. */
+#veil {
+  position: fixed;
+  inset: 0;
+  z-index: 35;
+  display: block;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.5s ease;
+}
+
+#veil[hidden] {
+  display: block !important;
+  opacity: 0;
+}
+
+/* A ringing alarm or timer: over everything until it is stopped. */
+#alarm {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1rem;
+  padding: 1.5rem;
+  background: color-mix(in srgb, var(--base) 88%, transparent);
+  color: var(--text);
+  text-align: center;
+  font-family: "Inter", system-ui, sans-serif;
+  pointer-events: auto;
+}
+
+#alarm[hidden] {
+  display: none;
+}
+
+#alarm p {
+  margin: 0;
+}
+
+#alarm-kind {
+  color: var(--accent);
+  font-size: 1.2rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+#alarm-label {
+  font-size: clamp(2rem, 9vw, 4.5rem);
+  font-weight: 300;
+  line-height: 1.1;
+}
+
+#alarm-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+#alarm-buttons button {
+  min-width: 11rem;
+  padding: 1.1rem 1.6rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.3rem;
+  cursor: pointer;
+}
+
+#alarm-buttons #alarm-stop {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* Hands-free listening is on: a steady ring. */
+#talk[data-armed="true"][data-state="idle"] {
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
 #talk[data-state="listening"] {
@@ -207,9 +381,69 @@ body {
   background: var(--mantle);
   box-shadow: 0 -18px 50px color-mix(in srgb, var(--crust) 70%, transparent);
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   transition: opacity 0.4s ease, transform 0.4s ease;
   animation: answer-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+/* Typing to Clank: the panel moves to the top of the screen, clear of the
+   on-screen keyboard, with the box to type in first and the exchange under it. */
+#answer.typing {
+  top: 0;
+  bottom: auto;
+  max-height: 46dvh;
+  padding: calc(14px + env(safe-area-inset-top)) 0 14px;
+  border-top: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0 0 22px 22px;
+  box-shadow: 0 18px 50px color-mix(in srgb, var(--crust) 70%, transparent);
+}
+
+#compose {
+  display: flex;
+  gap: 10px;
+  flex: none;
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 804px;
+  margin: 0 auto 10px;
+  padding: 0 54px 0 22px;
+}
+
+#compose[hidden] {
+  display: none;
+}
+
+#compose-text {
+  flex: 1;
+  min-width: 0;
+  padding: 11px 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 17px;
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+#compose-text:focus {
+  border-color: var(--accent);
+  outline: none;
+}
+
+#compose-send {
+  flex: none;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 12px;
+  background: var(--accent);
+  color: var(--on-accent);
+  font: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  cursor: pointer;
 }
 
 #answer.leaving {
@@ -253,6 +487,37 @@ body {
   margin-top: 6px;
   font-size: 20px;
   line-height: 1.45;
+}
+
+/* What he is doing while he works, under his first words. */
+#answer-log .activity {
+  margin-top: 8px;
+  color: var(--accent);
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+#answer-log .activity::before {
+  content: "";
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  margin-right: 8px;
+  border: 2px solid var(--accent);
+  border-right-color: transparent;
+  border-radius: 50%;
+  vertical-align: -1px;
+  animation: talk-spin 0.9s linear infinite;
+}
+
+/* Earlier exchanges in the conversation, quieter than the one in progress. */
+#answer-log .reply.past {
+  font-size: 17px;
+  opacity: 0.8;
+}
+
+#answer-log .notice.quiet {
+  color: var(--muted);
 }
 
 #answer-log .notice {
@@ -317,7 +582,7 @@ body {
   border-radius: 999px;
   background: color-mix(in srgb, var(--peach) 18%, var(--base));
   color: var(--peach);
-  font: 600 13px system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 600 13px "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   pointer-events: auto;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;

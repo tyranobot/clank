@@ -1,0 +1,26 @@
+{
+  "title": "Outside",
+  "flavor": "mocha",
+  "widgets": [
+    {
+      "id": "air",
+      "type": "air-quality",
+      "x": 0,
+      "y": 0,
+      "w": 6,
+      "h": 8,
+      "portraitRows": 5,
+      "settings": {}
+    },
+    {
+      "id": "sun",
+      "type": "sun",
+      "x": 6,
+      "y": 0,
+      "w": 6,
+      "h": 8,
+      "portraitRows": 5,
+      "settings": {}
+    }
+  ]
+}

@@ -149,7 +149,7 @@
       .days-since-label { margin-top: 3cqh; font-size: max(0.8rem, min(11cqh, 5cqw)); }
       .days-since-foot { justify-content: center; align-items: center; gap: 0.8em; margin-top: 5cqh; }
     `,
-    render({ body, settings, every, save }) {
+    render({ body, settings, every, save, number }) {
       const count = element("div", "days-since-count");
       const label = element("div", "days-since-label");
       const record = element("span", "aside");
@@ -167,7 +167,8 @@
       }
       function draw() {
         const value = days();
-        count.textContent = value;
+        // The kit's number: the count rolls up at midnight and back to nought on a reset.
+        count.replaceChildren(number("days", value));
         label.textContent = `${value === 1 ? "day" : "days"} without ${settings.label}`;
         const best = Math.max(settings.record ?? 0, value);
         record.textContent = `Record: ${best} ${best === 1 ? "day" : "days"}`;

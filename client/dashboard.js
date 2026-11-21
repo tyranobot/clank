@@ -13,6 +13,77 @@ if (snapshotMs) {
   document.documentElement.append(hold);
 }
 
+// No long-press menu: Android ignores -webkit-touch-callout, and its menu takes
+// the touch away from the page, which cancels press-and-hold to edit.
+document.addEventListener("contextmenu", (event) => event.preventDefault());
+
+// A script error on a display cannot be seen from the server, so it is sent
+// there, where Clank can read it. Capped, so a widget failing on a timer
+// cannot flood the log.
+let errorsReported = 0;
+function reportError(text) {
+  if (errorsReported++ >= 10) return;
+  fetch("/api/client-log", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ message: `${location.pathname}${location.search}: ${text}` }),
+  }).catch(() => {});
+}
+window.addEventListener("error", (event) => {
+  reportError(`${event.message} (${(event.filename || "").split("/").pop().split("?")[0]}:${event.lineno})`);
+});
+window.addEventListener("unhandledrejection", (event) => {
+  reportError(`unhandled: ${event.reason?.message ?? event.reason}`);
+});
+
+// Where this device is, as { latitude, longitude } rounded to about a
+// kilometre: plenty for weather or the planes overhead, and it lets nearby
+// devices share one cached answer from a source. Rejects if the device has no
+// location to give or will not say; callers then use the place in the config.
+// The answer is kept for a while, so widgets that ask together ask once.
+const LOCATION_MAX_AGE_MS = 10 * 60 * 1000;
+const LOCATION_TIMEOUT_MS = 10000;
+let devicePlace = null;
+
+function devicePosition() {
+  if (devicePlace && Date.now() - devicePlace.at < LOCATION_MAX_AGE_MS) return devicePlace.found;
+  const found = new Promise((resolve, reject) => {
+    // A page being photographed by the server has no location to give.
+    if (snapshotMs || !navigator.geolocation) return reject(new Error("No location service here"));
+    navigator.geolocation.getCurrentPosition(
+      ({ coords }) => resolve({ latitude: coords.latitude.toFixed(2), longitude: coords.longitude.toFixed(2) }),
+      reject,
+      { maximumAge: LOCATION_MAX_AGE_MS, timeout: LOCATION_TIMEOUT_MS }
+    );
+  });
+  devicePlace = { at: Date.now(), found };
+  // A refusal is not kept: the next call asks again.
+  found.catch(() => (devicePlace = null));
+  return found;
+}
+
+// What a widget with a "place" setting should send with its request: the
+// device's position if it is set to use it and the device will say, otherwise
+// nothing, which means the place in the config.
+async function placeFor(settings) {
+  if (settings.place !== "device") return {};
+  try {
+    return await devicePosition();
+  } catch {
+    return {};
+  }
+}
+
+// The setting itself, for a widget's settings list.
+const PLACE_SETTING = {
+  key: "place",
+  label: "Location",
+  type: "select",
+  default: "device",
+  options: [["device", "Wherever this device is"], ["fixed", "The place set in the config"]],
+  hint: "Falls back to the config if the device will not say",
+};
+
 // Latest data for a source defined under [sources.<name>] in the config.
 // `values` overrides config variables the source lets a dashboard set.
 async function loadSource(name, values = {}) {

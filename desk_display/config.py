@@ -12,6 +12,7 @@ from pathlib import Path
 from desk_display.screen import ScreenSettings
 from desk_display.sources import Source
 from desk_display.voice import VoiceSettings
+from desk_display.wake import WakeSettings
 
 
 @dataclass(frozen=True)
@@ -25,11 +26,14 @@ class Settings:
     dashboards_dir: Path
     client_dir: Path
     first_dashboard: str
+    # How far displays dim after dark, 0 (not at all) to 1 (black).
+    night_dim: float
     user_agent: str
     http_timeout_seconds: float
     variables: dict[str, object]
     sources: dict[str, Source]
     voice: VoiceSettings
+    wake: WakeSettings
     screen: ScreenSettings
 
 
@@ -109,11 +113,23 @@ def load_settings(config_path: Path) -> Settings:
         dashboards_dir=(base / display["dashboards_dir"]).resolve(),
         client_dir=(base / display["client_dir"]).resolve(),
         first_dashboard=display["first_dashboard"],
+        night_dim=min(max(float(display.get("night_dim", 0)), 0), 0.9),
         user_agent=http["user_agent"],
         http_timeout_seconds=http["timeout_seconds"],
         variables=raw.get("variables", {}),
         sources={name: parse_source(name, table) for name, table in raw.get("sources", {}).items()},
         voice=parse_voice(raw["voice"], base, config_path),
+        wake=WakeSettings(
+            enabled=raw["voice"]["enabled"] and raw["voice"]["wake"]["enabled"],
+            phrase=raw["voice"]["wake"]["phrase"],
+            model=(base / raw["voice"]["wake"]["model"]).expanduser().resolve(),
+            model_dir=(base / raw["voice"]["wake"]["model_dir"]).expanduser().resolve(),
+            threshold=raw["voice"]["wake"]["threshold"],
+            silence_seconds=raw["voice"]["wake"]["silence_seconds"],
+            no_speech_seconds=raw["voice"]["wake"]["no_speech_seconds"],
+            max_request_seconds=raw["voice"]["wake"]["max_request_seconds"],
+            debug=raw["voice"]["wake"].get("debug", False),
+        ),
         screen=ScreenSettings(
             enabled=raw["screen"]["enabled"],
             command=raw["screen"]["command"],

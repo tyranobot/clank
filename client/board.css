@@ -706,3 +706,133 @@ button.list-row:active,
 .editing .widget-stamp {
   display: none;
 }
+
+/* ---- The kit: shared pieces every widget can use (client/kit.js) ---- */
+
+/* A line icon, drawn in the colour of the text around it. */
+.icon {
+  display: inline-block;
+  flex: none;
+  width: 1.15em;
+  height: 1.15em;
+  vertical-align: -0.2em;
+  background: currentColor;
+  -webkit-mask: var(--icon) center / contain no-repeat;
+  mask: var(--icon) center / contain no-repeat;
+}
+
+/* A number that rolls to its new value, and tints for a moment as it moves. */
+.kit-number {
+  font-variant-numeric: tabular-nums;
+  transition: color 0.9s ease-out;
+}
+
+.kit-number.kit-up {
+  color: var(--green);
+  transition-duration: 0.1s;
+}
+
+.kit-number.kit-down {
+  color: var(--red);
+  transition-duration: 0.1s;
+}
+
+.sparkline {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  color: var(--accent);
+}
+
+.sparkline polyline {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+
+.sparkline-base {
+  stroke: var(--overlay);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+  vector-effect: non-scaling-stroke;
+}
+
+/* A chart fills whatever box the widget gives it. */
+.kit-chart {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Before a widget has drawn anything: a soft shimmer where its content will
+   be, rather than an empty tile. It goes the moment anything is drawn. */
+.widget-body:empty::before {
+  content: "";
+  display: block;
+  width: 100%;
+  height: 100%;
+  min-height: 2.5rem;
+  border-radius: 0.7rem;
+  background: linear-gradient(100deg, transparent 20%, color-mix(in srgb, var(--text) 7%, transparent) 50%, transparent 80%) 0 0 / 200% 100%;
+  animation: kit-shimmer 1.6s linear infinite;
+}
+
+@keyframes kit-shimmer {
+  to { background-position: -200% 0; }
+}
+
+/* Something worth a glance just happened in this widget. */
+.widget.noticed {
+  animation: kit-notice 1.8s ease-out;
+}
+
+@keyframes kit-notice {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 70%, transparent); }
+  25% { box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 60%, transparent); }
+  100% { box-shadow: 0 0 0 4px transparent; }
+}
+
+/* What the widget shows is old: its source is failing or the server is out of reach. */
+.widget.stale .widget-stamp {
+  color: var(--peach);
+  opacity: 1;
+}
+
+.widget.stale .widget-stamp::after {
+  content: " · out of date";
+}
+
+.widget.stale .widget-body {
+  opacity: 0.6;
+}
+
+/* A widget growing to fill the screen, or shrinking back. */
+::view-transition-group(resizing-widget) {
+  animation-duration: 0.28s;
+  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+::view-transition-old(resizing-widget),
+::view-transition-new(resizing-widget) {
+  height: 100%;
+  object-fit: cover;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.2s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .widget-body:empty::before,
+  .widget.noticed {
+    animation: none;
+  }
+
+  .kit-number {
+    transition: none;
+  }
+}

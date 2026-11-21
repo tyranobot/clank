@@ -1,0 +1,117 @@
+# Running Clank on this computer
+
+What has to be running, how to check it, and what has gone wrong before. The first half applies anywhere; "This installation" at the end is this one Mac.
+
+## What has to be running
+
+| What | How it is started | Port |
+|---|---|---|
+| The display server | `uv run python -m desk_display` in the project folder | 8765 |
+| Speech-to-text: Whisper on vLLM | `vllm serve openai/whisper-large-v3-turbo ...` | 8011 |
+| Tailscale, serving the display over HTTPS | `tailscale serve --bg 8765` (it remembers) | 443 on the tailnet |
+
+Text-to-speech and the wake phrase run inside the display server.
+
+`tools/dev/services.sh` does the first two properly:
+
+```
+tools/dev/services.sh status            # what is up, whether a restart is waiting, what is failing
+tools/dev/services.sh start             # start whatever is not running
+tools/dev/services.sh restart server    # after changing Python or the config
+tools/dev/services.sh stop
+```
+
+It starts each one detached with a clean environment and appends to `.cache/logs/server.log` and `whisper.log`. Routine requests are not logged, and a log that passes 10 MB is cut to its newest part by the daily housekeeping (`docs/storage.md`). Two things it takes care of that are easy to get wrong by hand:
+
+- **No `CLAUDE*` variables.** A server started from inside a Claude Code session would pass that session's variables to Clank's own runs. (`voice.py` strips them as well.)
+- **The right `PATH`.** Clank's runs call whichever `claude` is first on the server's `PATH`, so it must include where Claude Code is installed (`~/.local/bin` for the native installer).
+
+None of it starts by itself after a reboot yet. Until that is built, run `tools/dev/services.sh start` after one.
+
+## Restarting, and who may
+
+- **A development session may restart the server** with `tools/dev/services.sh restart server`. Check first that Clank is not in the middle of a request.
+- **Clank may not**, and the server never restarts itself. When Python or the non-source config has changed, every display shows "Restart to apply changes"; pressing it tries the new version in a separate process (`python -m desk_display --check`) and refuses one that would not start.
+- Before restarting by hand, run that check yourself: `uv run python -m desk_display --check`.
+
+## Conversations and Clank's prompt
+
+Clank's conversation continues until 30 minutes of quiet. A conversation in progress keeps the system prompt it began with, so **a change to his prompt is not seen until the next conversation**. To test a prompt change at once:
+
+```
+tools/dev/services.sh stop server
+rm .cache/voice-session.json
+tools/dev/services.sh start server
+```
+
+Claude Code keeps each conversation's record under `~/.claude/projects/`, keyed by the project folder's path. `tools/dev/talk.py` reads it to list the tools Clank used.
+
+## Checking that it works
+
+```
+tools/dev/services.sh status
+uv run python tools/dev/talk.py "what's the weather?"                 # a tapped request, end to end
+uv run python tools/dev/talk.py --wake "Hey Clank, what time is it?"   # through the wake phrase
+uv run python tools/dev/look.py home --tablet                          # prints the path of a picture
+```
+
+`talk.py` really does talk to Clank: he will do what is asked. Ask for things that change nothing, or clean up afterwards.
+
+Normal timings here: words heard about 3 seconds after the request ends, first speech 2 to 6 seconds later for a plain answer, a minute or more when he builds something.
+
+## Models and where they live
+
+| Model | Where | How it gets there |
+|---|---|---|
+| Whisper large-v3-turbo | `~/.cache/huggingface` | vLLM downloads it on first start |
+| Pocket TTS and its voices | `~/.cache/huggingface` | Downloaded on first use. Voice cloning needs gated weights and a Hugging Face login, and is not set up |
+| Kokoro (the fallback voice) | `.cache/kokoro/` | `kokoro-v1.0.onnx` and `voices-v1.0.bin` from the kokoro-onnx project's `model-files-v1.0` release |
+| Wake phrase | `models/hey-clank.onnx` | In the repository |
+| Wake phrase features | `.cache/wake/melspectrogram.onnx`, `embedding_model.onnx` | openWakeWord's GitHub releases (v0.5.1) |
+| Speech detector | `.cache/wake/silero_vad.onnx` | sherpa-onnx's GitHub releases (`asr-models`) |
+
+## Devices
+
+- Displays reach the server through `tailscale serve`, which supplies the HTTPS that browsers need for the microphone. The server itself listens on localhost only.
+- Behind `tailscale serve` the server sees each device's tailnet address. A new device must be added to `allowed_clients` in `config.local.toml`, then the server restarted; until then it is refused.
+- On the tablet the display runs in the Android app (`android/README.md`). In a browser everything works except opening other apps.
+
+## Connecting Spotify
+
+Needs Spotify Premium on the account that does step 1. Done once; the sign-in then lasts six months.
+
+1. At `developer.spotify.com/dashboard`, sign in and create an app. Any name and description. For the redirect URI enter exactly `http://127.0.0.1:8765/api/spotify/callback`, and tick "Web API".
+2. Copy the app's client ID into `config.local.toml`, under `[variables]`: `spotify_client_id = "..."`. Press Restart on a display, or run `tools/dev/services.sh restart server`.
+3. In a browser on this computer (not the tablet), open `http://127.0.0.1:8765/api/spotify/login` and agree. The page then says Spotify is connected.
+
+A device shows up only while Spotify is open on it. To disconnect, delete `.cache/spotify-account.json`, and remove Clank under "Apps" in the Spotify account's settings. If the dashboard says to sign in again, repeat step 3.
+
+## What has gone wrong before
+
+**Files reading as empty; git saying "not a git repository"; Clank's tools "not connecting".** The project was on the Desktop, which syncs to iCloud Drive. When the disk filled, macOS kept thousands of files only in the cloud. To a sandboxed process those files read as empty. The cure was to move the project and vLLM out of Desktop and Documents and to rebuild both Python environments. If it ever recurs: `find . -type f -flags +dataless | wc -l` counts the affected files, and reading them from an unsandboxed shell brings them back. Keep some disk free.
+
+**"Hey Clank" not heard.** See the `clank-wake` skill. The usual causes, in order: the display's microphone connection is not open (`services.sh status` counts recent connections; the talk button shows a steady ring when it is), the page asked for the microphone before it was allowed, or the room is too loud for the model.
+
+**A request that never ends, or is cut short.** The end of a request is found by loudness relative to the speaker's own voice (`NEAR_FRACTION` in `wake.py`) and by the speech detector (`silence_seconds`). A television louder than the speaker defeats the first.
+
+**The display feeling slow, or live data arriving late.** Requests for source data should take a few milliseconds: `curl -s -o /dev/null -w '%{time_total}\n' http://127.0.0.1:8765/api/data/<name>`, twice. If the second is slow, the server is waiting on the outside service instead of answering from its copy. If data is fresh on the server but late on screen, the notices are not arriving: the display's WebSocket to `/ws` is down, which the "Reconnecting…" notice on the display also shows.
+
+**Speech-to-text taking 20 seconds.** vLLM was started without `--dtype float32`. Half precision on a Mac's CPU is about ten times slower.
+
+**The wrong `claude`, or "model not found".** The server's `PATH` decides which Claude Code Clank's runs use. An old one does not know new model names.
+
+**A widget blank on the tablet but fine in a preview, or the reverse.** Read `client_problems` in `server-status.json` for script errors with file and line, and `screen-state.json` for the error text a widget is showing.
+
+**Sound refused on a display.** Browsers only play sound after a touch. The shell starts the speaker on silence at the first touch; the Android app needs no touch.
+
+**Calendar, weather or odds widgets asking for a setting.** The value is missing from `[variables]` in `config.local.toml`.
+
+## This installation
+
+- **Server**: an M4 Mac mini with 16 GB. The project is at `~/clank`; vLLM is a virtual environment at `~/vllm`, built for the CPU from source in `~/vllm/src` (v0.34.0, with the audio extra), because vLLM has no ready-made Mac build and its Metal plugin cannot run Whisper.
+- **Neither folder may go in Desktop or Documents**, for the iCloud reason above.
+- **Whisper** is started with `VLLM_CPU_KVCACHE_SPACE=2` (GB; the default reserves more memory than it needs) and `--dtype float32`. It takes about 2 to 3 seconds per request.
+- **The screen picture** uses Chrome by its full path, set under `[screen]` in `config.local.toml`, because `google-chrome` is not on the `PATH` on macOS.
+- **Tailscale** is the Tailscale app, signed in to the personal tailnet. The display's address is in `config.local.toml`'s comments and in `tailscale serve status`; it is not written in tracked files.
+- **Display**: a Samsung Galaxy Tab A11+ running the Android app. An iPhone with the page on its Home Screen was the first test client.
+- **Android build tools** are installed through Homebrew: `openjdk@17`, `gradle`, and the `android-commandlinetools` cask (the SDK is under `/opt/homebrew/share/android-commandlinetools`).

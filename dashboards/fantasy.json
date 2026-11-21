@@ -1,0 +1,50 @@
+{
+  "title": "Fantasy",
+  "flavor": "mocha",
+  "widgets": [
+    {
+      "id": "matchup",
+      "type": "fantasy-matchup",
+      "x": 0,
+      "y": 0,
+      "w": 6,
+      "h": 8,
+      "portraitRows": 8,
+      "portraitOrder": 1,
+      "settings": {}
+    },
+    {
+      "id": "season",
+      "type": "fantasy-season",
+      "x": 6,
+      "y": 0,
+      "w": 6,
+      "h": 3,
+      "portraitRows": 3,
+      "portraitOrder": 2,
+      "settings": {}
+    },
+    {
+      "id": "week",
+      "type": "fantasy-scoreboard",
+      "x": 6,
+      "y": 3,
+      "w": 3,
+      "h": 5,
+      "portraitRows": 4,
+      "portraitOrder": 3,
+      "settings": {}
+    },
+    {
+      "id": "standings",
+      "type": "fantasy-standings",
+      "x": 9,
+      "y": 3,
+      "w": 3,
+      "h": 5,
+      "portraitRows": 5,
+      "portraitOrder": 4,
+      "settings": {}
+    }
+  ]
+}

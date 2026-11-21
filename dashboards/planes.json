@@ -1,0 +1,39 @@
+{
+  "title": "Planes",
+  "flavor": "mocha",
+  "widgets": [
+    {
+      "id": "radar",
+      "type": "plane-radar",
+      "x": 0,
+      "y": 0,
+      "w": 7,
+      "h": 8,
+      "portraitRows": 6,
+      "portraitOrder": 1,
+      "settings": {}
+    },
+    {
+      "id": "nearest",
+      "type": "plane-nearest",
+      "x": 7,
+      "y": 0,
+      "w": 5,
+      "h": 3,
+      "portraitRows": 2,
+      "portraitOrder": 2,
+      "settings": {}
+    },
+    {
+      "id": "list",
+      "type": "plane-list",
+      "x": 7,
+      "y": 3,
+      "w": 5,
+      "h": 5,
+      "portraitRows": 4,
+      "portraitOrder": 3,
+      "settings": {}
+    }
+  ]
+}

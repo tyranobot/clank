@@ -1,3 +1,5 @@
+@import url("/client/type.css");
+
 @import url("/client/palette.css");
 
 /* Shared base for every dashboard. Link it from a dashboard with:
@@ -20,7 +22,7 @@ body {
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   font-variant-numeric: tabular-nums;
   -webkit-user-select: none;
   user-select: none;
