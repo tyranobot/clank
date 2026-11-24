@@ -30,6 +30,8 @@ WAKE_RECORDING_DAYS = 2
 ROUTINE = ("GET /api/data/", "GET /client/", "PUT /api/screen/", "GET /api/alarms", "GET /api/wait")
 # The sign-in's return address carries a one-time code, which has no place in a log.
 ROUTINE += ("GET /api/spotify/callback",)
+# The tablet app's service asks for work a few times a minute, all day.
+ROUTINE += ("GET /api/shell/next",)
 
 log = logging.getLogger("uvicorn.error")
 

@@ -1,0 +1,99 @@
+{
+  "title": "Computer",
+  "flavor": "mocha",
+  "widgets": [
+    {
+      "id": "processor",
+      "type": "computer-processor",
+      "x": 0,
+      "y": 0,
+      "w": 4,
+      "h": 3,
+      "portraitRows": 2,
+      "portraitOrder": 1,
+      "settings": {}
+    },
+    {
+      "id": "memory",
+      "type": "computer-memory",
+      "x": 4,
+      "y": 0,
+      "w": 4,
+      "h": 3,
+      "portraitRows": 2,
+      "portraitOrder": 2,
+      "settings": {}
+    },
+    {
+      "id": "status",
+      "type": "computer-status",
+      "x": 8,
+      "y": 0,
+      "w": 4,
+      "h": 5,
+      "portraitRows": 4,
+      "portraitOrder": 3,
+      "settings": {}
+    },
+    {
+      "id": "network",
+      "type": "computer-network",
+      "x": 0,
+      "y": 3,
+      "w": 8,
+      "h": 2,
+      "portraitRows": 2,
+      "portraitOrder": 5,
+      "settings": {}
+    },
+    {
+      "id": "programs",
+      "type": "computer-programs",
+      "x": 0,
+      "y": 5,
+      "w": 8,
+      "h": 3,
+      "portraitRows": 3,
+      "portraitOrder": 6,
+      "settings": {
+        "count": 4
+      }
+    },
+    {
+      "id": "disk",
+      "type": "computer-disks",
+      "x": 8,
+      "y": 5,
+      "w": 4,
+      "h": 3,
+      "portraitRows": 2,
+      "portraitOrder": 4,
+      "settings": {}
+    }
+  ],
+  "alerts": [
+    {
+      "id": "disk",
+      "title": "The disk is nearly full",
+      "when": {
+        "source": "computer",
+        "path": "disks.0.percent",
+        "above": 90
+      },
+      "say": "The disk is {value}% full",
+      "do": "banner",
+      "widget": "disk"
+    },
+    {
+      "id": "service-down",
+      "title": "One of Clank's own services stops",
+      "when": {
+        "source": "computer",
+        "select": "services[?!up] | [0]"
+      },
+      "say": "{name} has stopped",
+      "do": "banner",
+      "widget": "status"
+    }
+  ]
+}

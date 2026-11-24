@@ -140,7 +140,7 @@
       { key: "source", label: "League", type: "source", kind: "odds" },
       { key: "book", label: "Sportsbook", type: "select", default: "best", options: BOOKS },
       { key: "show", label: "Games", type: "select", default: "all", options: [["all", "Live and upcoming"], ["live", "Live only"]] },
-      { key: "teams", label: "Only these teams", type: "text", default: "", placeholder: "e.g. Bills, Chiefs", hint: "Part of a team name; blank for all" },
+      { key: "teams", personal: true, label: "Only these teams", type: "text", default: "", placeholder: "e.g. Bills, Chiefs", hint: "Part of a team name; blank for all" },
     ],
     styles: `
       .odds { display: flex; flex-direction: column; height: 100%; }

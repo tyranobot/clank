@@ -28,29 +28,18 @@
       "x": 7,
       "y": 0,
       "w": 5,
-      "h": 2,
+      "h": 3,
       "settings": {}
     },
     {
       "id": "agenda",
       "type": "calendar",
       "x": 7,
-      "y": 2,
-      "w": 5,
-      "h": 4,
-      "settings": {
-        "title": "Coming up"
-      }
-    },
-    {
-      "id": "branches",
-      "type": "branches",
-      "x": 0,
       "y": 3,
-      "w": 3,
+      "w": 5,
       "h": 3,
       "settings": {
-        "show": "all"
+        "title": "Coming up"
       }
     },
     {
@@ -65,12 +54,13 @@
     {
       "id": "mail",
       "type": "mail",
-      "x": 3,
+      "x": 0,
       "y": 3,
-      "w": 4,
+      "w": 7,
       "h": 3,
       "settings": {
-        "count": 4
+        "count": 3,
+        "previews": false
       }
     }
   ]

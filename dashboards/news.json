@@ -1,0 +1,199 @@
+{
+  "title": "News",
+  "flavor": "mocha",
+  "tabs": [
+    "Army",
+    "Software",
+    "AI"
+  ],
+  "widgets": [
+    {
+      "id": "army-press",
+      "type": "headlines",
+      "tab": "Army",
+      "x": 0,
+      "y": 0,
+      "w": 4,
+      "h": 8,
+      "portraitRows": 6,
+      "settings": {
+        "title": "Military press",
+        "sources": [
+          "news_army_times",
+          "news_task_and_purpose",
+          "news_military_com",
+          "news_defense_news",
+          "news_breaking_defense"
+        ],
+        "count": 12,
+        "accent": "green"
+      }
+    },
+    {
+      "id": "army-national",
+      "type": "headlines",
+      "tab": "Army",
+      "x": 4,
+      "y": 0,
+      "w": 4,
+      "h": 8,
+      "portraitRows": 6,
+      "settings": {
+        "title": "National and official",
+        "sources": [
+          "news_nyt_army",
+          "news_defense_gov",
+          "news_dvids"
+        ],
+        "count": 12,
+        "accent": "blue"
+      }
+    },
+    {
+      "id": "army-social",
+      "type": "headlines",
+      "tab": "Army",
+      "x": 8,
+      "y": 0,
+      "w": 4,
+      "h": 8,
+      "portraitRows": 6,
+      "settings": {
+        "title": "What people are saying",
+        "sources": [
+          "social_bluesky_military"
+        ],
+        "count": 12,
+        "accent": "peach",
+        "images": false
+      }
+    },
+    {
+      "id": "software-press",
+      "type": "headlines",
+      "tab": "Software",
+      "x": 0,
+      "y": 0,
+      "w": 4,
+      "h": 8,
+      "portraitRows": 6,
+      "settings": {
+        "title": "Industry press",
+        "sources": [
+          "news_new_stack",
+          "news_infoq",
+          "news_ars_technology",
+          "news_github_blog",
+          "news_stack_overflow"
+        ],
+        "count": 12,
+        "accent": "green"
+      }
+    },
+    {
+      "id": "software-national",
+      "type": "headlines",
+      "tab": "Software",
+      "x": 4,
+      "y": 0,
+      "w": 4,
+      "h": 8,
+      "portraitRows": 6,
+      "settings": {
+        "title": "National press",
+        "sources": [
+          "news_nyt_technology",
+          "news_bbc_technology",
+          "news_wsj_technology",
+          "news_npr_technology"
+        ],
+        "count": 12,
+        "accent": "blue"
+      }
+    },
+    {
+      "id": "software-social",
+      "type": "headlines",
+      "tab": "Software",
+      "x": 8,
+      "y": 0,
+      "w": 4,
+      "h": 8,
+      "portraitRows": 6,
+      "settings": {
+        "title": "What people are saying",
+        "sources": [
+          "news_lobsters",
+          "social_x_tech"
+        ],
+        "count": 12,
+        "accent": "peach",
+        "images": false
+      }
+    },
+    {
+      "id": "ai-press",
+      "type": "headlines",
+      "tab": "AI",
+      "x": 0,
+      "y": 0,
+      "w": 4,
+      "h": 8,
+      "portraitRows": 6,
+      "settings": {
+        "title": "Industry press",
+        "sources": [
+          "news_ars_ai",
+          "news_technology_review_ai",
+          "news_techcrunch_ai",
+          "news_verge_ai",
+          "news_wired_ai"
+        ],
+        "count": 12,
+        "accent": "green"
+      }
+    },
+    {
+      "id": "ai-national",
+      "type": "headlines",
+      "tab": "AI",
+      "x": 4,
+      "y": 0,
+      "w": 4,
+      "h": 8,
+      "portraitRows": 6,
+      "settings": {
+        "title": "National press",
+        "sources": [
+          "news_guardian_ai",
+          "news_nyt_technology",
+          "news_bbc_technology",
+          "news_wsj_technology"
+        ],
+        "count": 12,
+        "accent": "blue"
+      }
+    },
+    {
+      "id": "ai-social",
+      "type": "headlines",
+      "tab": "AI",
+      "x": 8,
+      "y": 0,
+      "w": 4,
+      "h": 8,
+      "portraitRows": 6,
+      "settings": {
+        "title": "What people are saying",
+        "sources": [
+          "news_lobsters_ai",
+          "social_x_tech",
+          "social_bluesky_ai"
+        ],
+        "count": 12,
+        "accent": "peach",
+        "images": false
+      }
+    }
+  ]
+}

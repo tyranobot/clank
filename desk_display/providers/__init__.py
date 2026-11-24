@@ -1,11 +1,16 @@
 """Source providers, keyed by the `type` a source names in the config."""
 
+from desk_display.providers.ais_stream import AIS_STREAM_PROVIDER
+from desk_display.providers.bluesky import BLUESKY_PROVIDER
 from desk_display.providers.calendar_bridge import CALENDAR_BRIDGE_PROVIDER
 from desk_display.providers.calendar_feed import CALENDAR_PROVIDER
+from desk_display.providers.combine import COMBINE_PROVIDER
+from desk_display.providers.computer import COMPUTER_PROVIDER
 from desk_display.providers.git_branches import GIT_BRANCHES_PROVIDER
 from desk_display.providers.mail_bridge import MAIL_BRIDGE_PROVIDER
 from desk_display.providers.mcp_tool import MCP_PROVIDER
 from desk_display.providers.news_feed import FEED_PROVIDER
+from desk_display.providers.page import PAGE_PROVIDER
 from desk_display.providers.spotify import SPOTIFY_PROVIDER
 from desk_display.providers.web import JSON_PROVIDER
 
@@ -18,4 +23,9 @@ PROVIDERS = {
     "mcp": MCP_PROVIDER,
     "mail_bridge": MAIL_BRIDGE_PROVIDER,
     "spotify": SPOTIFY_PROVIDER,
+    "ais_stream": AIS_STREAM_PROVIDER,
+    "computer": COMPUTER_PROVIDER,
+    "page": PAGE_PROVIDER,
+    "combine": COMBINE_PROVIDER,
+    "bluesky": BLUESKY_PROVIDER,
 }

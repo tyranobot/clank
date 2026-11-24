@@ -1,0 +1,370 @@
+{
+  "title": "Status",
+  "flavor": "mocha",
+  "tabs": [
+    "AI services",
+    "Developer tools"
+  ],
+  "widgets": [
+    {
+      "id": "ai-all",
+      "type": "status-summary",
+      "tab": "AI services",
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 2,
+      "portraitRows": 2,
+      "settings": {
+        "title": "AI services",
+        "sources": [
+          "status_claude",
+          "status_openai",
+          "status_google_cloud",
+          "status_mistral",
+          "status_hugging_face",
+          "status_together",
+          "status_groq",
+          "status_cohere",
+          "status_perplexity",
+          "status_fireworks",
+          "status_cerebras",
+          "status_elevenlabs"
+        ]
+      }
+    },
+    {
+      "id": "claude",
+      "type": "service-status",
+      "tab": "AI services",
+      "x": 0,
+      "y": 2,
+      "w": 3,
+      "h": 2,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_claude"
+      }
+    },
+    {
+      "id": "openai",
+      "type": "service-status",
+      "tab": "AI services",
+      "x": 3,
+      "y": 2,
+      "w": 3,
+      "h": 2,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_openai"
+      }
+    },
+    {
+      "id": "google-cloud",
+      "type": "service-status",
+      "tab": "AI services",
+      "x": 6,
+      "y": 2,
+      "w": 3,
+      "h": 2,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_google_cloud"
+      }
+    },
+    {
+      "id": "mistral",
+      "type": "service-status",
+      "tab": "AI services",
+      "x": 9,
+      "y": 2,
+      "w": 3,
+      "h": 2,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_mistral"
+      }
+    },
+    {
+      "id": "hugging-face",
+      "type": "service-status",
+      "tab": "AI services",
+      "x": 0,
+      "y": 4,
+      "w": 3,
+      "h": 2,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_hugging_face"
+      }
+    },
+    {
+      "id": "together",
+      "type": "service-status",
+      "tab": "AI services",
+      "x": 3,
+      "y": 4,
+      "w": 3,
+      "h": 2,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_together"
+      }
+    },
+    {
+      "id": "groq",
+      "type": "service-status",
+      "tab": "AI services",
+      "x": 6,
+      "y": 4,
+      "w": 3,
+      "h": 2,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_groq"
+      }
+    },
+    {
+      "id": "cohere",
+      "type": "service-status",
+      "tab": "AI services",
+      "x": 9,
+      "y": 4,
+      "w": 3,
+      "h": 2,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_cohere"
+      }
+    },
+    {
+      "id": "perplexity",
+      "type": "service-status",
+      "tab": "AI services",
+      "x": 0,
+      "y": 6,
+      "w": 3,
+      "h": 2,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_perplexity"
+      }
+    },
+    {
+      "id": "fireworks",
+      "type": "service-status",
+      "tab": "AI services",
+      "x": 3,
+      "y": 6,
+      "w": 3,
+      "h": 2,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_fireworks"
+      }
+    },
+    {
+      "id": "cerebras",
+      "type": "service-status",
+      "tab": "AI services",
+      "x": 6,
+      "y": 6,
+      "w": 3,
+      "h": 2,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_cerebras"
+      }
+    },
+    {
+      "id": "elevenlabs",
+      "type": "service-status",
+      "tab": "AI services",
+      "x": 9,
+      "y": 6,
+      "w": 3,
+      "h": 2,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_elevenlabs"
+      }
+    },
+    {
+      "id": "developer-all",
+      "type": "status-summary",
+      "tab": "Developer tools",
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 2,
+      "portraitRows": 2,
+      "settings": {
+        "title": "Developer tools",
+        "sources": [
+          "status_github",
+          "status_cursor",
+          "status_cloudflare",
+          "status_vercel",
+          "status_npm",
+          "status_pypi",
+          "status_docker",
+          "status_tailscale"
+        ]
+      }
+    },
+    {
+      "id": "github",
+      "type": "service-status",
+      "tab": "Developer tools",
+      "x": 0,
+      "y": 2,
+      "w": 3,
+      "h": 3,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_github"
+      }
+    },
+    {
+      "id": "cursor",
+      "type": "service-status",
+      "tab": "Developer tools",
+      "x": 3,
+      "y": 2,
+      "w": 3,
+      "h": 3,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_cursor"
+      }
+    },
+    {
+      "id": "cloudflare",
+      "type": "service-status",
+      "tab": "Developer tools",
+      "x": 6,
+      "y": 2,
+      "w": 3,
+      "h": 3,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_cloudflare"
+      }
+    },
+    {
+      "id": "vercel",
+      "type": "service-status",
+      "tab": "Developer tools",
+      "x": 9,
+      "y": 2,
+      "w": 3,
+      "h": 3,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_vercel"
+      }
+    },
+    {
+      "id": "npm",
+      "type": "service-status",
+      "tab": "Developer tools",
+      "x": 0,
+      "y": 5,
+      "w": 3,
+      "h": 3,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_npm"
+      }
+    },
+    {
+      "id": "pypi",
+      "type": "service-status",
+      "tab": "Developer tools",
+      "x": 3,
+      "y": 5,
+      "w": 3,
+      "h": 3,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_pypi"
+      }
+    },
+    {
+      "id": "docker",
+      "type": "service-status",
+      "tab": "Developer tools",
+      "x": 6,
+      "y": 5,
+      "w": 3,
+      "h": 3,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_docker"
+      }
+    },
+    {
+      "id": "tailscale",
+      "type": "service-status",
+      "tab": "Developer tools",
+      "x": 9,
+      "y": 5,
+      "w": 3,
+      "h": 3,
+      "portraitRows": 2,
+      "settings": {
+        "source": "status_tailscale"
+      }
+    }
+  ],
+  "alerts": [
+    {
+      "id": "ai-incident",
+      "title": "An AI service reports a problem",
+      "when": {
+        "source": [
+          "status_claude",
+          "status_openai",
+          "status_google_cloud",
+          "status_mistral",
+          "status_hugging_face",
+          "status_together",
+          "status_groq",
+          "status_cohere",
+          "status_perplexity",
+          "status_fireworks",
+          "status_cerebras",
+          "status_elevenlabs"
+        ],
+        "path": "incidents",
+        "new": true,
+        "key": "name"
+      },
+      "say": "{source}: {name}",
+      "do": "banner",
+      "tab": "AI services"
+    },
+    {
+      "id": "tools-incident",
+      "title": "A developer tool reports a problem",
+      "when": {
+        "source": [
+          "status_github",
+          "status_cursor",
+          "status_cloudflare",
+          "status_vercel",
+          "status_npm",
+          "status_pypi",
+          "status_docker",
+          "status_tailscale"
+        ],
+        "path": "incidents",
+        "new": true,
+        "key": "name"
+      },
+      "say": "{source}: {name}",
+      "do": "mark",
+      "tab": "Developer tools"
+    }
+  ]
+}

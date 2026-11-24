@@ -8,11 +8,7 @@
       "y": 0,
       "w": 2,
       "h": 8,
-      "settings": {
-        "label": "incident",
-        "since": "2026-11-20T15:38",
-        "record": 0
-      },
+      "settings": {},
       "portraitOrder": 2
     },
     {
@@ -26,6 +22,21 @@
         "days": 3
       },
       "portraitOrder": 0
+    }
+  ],
+  "alerts": [
+    {
+      "id": "meeting",
+      "title": "Something on the calendar starts in ten minutes",
+      "when": {
+        "source": "calendar",
+        "path": "events",
+        "within_minutes": 10,
+        "time": "start"
+      },
+      "say": "{title} starts soon",
+      "do": "switch",
+      "widget": "agenda"
     }
   ]
 }

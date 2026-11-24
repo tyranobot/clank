@@ -39,15 +39,20 @@ from watchfiles import awatch
 
 from desk_display import housekeeping, savepoints, spotify
 from desk_display.alarms import AlarmClock, AlarmError
+from desk_display.alerts import LEVELS, Alerts
 from desk_display.config import Settings, load_settings
 from desk_display.dashboards import (
+    change_alert,
     dashboard_path,
     is_valid_name,
     list_dashboards,
+    read_layout,
+    save_layout,
     trash_dashboard,
-    write_layout,
+    write_order,
 )
 from desk_display.providers import PROVIDERS
+from desk_display.providers.web import run_declared
 from desk_display.screen import Screen, View, clamp_side
 from desk_display.sources import FetchContext, SourceCache, SourceError
 from desk_display.sun import is_night
@@ -56,19 +61,52 @@ from desk_display.wake import Ear, WakeModels
 from desk_display.wake import to_wav as wake_wav
 
 NO_CACHE = {"Cache-Control": "no-cache"}
+# How many of the alerts raised lately the status file lists for Clank.
+ALERTS_IN_STATUS = 10
 PACKAGE_DIR = Path(__file__).resolve().parent
 RESTART_CHECK_TIMEOUT_SECONDS = 60
 MAX_CLIENT_LOG_LENGTH = 500
 # How many of the displays' latest problem reports are kept on file for Claude.
 CLIENT_PROBLEMS_KEPT = 20
+# What a drawing found wrong with a dashboard: the latest for each of this
+# many dashboards, each finding cut to a line.
+CHECKS_KEPT = 60
+CHECK_FINDINGS = 30
+CHECK_TEXT = 300
+# How smoothly each dashboard runs on each display, by the display's own
+# count: the latest for this many pairs of the two.
+PACE_KEPT = 80
 MAX_SCREEN_REPORT_BYTES = 200_000
 # The size a dashboard is drawn at when a device does not say how big it is.
 DEFAULT_VIEW = (1280, 800)
 MAX_WAIT_MS = 10_000
 # What a display inside Clank's Android app may be asked to do, and how long
 # it has to answer.
-SHELL_ACTIONS = ("list_apps", "open_app", "open_link")
-SHELL_TIMEOUT_SECONDS = 6
+SHELL_ACTIONS = (
+    "list_apps",
+    "open_app",
+    "open_link",
+    "link_apps",
+    "search_app",
+    "app_look",
+    "app_tap",
+    "app_type",
+    "app_scroll",
+    "app_back",
+    "app_picture",
+    "app_touch",
+)
+SHELL_TIMEOUT_SECONDS = 8
+# The tablet app's own service asks for requests like this: each ask waits up
+# to this long for one, and the service counts as there while it has asked
+# within the second figure.
+# How often displays are told the server is still here (see beat()).
+BEAT_SECONDS = 20
+# How much a request to show a dashboard may say about what to pick there.
+SHOW_TEXT = 200
+SHOW_VALUES = 20
+COURIER_WAIT_SECONDS = 25
+COURIER_ALIVE_SECONDS = 45
 SHELL_APP_FILE = "clank.apk"
 GZIP_OVER_BYTES = 2000
 MAX_TYPED_LENGTH = 2000
@@ -89,6 +127,28 @@ CLIENT_ASSET_PATTERN = re.compile(r'(src|href)="(/client/[^"?]+)"')
 def client_version(client_dir: Path) -> str:
     """Changes whenever any client file changes."""
     return str(max(path.stat().st_mtime_ns for path in client_dir.rglob("*") if path.is_file()))
+
+
+# The files only the shell page uses. A change to one of these means the
+# whole display must load again; a change to anything else under client/ (a
+# widget, the board, the kit) only means its dashboards must.
+SHELL_FILES = ("index.html", "client.js", "client.css", "type.css", "palette.css")
+SHELL_ONLY_FILES = ("index.html", "client.js", "client.css")
+
+
+def shell_version(client_dir: Path) -> str:
+    return str(max((client_dir / name).stat().st_mtime_ns for name in SHELL_FILES))
+
+
+def board_version(client_dir: Path) -> str:
+    """Changes whenever a file the dashboards are made of changes."""
+    return str(
+        max(
+            path.stat().st_mtime_ns
+            for path in client_dir.rglob("*")
+            if path.is_file() and path.name not in SHELL_ONLY_FILES
+        )
+    )
 
 
 def render_page(client_dir: Path, name: str) -> HTMLResponse:
@@ -221,6 +281,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
 
     # Questions put to displays that are waiting for an answer, by id.
     shell_answers: dict[str, asyncio.Future] = {}
+    # The tablet app's service: when it last asked for work, and what is waiting for it.
+    courier: dict = {"seen": 0.0, "asks": asyncio.Queue()}
 
     async def source_refreshed(name: str, fetched_at: float, changed: bool) -> None:
         """A source was fetched again in the background: tell the displays. If
@@ -232,11 +294,25 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         )
 
     source_cache.refreshed = source_refreshed
+    source_cache.declared_actions = run_declared
 
     async def alarms_changed() -> None:
         await hub.broadcast({"type": "alarms", "alarms": alarm_clock.describe()})
 
     alarm_clock = AlarmClock(settings.cache_dir / "alarms.json", alarms_changed)
+
+    def alerts_message(raised: dict | None = None) -> dict:
+        return {"type": "alerts", "open": alerts.opened(), "raised": raised}
+
+    async def alert_raised(raised: dict | None) -> None:
+        """An alert was raised, or the ones still open changed: tell the
+        displays, and Clank, who reads the status file."""
+        write_status()
+        await hub.broadcast(alerts_message(raised))
+
+    alerts = Alerts(
+        settings.dashboards_dir, source_cache.get, lambda: source_cache.sources, alert_raised
+    )
 
     assistant = VoiceAssistant(
         settings.voice, http_client, settings.cache_dir / "voice-session.json"
@@ -252,6 +328,9 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         settings.config_path.parent,
         settings.cache_dir / "screen-browser",
     )
+    # So the screen can tell whether a display is showing the latest files.
+    screen.code_version = lambda: board_version(settings.client_dir)
+    screen.dashboards_dir = settings.dashboards_dir
     status_path = settings.config_path.parent / STATUS_FILE
     # When the config on disk was last taken up in full: at start, and again
     # whenever a reload finds that only sources and variables have changed.
@@ -269,6 +348,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
 
     written_status: dict = {}
     client_problems: collections.deque[dict] = collections.deque(maxlen=CLIENT_PROBLEMS_KEPT)
+    checks: dict[str, dict] = {}
+    pace: dict[tuple[str, str], dict] = {}
 
     def write_status() -> None:
         status = {
@@ -279,6 +360,23 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             # What displays have reported going wrong on them, latest last:
             # script errors in widgets, refused sound, failed requests.
             "client_problems": list(client_problems),
+            # How each dashboard runs on each real display, slowest first: the
+            # worst stall in its last minute on screen there, and how much of
+            # that minute it spent stalled. A stall is the display doing
+            # nothing else for that long; over 100 ms can be felt.
+            "display_pace": sorted(pace.values(), key=lambda one: -one["worst_stall_ms"]),
+            # Alerts the dashboards raised lately, latest first, and the rules
+            # that cannot be watched and why.
+            "alerts_raised": [
+                {
+                    "at": time.strftime("%Y-%m-%d %H:%M", time.localtime(one["at"])),
+                    "dashboard": one["dashboard"],
+                    "alert": one["id"],
+                    "said": one["text"],
+                }
+                for one in list(alerts.recent)[: -ALERTS_IN_STATUS - 1 : -1]
+            ],
+            "alert_problems": dict(alerts.problems),
         }
         if status != written_status:
             written_status.clear()
@@ -294,6 +392,11 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             "dashboards": [asdict(item) for item in dashboards],
             # Clients reload themselves when this changes.
             "client_version": client_version(settings.client_dir),
+            # The same, told apart: the shell's own files, which need the whole
+            # display loaded again, and the dashboards' files, which need only
+            # the dashboards loaded again and so can be taken at once.
+            "shell_version": shell_version(settings.client_dir),
+            "board_version": board_version(settings.client_dir),
             # Changes when the server restarts; clients reload then too, since
             # what they learned from the old one (its sources) may be out of date.
             "server_started": started_at,
@@ -322,10 +425,17 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         if not is_valid_name(name):
             return json_error("Dashboard names use lowercase letters, digits, - and _", 400)
         if request.method == "GET":
-            path = dashboard_path(settings.dashboards_dir, name, ".json")
-            if path is None:
+            # The layout's own file alone, for checking what has been put in
+            # it; or, as a display wants it, with what its widgets keep laid over.
+            if request.query_params.get("shared"):
+                path = dashboard_path(settings.dashboards_dir, name, ".json")
+                if path is None:
+                    return json_error("No such layout", 404)
+                return FileResponse(path, media_type="application/json", headers=NO_CACHE)
+            layout = read_layout(settings.dashboards_dir, name)
+            if layout is None:
                 return json_error("No such layout", 404)
-            return FileResponse(path, media_type="application/json", headers=NO_CACHE)
+            return JSONResponse(layout, headers=NO_CACHE)
         body = await read_json_body(request)
         if request.method == "DELETE":
             if not trash_dashboard(settings.dashboards_dir, name):
@@ -334,10 +444,67 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         if dashboard_path(settings.dashboards_dir, name, ".html") is not None:
             return json_error("A page with that name already exists", 409)
         try:
-            write_layout(settings.dashboards_dir, name, body)
+            # A display says which settings are its widgets' own to keep.
+            save_layout(settings.dashboards_dir, name, body, body.pop("personal", None))
         except ValueError as error:
             return json_error(str(error), 400)
         return JSONResponse({"ok": True})
+
+    async def order_api(request: Request) -> JSONResponse:
+        """Put the dashboards in a new order, on every display."""
+        body = await read_json_body(request)
+        names = body.get("order")
+        if not isinstance(names, list) or not all(isinstance(name, str) for name in names):
+            return json_error("Send the dashboards' names as a list called order", 400)
+        kept = write_order(settings.dashboards_dir, names)
+        await hub.broadcast(dashboards_message())
+        return JSONResponse({"ok": True, "order": kept}, headers=NO_CACHE)
+
+    async def alerts_api(request: Request) -> JSONResponse:
+        """Every dashboard's alerts, the ones raised and not yet looked at,
+        and the ones raised lately. PUT pauses them all, or lets them go on."""
+        if request.method == "PUT":
+            body = await read_json_body(request)
+            if not isinstance(body.get("paused"), bool):
+                return json_error("Send paused as true or false", 400)
+            alerts.pause(body["paused"])
+        return JSONResponse(alerts.describe(), headers=NO_CACHE)
+
+    async def alert_api(request: Request) -> JSONResponse:
+        """Set how loudly one alert is raised ({"do": ...}), or take it away."""
+        name, alert_id = request.path_params["name"], request.path_params["alert"]
+        do = None
+        if request.method == "PUT":
+            do = (await read_json_body(request)).get("do")
+            if do not in LEVELS:
+                return json_error(f"do is one of {', '.join(LEVELS)}", 400)
+        else:
+            require_own_page(request)
+        try:
+            found = change_alert(settings.dashboards_dir, name, alert_id, do)
+        except ValueError as error:
+            return json_error(str(error), 400)
+        if not found:
+            return json_error("No such alert", 404)
+        return JSONResponse(alerts.describe(), headers=NO_CACHE)
+
+    async def alert_try(request: Request) -> JSONResponse:
+        """How one alert stands right now; with {"show": true} the displays
+        are sent it, so a person can see what it will look like."""
+        body = await read_json_body(request)
+        try:
+            found = await alerts.try_out(
+                request.path_params["name"], request.path_params["alert"], body.get("show") is True
+            )
+        except KeyError:
+            return json_error("No such alert, or its layout is not valid", 404)
+        return JSONResponse(found, headers=NO_CACHE)
+
+    async def alerts_seen(request: Request) -> JSONResponse:
+        """A display is showing this dashboard to somebody."""
+        body = await read_json_body(request)
+        await alerts.seen(str(body.get("dashboard", "")))
+        return JSONResponse({"ok": True}, headers=NO_CACHE)
 
     async def sources_api(request: Request) -> JSONResponse:
         return JSONResponse({"sources": source_cache.describe()}, headers=NO_CACHE)
@@ -404,8 +571,22 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             return json_error("No such dashboard", 404)
         # With a widget's id, that widget fills the screen; without, none does.
         widget = body.get("widget")
+        # A tab to open there, and values to pick ({"team": "PIT"}).
+        tab = body.get("tab")
+        values = body.get("values")
+        picked = {
+            str(topic)[:SHOW_TEXT]: str(value)[:SHOW_TEXT]
+            for topic, value in (values.items() if isinstance(values, dict) else [])
+            if isinstance(value, (str, int, float))
+        }
         await hub.broadcast(
-            {"type": "show", "name": name, "widget": widget if isinstance(widget, str) else None}
+            {
+                "type": "show",
+                "name": name,
+                "widget": widget if isinstance(widget, str) else None,
+                "tab": tab[:SHOW_TEXT] if isinstance(tab, str) else None,
+                "values": dict(list(picked.items())[:SHOW_VALUES]),
+            }
         )
         return JSONResponse({"ok": True}, headers=NO_CACHE)
 
@@ -484,15 +665,32 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
 
     async def shell_ask(request: Request) -> JSONResponse:
         """Ask the tablet itself to do something: list its apps, open one, open
-        a link. Only a display running inside Clank's Android app can; it
-        answers at /api/shell/answer. The first answer is the one used."""
+        a link, or look at and press what is on screen in an app it allows.
+        Clank's Android app does it, and answers at /api/shell/answer; the
+        first answer is the one used.
+
+        The app's service takes the request if it is there (it asks at
+        /api/shell/next), because Android keeps it running while another app
+        is in front. Otherwise the display's page does, which can open apps
+        but cannot see or press inside them."""
         body = await read_json_body(request)
-        if body.get("action") not in SHELL_ACTIONS:
+        action = body.get("action")
+        if action not in SHELL_ACTIONS:
             return json_error("Unknown action", 400)
+        by_service = time.time() - courier["seen"] < COURIER_ALIVE_SECONDS
+        if action.startswith("app_") and not by_service:
+            return json_error(
+                "Tapping inside apps is not on. On the tablet it is in Settings, under "
+                "Accessibility, Installed apps, Clank; the Clank app may also need updating.",
+                503,
+            )
         ask_id = secrets.token_hex(6)
         answer = asyncio.get_running_loop().create_future()
         shell_answers[ask_id] = answer
-        await hub.broadcast({"type": "shell", "id": ask_id, **body})
+        if by_service:
+            courier["asks"].put_nowait({"id": ask_id, **body})
+        else:
+            await hub.broadcast({"type": "shell", "id": ask_id, **body})
         try:
             result = await asyncio.wait_for(answer, SHELL_TIMEOUT_SECONDS)
         except TimeoutError:
@@ -504,6 +702,22 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         finally:
             shell_answers.pop(ask_id, None)
         return JSONResponse({"result": result}, headers=NO_CACHE)
+
+    async def shell_next(request: Request) -> Response:
+        """The tablet app's service asking what there is to do. Answers with
+        the next request as soon as there is one, or with nothing after a
+        while, and the service asks again."""
+        courier["seen"] = time.time()
+        try:
+            while True:
+                ask = await asyncio.wait_for(courier["asks"].get(), COURIER_WAIT_SECONDS)
+                # One nobody is waiting on any more is not worth doing.
+                if ask["id"] in shell_answers:
+                    return JSONResponse(ask, headers=NO_CACHE)
+        except TimeoutError:
+            return Response(status_code=204, headers=NO_CACHE)
+        finally:
+            courier["seen"] = time.time()
 
     async def shell_answer(request: Request) -> JSONResponse:
         body = await read_json_body(request)
@@ -568,7 +782,9 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
 
         async def events():
             dashboard = request.query_params.get("dashboard")
-            async for event in assistant.turn_with_notices(recording, dashboard):
+            # The display has Clank's voice turned off: nothing is spoken.
+            quiet = request.query_params.get("quiet") == "1"
+            async for event in assistant.turn_with_notices(recording, dashboard, quiet=quiet):
                 yield json.dumps(event) + "\n"
 
         return StreamingResponse(events(), media_type="application/x-ndjson", headers=NO_CACHE)
@@ -670,6 +886,11 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         screen.note_report(request.client.host if request.client else "unknown", name, report)
         return JSONResponse({"ok": True})
 
+    async def display_ready(request: Request) -> JSONResponse:
+        """Whether the display Clank is following is showing the files as they
+        now are: his latest change, or an older state it has yet to leave."""
+        return JSONResponse(screen.readiness(), headers=NO_CACHE)
+
     async def client_log(request: Request) -> JSONResponse:
         """A problem report from a display, e.g. the phone refusing to play sound,
         written to the server log where it can be read later."""
@@ -680,6 +901,50 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         client_problems.append(
             {"at": time.strftime("%Y-%m-%d %H:%M:%S"), "client": client, "problem": text}
         )
+        write_status()
+        return JSONResponse({"ok": True})
+
+    async def checks_api(request: Request) -> JSONResponse:
+        """What a drawing of a dashboard found wrong with it (see inspect() in
+        client/board.js): kept so that whoever asked for the drawing can read
+        it with the picture."""
+        name = request.path_params["name"]
+        if request.method == "GET":
+            return JSONResponse(checks.get(name, {}), headers=NO_CACHE)
+        body = await read_json_body(request)
+        found = body.get("findings")
+        if not is_valid_name(name) or not isinstance(found, list):
+            return json_error("Send findings as a list", 400)
+        checks.pop(name, None)
+        while len(checks) >= CHECKS_KEPT:
+            checks.pop(next(iter(checks)))
+        checks[name] = {
+            "at": time.time(),
+            "findings": [str(line)[:CHECK_TEXT] for line in found[:CHECK_FINDINGS]],
+        }
+        return JSONResponse({"ok": True})
+
+    async def pace_api(request: Request) -> JSONResponse:
+        """A display's own count of how a dashboard ran on it over the last
+        minute it was on screen there."""
+        if request.method == "GET":
+            return JSONResponse({"pace": list(pace.values())}, headers=NO_CACHE)
+        body = await read_json_body(request)
+        name = str(body.get("dashboard", ""))
+        numbers = [body.get("worst"), body.get("stalled"), body.get("seconds")]
+        if not is_valid_name(name) or not all(isinstance(n, (int, float)) for n in numbers):
+            return json_error("Send a dashboard and its numbers", 400)
+        client = request.client.host if request.client else "unknown"
+        pace.pop((client, name), None)
+        while len(pace) >= PACE_KEPT:
+            pace.pop(next(iter(pace)))
+        pace[(client, name)] = {
+            "at": time.strftime("%Y-%m-%d %H:%M:%S"),
+            "client": client,
+            "dashboard": name,
+            "worst_stall_ms": round(min(max(numbers[0], 0), 60000)),
+            "stalled_ms_a_minute": round(min(max(numbers[1], 0), 60000)),
+        }
         write_status()
         return JSONResponse({"ok": True})
 
@@ -697,6 +962,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         try:
             await websocket.send_json(dashboards_message())
             await websocket.send_json({"type": "alarms", "alarms": alarm_clock.describe()})
+            await websocket.send_json(alerts_message())
             while True:
                 await websocket.receive_text()
         except WebSocketDisconnect:
@@ -755,7 +1021,10 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             # A request begun by the wake phrase has the phrase at its start.
             # If the words heard do not, it was a false wake and goes no further.
             must_hear = WAKE_WORDS if woken else None
-            async for event in assistant.turn_with_notices(recording, dashboard, must_hear):
+            quiet = view.get("quiet") == "1"
+            async for event in assistant.turn_with_notices(
+                recording, dashboard, must_hear, quiet=quiet
+            ):
                 await websocket.send_json(event)
                 if event["type"] == "nothing":
                     log.info("client %s: woke, but the phrase was not in what was said", client)
@@ -867,8 +1136,18 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             settings.dashboards_dir, settings.client_dir, *server_files(settings)
         ):
             await hub.broadcast(dashboards_message())
-            # Whatever changed may have changed the picture Claude is working from.
+            # Whatever changed may have changed the picture Claude is working from,
+            # and the display has not taken the change yet.
+            screen.write_state()
             screen.redraw()
+
+    async def beat() -> None:
+        """Tell every display, every few seconds, that the server is still
+        here. A display that stops hearing it knows its connection has died
+        without closing, and makes a new one."""
+        while True:
+            await asyncio.sleep(BEAT_SECONDS)
+            await hub.broadcast({"type": "beat"})
 
     @contextlib.asynccontextmanager
     async def lifespan(app: Starlette):
@@ -876,6 +1155,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         clock = asyncio.create_task(alarm_clock.run())
         warmer = asyncio.create_task(source_cache.keep_warm())
         housekeeper = asyncio.create_task(keep_house())
+        heart = asyncio.create_task(beat())
+        watchman = asyncio.create_task(alerts.run())
         if settings.voice.enabled:
             # Load the voice now, so the first reply does not wait for it.
             warm_up = asyncio.create_task(asyncio.to_thread(assistant.speaker.speak, "Ready."))
@@ -885,6 +1166,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         clock.cancel()
         warmer.cancel()
         housekeeper.cancel()
+        heart.cancel()
+        watchman.cancel()
         with contextlib.suppress(asyncio.CancelledError):
             await watcher
         await screen.close()
@@ -896,6 +1179,11 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             Route("/board", board),
             Route("/api/dashboards", dashboards_api),
             Route("/api/dashboards/{name}", layout_api, methods=["GET", "PUT", "DELETE"]),
+            Route("/api/order", order_api, methods=["PUT"]),
+            Route("/api/alerts", alerts_api, methods=["GET", "PUT"]),
+            Route("/api/alerts/seen", alerts_seen, methods=["POST"]),
+            Route("/api/alerts/{name}/{alert}", alert_api, methods=["PUT", "DELETE"]),
+            Route("/api/alerts/{name}/{alert}/try", alert_try, methods=["POST"]),
             Route("/api/sources", sources_api),
             Route("/api/sources/reload", reload_sources, methods=["POST"]),
             Route("/api/show", show_dashboard, methods=["POST"]),
@@ -909,6 +1197,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             Route("/api/spotify/callback", spotify_callback),
             Route("/clank.apk", shell_app),
             Route("/api/shell", shell_ask, methods=["POST"]),
+            Route("/api/shell/next", shell_next),
             Route("/api/shell/answer", shell_answer, methods=["POST"]),
             Route("/api/ambient", ambient),
             Route("/api/voice", voice_status),
@@ -917,7 +1206,10 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             Route("/api/voice/conversation", voice_conversation),
             Route("/api/restart", restart, methods=["POST"]),
             Route("/api/client-log", client_log, methods=["POST"]),
+            Route("/api/checks/{name}", checks_api, methods=["GET", "PUT"]),
+            Route("/api/pace", pace_api, methods=["GET", "POST"]),
             Route("/api/screen/{name}", screen_report, methods=["PUT"]),
+            Route("/api/display-ready", display_ready),
             Route("/api/wait", wait),
             Route("/dashboards/{name}", dashboard_page),
             WebSocketRoute("/ws", socket),

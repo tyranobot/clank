@@ -1,0 +1,89 @@
+{
+  "title": "Traffic",
+  "flavor": "mocha",
+  "tabs": [
+    "My commute",
+    "Pittsburgh"
+  ],
+  "widgets": [
+    {
+      "id": "commute",
+      "type": "traffic-commute",
+      "tab": "My commute",
+      "x": 0,
+      "y": 0,
+      "w": 5,
+      "h": 8,
+      "portraitRows": 5,
+      "portraitOrder": 1,
+      "settings": {
+        "source": "commute"
+      }
+    },
+    {
+      "id": "commute-map",
+      "type": "traffic-map",
+      "tab": "My commute",
+      "x": 5,
+      "y": 0,
+      "w": 7,
+      "h": 8,
+      "portraitRows": 4,
+      "portraitOrder": 2,
+      "settings": {
+        "source": "commute",
+        "commute": true
+      }
+    },
+    {
+      "id": "map",
+      "type": "traffic-map",
+      "tab": "Pittsburgh",
+      "x": 0,
+      "y": 0,
+      "w": 6,
+      "h": 5,
+      "portraitRows": 4,
+      "portraitOrder": 2,
+      "settings": {}
+    },
+    {
+      "id": "incidents",
+      "type": "traffic-incidents",
+      "tab": "Pittsburgh",
+      "x": 0,
+      "y": 5,
+      "w": 6,
+      "h": 3,
+      "portraitRows": 3,
+      "portraitOrder": 4,
+      "settings": {}
+    },
+    {
+      "id": "summary",
+      "type": "traffic-summary",
+      "tab": "Pittsburgh",
+      "x": 6,
+      "y": 0,
+      "w": 6,
+      "h": 3,
+      "portraitRows": 2,
+      "portraitOrder": 1,
+      "settings": {}
+    },
+    {
+      "id": "times",
+      "type": "traffic-times",
+      "tab": "Pittsburgh",
+      "x": 6,
+      "y": 3,
+      "w": 6,
+      "h": 5,
+      "portraitRows": 5,
+      "portraitOrder": 3,
+      "settings": {
+        "count": 5
+      }
+    }
+  ]
+}

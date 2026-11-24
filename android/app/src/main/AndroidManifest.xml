@@ -36,5 +36,20 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Clank's hands inside video streaming apps. Off until the person
+             turns it on in Android's accessibility settings. -->
+        <service
+            android:name=".Hands"
+            android:exported="true"
+            android:label="@string/hands_name"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/hands" />
+        </service>
     </application>
 </manifest>

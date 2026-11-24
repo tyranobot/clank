@@ -4,6 +4,7 @@
 
 const track = document.getElementById("track");
 const dots = document.getElementById("dots");
+const dotsLabel = document.getElementById("dots-label");
 const status = document.getElementById("status");
 
 const CURRENT_KEY = "desk-display.current";
@@ -26,12 +27,29 @@ function setCurrent(name) {
   for (const [entryName, entry] of entries) {
     entry.dot.setAttribute("aria-current", String(entryName === name));
   }
+  nameHeld();
+  markDots();
+  alertsLookedAt();
   earSend({ type: "view", ...currentView() });
   try {
     localStorage.setItem(CURRENT_KEY, name);
   } catch {
     // Storage can be unavailable (private window); the display still works.
   }
+}
+
+// Only the dashboard in view and the one on each side of it are kept drawn.
+// The rest stay loaded and up to date, but hidden (see "#track iframe.far"),
+// so a swipe moves three dashboards and not all of them. A tablet cannot keep
+// a dozen drawn and stay smooth.
+const NEAR = 1;
+let nearest = -1;
+
+function restFarFrames() {
+  const index = Math.round(track.scrollLeft / Math.max(track.clientWidth, 1));
+  if (index === nearest) return;
+  nearest = index;
+  order.forEach((name, at) => entries.get(name)?.frame.classList.toggle("far", Math.abs(at - index) > NEAR));
 }
 
 function show(name, smooth) {
@@ -80,13 +98,18 @@ function applyDashboards(dashboards) {
       updateFrame(entry, dashboard);
     }
   }
-  // Moving an iframe in the DOM reloads it, so only re-append when the order changed.
+  // Moving an iframe in the DOM reloads it, so a frame is added once and
+  // never moved: its place along the strip is set in the stylesheet's terms.
   if (names.join("/") !== order.join("/")) {
-    for (const name of names) {
+    names.forEach((name, at) => {
       const entry = entries.get(name);
-      track.appendChild(entry.frame);
-      dots.appendChild(entry.dot);
-    }
+      if (!entry.frame.isConnected) {
+        track.appendChild(entry.frame);
+        dots.appendChild(entry.dot);
+      }
+      entry.frame.style.order = at;
+      entry.dot.style.order = at;
+    });
     order = names;
   }
   if (pendingShow && entries.has(pendingShow)) {
@@ -94,6 +117,9 @@ function applyDashboards(dashboards) {
     pendingShow = null;
   }
   show(entries.has(current) ? current : names[0], false);
+  // The list may have changed without the view moving.
+  nearest = -1;
+  restFarFrames();
 }
 
 function step(offset) {
@@ -102,6 +128,7 @@ function step(offset) {
 }
 
 track.addEventListener("scroll", () => {
+  restFarFrames();
   const name = order[Math.round(track.scrollLeft / track.clientWidth)];
   if (name && name !== current) setCurrent(name);
 });
@@ -110,7 +137,8 @@ track.addEventListener("scroll", () => {
 //
 // The strip of dots is also a scroll bar. A finger slid along it moves the
 // dashboards with it, continuously, as if they were one long page: the length
-// of the strip stands for all of them. Letting go settles on whichever
+// of the strip stands for all of them, and the dashboard showing is always
+// the one whose dot is under the finger. Letting go settles on whichever
 // dashboard is nearest. A tap that does not move is still a tap on a dot.
 
 const SLIDE_SLOP_PX = 6;
@@ -118,18 +146,24 @@ const SETTLE_MS = 450;
 let slide = null;
 let settleTimer = null;
 
+// While a finger is on the strip it stands out (see #dots[data-held] in the
+// stylesheet) and the dashboard it has reached is named above it.
+function holdDots(held) {
+  if (held) dots.dataset.held = "";
+  else delete dots.dataset.held;
+  dotsLabel.hidden = !held;
+  nameHeld();
+}
+
+function nameHeld() {
+  if (dotsLabel.hidden) return;
+  dotsLabel.textContent = entries.get(current)?.frame.title ?? "";
+}
+
 dots.addEventListener("pointerdown", (event) => {
   if (order.length < 2) return;
-  const first = entries.get(order[0]).dot.getBoundingClientRect();
-  const last = entries.get(order.at(-1)).dot.getBoundingClientRect();
-  slide = {
-    pointer: event.pointerId,
-    startX: event.clientX,
-    startScroll: track.scrollLeft,
-    // How far the dashboards move for each pixel the finger does.
-    ratio: (track.scrollWidth - track.clientWidth) / Math.max(last.right - first.left, 1),
-    moved: false,
-  };
+  slide = { pointer: event.pointerId, startX: event.clientX, moved: false };
+  holdDots(true);
 });
 
 dots.addEventListener("pointermove", (event) => {
@@ -145,13 +179,23 @@ dots.addEventListener("pointermove", (event) => {
     // The dashboards must follow the finger, not jump from one to the next.
     track.classList.add("sliding");
   }
-  track.scrollLeft = slide.startScroll + distance * slide.ratio;
+  // Where the finger is between the first dot and the last is how far along
+  // the dashboards are. Measured afresh each time, because the strip grows
+  // while it is held and the dot of the dashboard showing is wider than the
+  // rest, so the dots are not where they were when the finger came down.
+  const first = entries.get(order[0]).dot.getBoundingClientRect();
+  const last = entries.get(order.at(-1)).dot.getBoundingClientRect();
+  const from = first.left + first.width / 2;
+  const to = last.left + last.width / 2;
+  const along = Math.min(1, Math.max(0, (event.clientX - from) / Math.max(to - from, 1)));
+  track.scrollLeft = along * (track.scrollWidth - track.clientWidth);
 });
 
 function endSlide(event) {
   if (slide?.pointer !== event.pointerId) return;
   const { moved } = slide;
   slide = null;
+  holdDots(false);
   if (!moved) return;
   const nearest = order[Math.round(track.scrollLeft / track.clientWidth)] ?? current;
   show(nearest, true);
@@ -169,6 +213,9 @@ function stopClick(click) {
 
 dots.addEventListener("pointerup", endSlide);
 dots.addEventListener("pointercancel", endSlide);
+// A finger that lifts just off the strip without having slid still lets go.
+window.addEventListener("pointerup", endSlide);
+window.addEventListener("pointercancel", endSlide);
 
 window.addEventListener("resize", () => show(current, false));
 
@@ -185,6 +232,14 @@ window.addEventListener("message", (event) => {
   if (message.type === "show") {
     if (entries.has(message.name)) show(message.name, true);
     else pendingShow = message.name;
+    // A widget sent the display to another dashboard with something in mind:
+    // a widget to fill the screen, a tab, things picked there.
+    const { widget, tab, values } = message;
+    entries.get(message.name)?.frame.contentWindow?.postMessage({ type: "arrive", widget, tab, values }, location.origin);
+  }
+  // A widget's button handed Clank a request ("Put this game on").
+  if (message.type === "ask" && typeof message.text === "string" && message.text.trim()) {
+    if (turnComplete) sendTyped(message.text.trim().slice(0, 2000));
   }
 });
 
@@ -374,8 +429,12 @@ document.getElementById("answer-close").addEventListener("click", closePanel);
 // Tell the system what the page is doing with sound, where it lets us (iOS).
 // While recording it must be "play-and-record"; afterwards "playback" sends
 // speech to the normal output at full quality instead of the phone's earpiece.
+// With hands-free listening the microphone is open all the time, so the
+// session stays "play-and-record": iOS refuses to open a microphone under
+// "playback" ("AudioSession category is not compatible with audio capture").
 function setAudioSession(type) {
-  if (navigator.audioSession) navigator.audioSession.type = type;
+  if (!navigator.audioSession) return;
+  navigator.audioSession.type = type === "playback" && (ear || earWanted) ? "play-and-record" : type;
 }
 
 // A moment of silence as a WAV file, used to start the speaker from a touch.
@@ -407,6 +466,7 @@ const SILENCE_URL = silentClip();
 // starts the speech that was waiting.
 function unlockAudio() {
   liftDim();
+  touched();
   // The hands-free microphone may be waiting for a touch as well.
   if (ear?.context.state === "suspended") ear.context.resume().catch(() => {});
   // So may an alarm the browser would not sound without a touch.
@@ -431,6 +491,45 @@ function unlockAudio() {
 for (const type of ["touchend", "pointerup", "click"]) {
   document.addEventListener(type, unlockAudio, true);
 }
+
+// ---- His voice, on or off ----
+//
+// A button in the dock turns Clank's voice off for this display, and on
+// again. Off, he still hears and still answers, but in writing only: the
+// server is told, so it makes no speech at all. Turning it off while he is
+// talking stops him at once, and whatever he is doing carries on. The choice
+// is kept on the display.
+
+const QUIET_KEY = "desk-display.quiet";
+const voiceButton = document.getElementById("voice");
+let quiet = false;
+try {
+  quiet = localStorage.getItem(QUIET_KEY) === "1";
+} catch {
+  // Storage can be unavailable (private window); he simply speaks.
+}
+
+function showQuiet() {
+  voiceButton.setAttribute("aria-pressed", String(!quiet));
+  voiceButton.setAttribute("aria-label", quiet ? "Clank's voice is off. Turn it on" : "Clank's voice is on. Turn it off");
+}
+
+voiceButton.addEventListener("click", () => {
+  quiet = !quiet;
+  showQuiet();
+  try {
+    localStorage.setItem(QUIET_KEY, quiet ? "1" : "");
+  } catch {
+    // Kept until the page is closed, then.
+  }
+  // The server learns with the next request; one under way is hushed here.
+  earSend({ type: "view", ...currentView() });
+  if (quiet && (speechPlaying || speechQueue.length)) {
+    stopSpeaking();
+    speechFinished();
+  }
+});
+showQuiet();
 
 function stopSpeaking() {
   speechQueue.forEach((url) => URL.revokeObjectURL(url));
@@ -486,6 +585,8 @@ speaker.addEventListener("ended", () => {
 });
 
 function queueSpeech(base64) {
+  // His voice was turned off after the request was sent.
+  if (quiet) return;
   const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
   speechQueue.push(URL.createObjectURL(new Blob([bytes], { type: "audio/wav" })));
   if (!speechPlaying && !speechBlocked) playNextSpeech();
@@ -601,6 +702,8 @@ function currentView() {
     dashboard: current ?? "",
     width: Math.round(view?.width ?? window.innerWidth),
     height: Math.round(view?.height ?? window.innerHeight),
+    // Whether his voice is off here, so that nothing is spoken.
+    quiet: quiet ? "1" : "",
   };
 }
 
@@ -865,6 +968,7 @@ async function openEar() {
       const permission = await navigator.permissions?.query({ name: "microphone" }).catch(() => null);
       if (permission && permission.state !== "granted") return;
     }
+    setAudioSession("play-and-record");
     const stream = await navigator.mediaDevices.getUserMedia({
       audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
     });
@@ -976,6 +1080,7 @@ fetch("/api/voice")
     typeButton.hidden = !voice.enabled;
     if (!canListen) return;
     talkButton.hidden = !voice.enabled;
+    voiceButton.hidden = !voice.enabled;
     earWanted = Boolean(voice.wake);
     if (voice.wake_phrase) talkButton.setAttribute("aria-label", `Talk to Clank, or say "${voice.wake_phrase}"`);
     openEar();
@@ -987,7 +1092,13 @@ fetch("/api/voice")
 // Inside Clank's Android app the page is given window.ClankShell, which can
 // list the tablet's apps and open them. The server passes Clank's requests
 // here; a display in an ordinary browser has no shell and stays silent, so
-// the server learns nothing answered.
+// the server learns nothing answered. Where the app's own service is running
+// the server asks that instead, and the page is not involved: Android keeps
+// the service going while another app is in front, which it does not promise
+// this page.
+
+// The answer when the installed app is older than the ability asked for.
+const OLD_SHELL = "update";
 
 function answerShell(message) {
   const shell = window.ClankShell;
@@ -996,7 +1107,15 @@ function answerShell(message) {
   try {
     if (message.action === "list_apps") result = JSON.parse(shell.listApps());
     if (message.action === "open_app") result = shell.openApp(String(message.package ?? ""));
-    if (message.action === "open_link") result = shell.openLink(String(message.url ?? ""));
+    if (message.action === "open_link") {
+      const url = String(message.url ?? "");
+      if (!message.package) result = shell.openLink(url);
+      else result = shell.openLinkIn ? shell.openLinkIn(url, String(message.package)) : OLD_SHELL;
+    }
+    if (message.action === "link_apps") result = shell.linkApps ? JSON.parse(shell.linkApps(String(message.url ?? ""))) : OLD_SHELL;
+    if (message.action === "search_app") {
+      result = shell.searchApp ? shell.searchApp(String(message.package ?? ""), String(message.query ?? "")) : OLD_SHELL;
+    }
   } catch (error) {
     reportProblem(`shell ${message.action} failed: ${error.message}`);
   }
@@ -1138,6 +1257,117 @@ new MutationObserver(() => {
 // person presses this. The server tries the new version first and refuses to
 // restart into one that would not start.
 
+// ---- Alerts ----
+//
+// A dashboard can ask to be told about: a service going down, a meeting
+// coming up (see desk_display/alerts.py). The server watches and says when
+// one is raised and how loudly. A mark is a ring on the dashboard's dot until
+// somebody looks at it. A banner is a line across the top as well, and a tap
+// on it goes there. A switch also brings the dashboard into view, but only
+// when nobody is using the display, and gives the place back afterwards
+// unless somebody touches it. In use, a switch is only a banner.
+
+const alertBanner = document.getElementById("alert");
+const IDLE_AFTER_MS = 2 * 60000;
+const BANNER_MS = 20000;
+const SWITCH_STAYS_MS = 90000;
+let lastTouch = Date.now();
+let openAlerts = [];
+let bannerFor = null;
+let bannerTimer = null;
+// Where the display was before an alert took it elsewhere, and the timer
+// that takes it back.
+let cameFrom = null;
+let returnTimer = null;
+
+function inUse() {
+  const busy = !turnComplete || talkButton.dataset.state !== "idle" || ringing.length > 0 || !panel.hidden;
+  return busy || Date.now() - lastTouch < IDLE_AFTER_MS;
+}
+
+function markDots() {
+  for (const [name, entry] of entries) {
+    const marked = name !== current && openAlerts.some((alert) => alert.dashboard === name);
+    if (marked) entry.dot.dataset.alert = "";
+    else delete entry.dot.dataset.alert;
+  }
+}
+
+// Somebody looking at a dashboard has seen what it had to say. The display
+// arriving there by itself is not somebody looking.
+function alertsLookedAt() {
+  const looking = document.visibilityState === "visible" && Date.now() - lastTouch < IDLE_AFTER_MS;
+  if (!looking || !openAlerts.some((alert) => alert.dashboard === current)) return;
+  openAlerts = openAlerts.filter((alert) => alert.dashboard !== current);
+  fetch("/api/alerts/seen", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ dashboard: current }),
+  }).catch(() => {});
+}
+
+function touched() {
+  lastTouch = Date.now();
+  // A touch after the display switched by itself means it is wanted here.
+  clearTimeout(returnTimer);
+  cameFrom = null;
+  alertsLookedAt();
+}
+
+function goToAlert(alert) {
+  if (!entries.has(alert.dashboard)) return;
+  show(alert.dashboard, true);
+  const frame = entries.get(alert.dashboard).frame.contentWindow;
+  if (alert.tab || alert.widget) frame?.postMessage({ type: "arrive", tab: alert.tab, widget: alert.widget }, location.origin);
+}
+
+function hideBanner() {
+  clearTimeout(bannerTimer);
+  alertBanner.hidden = true;
+  bannerFor = null;
+}
+
+function showBanner(alert) {
+  bannerFor = alert;
+  document.getElementById("alert-where").textContent = alert.dashboard_title;
+  document.getElementById("alert-text").textContent = alert.text;
+  alertBanner.hidden = false;
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(hideBanner, BANNER_MS);
+}
+
+document.getElementById("alert-go").addEventListener("click", () => {
+  const alert = bannerFor;
+  hideBanner();
+  if (alert) goToAlert(alert);
+});
+document.getElementById("alert-close").addEventListener("click", hideBanner);
+
+function takeAlerts(message) {
+  openAlerts = Array.isArray(message.open) ? message.open : [];
+  const alert = message.raised;
+  if (alert && alert.do !== "mark" && alert.do !== "off") {
+    // One shown as a sample, because somebody asked to see it, shows in full.
+    const free = alert.sample || !inUse();
+    if (alert.dashboard !== current || !free) showBanner(alert);
+    if (alert.do === "switch" && free && alert.dashboard !== current && entries.has(alert.dashboard)) {
+      liftDim();
+      const from = cameFrom ?? current;
+      goToAlert(alert);
+      cameFrom = from;
+      clearTimeout(returnTimer);
+      returnTimer = setTimeout(() => {
+        if (cameFrom && entries.has(cameFrom)) show(cameFrom, true);
+        // The widget the alert filled the screen with is put back too.
+        if (alert.widget) entries.get(alert.dashboard)?.frame.contentWindow?.postMessage({ type: "maximize", id: null }, location.origin);
+        cameFrom = null;
+      }, SWITCH_STAYS_MS);
+    }
+  }
+  markDots();
+  alertsLookedAt();
+}
+
 const RESTART_LABEL = "Restart to apply changes";
 const restartButton = document.getElementById("restart");
 
@@ -1169,28 +1399,77 @@ restartButton.addEventListener("click", async () => {
 });
 
 let retryDelay = 500;
-let clientVersion = null;
+let shellVersion = null;
+let boardVersion = null;
+// Loading a dozen dashboards at the same moment would stall a tablet, so the
+// one in view goes first and the rest follow, nearest first, this far apart.
+const BOARD_RELOAD_GAP_MS = 400;
+
+function reloadBoards(version) {
+  const here = order.indexOf(current);
+  const names = [...order].sort((a, b) => Math.abs(order.indexOf(a) - here) - Math.abs(order.indexOf(b) - here));
+  names.forEach((name, turn) => {
+    setTimeout(() => {
+      const entry = entries.get(name);
+      if (!entry) return;
+      if (entry.kind !== "layout") {
+        entry.frame.src = `/dashboards/${encodeURIComponent(name)}?v=${entry.version}&c=${version}`;
+        return;
+      }
+      // Put back as it was: the widget filling the screen and the tab in view.
+      const where = entry.frame.contentWindow?.clankBoard?.where() ?? {};
+      const query = new URLSearchParams({ name, c: version });
+      if (where.widget) query.set("widget", where.widget);
+      if (where.tab) query.set("tab", where.tab);
+      entry.frame.src = `/board?${query}`;
+    }, turn * BOARD_RELOAD_GAP_MS);
+  });
+}
+
 // When the server we are talking to started; a different value means it restarted.
 let serverStarted = null;
+
+// The server sends a beat every few seconds. A connection that has gone quiet
+// for this long is dead without having said so (it happens when the server
+// restarts behind Tailscale: the tablet once sat on such a connection for
+// good, never hearing of new dashboards), so it is dropped and made again.
+const QUIET_TOO_LONG_MS = 60000;
+let liveSocket = null;
+let lastHeard = Date.now();
+
+setInterval(() => {
+  if (!liveSocket || Date.now() - lastHeard < QUIET_TOO_LONG_MS) return;
+  const dead = liveSocket;
+  liveSocket = null;
+  dead.close();
+  status.hidden = false;
+  connect();
+}, 10000);
 
 function connect() {
   const scheme = location.protocol === "https:" ? "wss" : "ws";
   const socket = new WebSocket(`${scheme}://${location.host}/ws`);
+  liveSocket = socket;
+  lastHeard = Date.now();
   socket.addEventListener("open", () => {
     status.hidden = true;
     retryDelay = 500;
   });
   socket.addEventListener("message", (event) => {
+    lastHeard = Date.now();
     const message = JSON.parse(event.data);
     // Clank asked for a dashboard to be brought into view.
     if (message.type === "show") {
       if (entries.has(message.name)) show(message.name, true);
       else pendingShow = message.name;
       // And for one widget to fill the screen, or for none to.
-      entries.get(message.name)?.frame.contentWindow?.postMessage({ type: "maximize", id: message.widget ?? null }, location.origin);
+      const frame = entries.get(message.name)?.frame.contentWindow;
+      frame?.postMessage({ type: "arrive", tab: message.tab, values: message.values }, location.origin);
+      frame?.postMessage({ type: "maximize", id: message.widget ?? null }, location.origin);
       return;
     }
     if (message.type === "alarms") return showAlarms(message.alarms);
+    if (message.type === "alerts") return takeAlerts(message);
     // A source has new data: every dashboard that shows it should hear at once.
     if (message.type === "source") {
       for (const entry of entries.values()) entry.frame.contentWindow?.postMessage(message, location.origin);
@@ -1199,19 +1478,29 @@ function connect() {
     if (message.type === "shell") return answerShell(message);
     if (message.type !== "dashboards") return;
     // The client's own files changed on the server: load the new ones.
+    // The shell's own files changed, or the server restarted: the whole
+    // display loads again, once Clank has finished speaking.
     const changed =
-      (clientVersion && message.client_version !== clientVersion) ||
+      (shellVersion && message.shell_version !== shellVersion) ||
       (serverStarted && message.server_started !== serverStarted);
     if (changed) {
       if (turnComplete && talkButton.dataset.state === "idle") return location.reload();
       reloadWaiting = true;
+    } else if (boardVersion && message.board_version !== boardVersion) {
+      // Only the dashboards' files changed (a widget, the board, the kit):
+      // the dashboards load again at once, and nothing else is disturbed, so
+      // a change Clank makes is on screen while he is still talking about it.
+      reloadBoards(message.board_version);
     }
-    clientVersion = message.client_version;
+    shellVersion = message.shell_version;
+    boardVersion = message.board_version;
     serverStarted = message.server_started;
     showRestart(message.restart_needed);
     applyDashboards(message.dashboards);
   });
   socket.addEventListener("close", () => {
+    // One already given up on has had its place taken.
+    if (socket !== liveSocket) return;
     status.hidden = false;
     setTimeout(connect, retryDelay);
     retryDelay = Math.min(retryDelay * 2, 10000);

@@ -10,8 +10,8 @@ android {
         applicationId = "dev.clank.shell"
         minSdk = 26
         targetSdk = 36
-        versionCode = 2
-        versionName = "0.2"
+        versionCode = 12
+        versionName = "0.12"
         // The display's address, so the app opens straight to it. Given when
         // building (-PclankUrl=https://...), never written in the repo; left
         // out, the app asks for it the first time it is opened.

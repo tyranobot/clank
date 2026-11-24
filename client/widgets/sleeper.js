@@ -13,22 +13,33 @@
 //   fantasy-activity    adds, drops, waivers and trades
 //   fantasy-trending    the players most added or dropped across Sleeper
 //   fantasy-bracket     the playoff bracket
+//
+// Each one filling the screen shows more than its tile, and everything in it
+// answers a tap with a page of its own (see "Pages of detail" below): a team
+// opens its figures, line-up and season; a game opens both line-ups side by
+// side, live; a player opens what is known about him and his season week by
+// week; a move opens who and what it involved; a bracket game opens the two
+// teams compared and where its winner goes.
 {
   const POINTS = { minimumFractionDigits: 2, maximumFractionDigits: 2 };
   const SETTINGS = [
-    { key: "username", label: "Sleeper username", type: "text", default: "", hint: "Blank for the one in the config" },
-    { key: "league", label: "League", type: "text", default: "", hint: "Part of its name; blank for the first" },
+    { key: "username", personal: true, label: "Sleeper username", type: "text", default: "", hint: "Blank for the one in the config" },
+    { key: "league", personal: true, label: "League", type: "text", default: "", hint: "Part of its name; blank for the first" },
   ];
   const NOT_STARTING = ["BN", "IR", "TAXI"];
   const SLOT_NAMES = { FLEX: "FLX", SUPER_FLEX: "SF", REC_FLEX: "W/T", WRRB_FLEX: "W/R", IDP_FLEX: "IDP" };
   // Where Sleeper and ESPN abbreviate a team differently.
   const ESPN_TEAM = { WAS: "WSH" };
   const dayTime = new Intl.DateTimeFormat([], { weekday: "short", hour: "numeric", minute: "2-digit" });
+  const dateTime = new Intl.DateTimeFormat([], { weekday: "short", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  const DAY_MS = 86400000;
+  const NO_TALLY = { wins: 0, losses: 0, expected: 0, total: 0, games: 0, best: 0 };
 
   const decimal = (whole, hundredths) => (whole ?? 0) + (hundredths ?? 0) / 100;
   const record = (team) => `${team.wins}-${team.losses}${team.ties ? `-${team.ties}` : ""}`;
   const signed = (value, digits = 1) => `${value > 0 ? "+" : value < 0 ? "−" : ""}${Math.abs(value).toFixed(digits)}`;
   const compact = new Intl.NumberFormat([], { notation: "compact", maximumFractionDigits: 1 });
+  const ordinal = (place) => `${place}${["th", "st", "nd", "rd"][place % 10 > 3 || [11, 12, 13].includes(place % 100) ? 0 : place % 10]}`;
 
   function ago(ms) {
     const minutes = Math.round((Date.now() - ms) / 60000);
@@ -80,12 +91,16 @@
     // Which team holds each player.
     const holder = new Map(rosters.flatMap((roster) => (roster.players ?? []).map((player) => [player, roster.roster_id])));
     const ranked = [...teams.values()].sort((a, b) => b.wins - a.wins || a.losses - b.losses || b.pointsFor - a.pointsFor);
+    const seasonStart = Date.parse(state.season_start_date ?? "");
     return {
       league: chosen,
       id,
       season,
       week,
       weekNumber: Number(week),
+      // The day the season's first week began, for a chart's time scale.
+      seasonStart: Number.isFinite(seasonStart) ? seasonStart : Date.parse(`${season}-09-05`),
+      rosters: new Map(rosters.map((roster) => [roster.roster_id, roster])),
       startWeek: chosen.settings?.start_week ?? 1,
       playoffStart: chosen.settings?.playoff_week_start ?? 15,
       playoffTeams: chosen.settings?.playoff_teams ?? 0,
@@ -102,22 +117,41 @@
     return Array.isArray(list) ? list : [];
   }
 
-  // Every week of the season so far that has points in it, oldest first. The
-  // current week is live; earlier weeks come from the slowly refreshed source.
+  // One week's matchups: the current week live, an earlier one from the
+  // slowly refreshed source.
+  async function matchupsOf(load, info, week) {
+    if (week === info.weekNumber) return weekMatchups(load, info);
+    const list = await load("sleeper_matchups_past", { league: info.id, week: String(week) });
+    return Array.isArray(list) ? list : [];
+  }
+
+  // Every week of the season so far that has points in it, oldest first.
   async function seasonWeeks(load, info) {
     const weeks = [];
     for (let week = info.startWeek; week <= info.weekNumber; week++) weeks.push(week);
-    const lists = await Promise.all(
-      weeks.map((week) =>
-        week === info.weekNumber
-          ? weekMatchups(load, info)
-          : load("sleeper_matchups_past", { league: info.id, week: String(week) }).then((list) => (Array.isArray(list) ? list : [])),
-      ),
-    );
+    const lists = await Promise.all(weeks.map((week) => matchupsOf(load, info, week)));
     return weeks
       .map((week, index) => ({ week, list: lists[index], live: week === info.weekNumber }))
       .filter(({ list }) => list.some((side) => (side.points ?? 0) > 0));
   }
+
+  // One team's season from those weeks: its points, its opponent's, and the
+  // league's median score, week by week.
+  function teamWeeks(weeks, info, id) {
+    return weeks.map(({ week, list, live }) => {
+      const me = list.find((side) => side.roster_id === id);
+      const them = list.find((side) => side.matchup_id != null && side.matchup_id === me?.matchup_id && side.roster_id !== me.roster_id);
+      const all = list.filter((side) => side.matchup_id != null).map((side) => side.points ?? 0).sort((a, b) => a - b);
+      const median = all.length ? (all[Math.floor((all.length - 1) / 2)] + all[Math.ceil((all.length - 1) / 2)]) / 2 : 0;
+      return { week, live, mine: me?.points ?? 0, theirs: them?.points ?? 0, opponent: them?.roster_id, median };
+    });
+  }
+
+  // Roughly when a week was played, in seconds since 1970: the Sunday of it.
+  const weekMoment = (info, week) => (info.seasonStart + ((week - 1) * 7 + 4) * DAY_MS) / 1000;
+
+  // The weeks that count towards the table and are over.
+  const finished = (weeks, info) => weeks.filter((week) => !week.live && week.week < info.playoffStart);
 
   // The week's games as pairs of sides, the person's own game first.
   function games(list, info) {
@@ -159,15 +193,16 @@
     return named;
   }
 
-  // This week's projected stats for each player, scored by the league's rules.
-  async function projections(load, ids, info) {
+  // One week's projected stats for each player (this week's unless told
+  // otherwise), scored by the league's rules.
+  async function projections(load, ids, info, week = info.week) {
     const projected = new Map();
     await Promise.all(
       [...new Set(ids)].map(async (id) => {
         if (!id || id === "0") return;
         try {
           const weeks = await load("sleeper_projection", { player: id, season: info.season });
-          const stats = weeks?.[info.week]?.stats;
+          const stats = weeks?.[week]?.stats;
           if (stats) projected.set(id, scored(stats, info.scoring));
         } catch {
           // No projection: counted as nothing.
@@ -239,17 +274,672 @@
     return `${where} · Final`;
   }
 
+  // ---- Two line-ups side by side ----
+
+  // A game slot by slot: the head with both totals, a bar of who is favoured,
+  // and a row a slot with each player's points and projection. The matchup
+  // widget draws the person's own game with it; a game's page draws any game
+  // of any week. `key` keeps its rolling numbers apart from another drawing's;
+  // onPlayer and onTeam, when given, make the players and teams answer a tap.
+  async function lineups({ load, number, info, week, left, right, withBench, key, onPlayer, onTeam }) {
+    const current = week === info.weekNumber;
+    const bench = (side) => (side?.players ?? []).filter((id) => !(side.starters ?? []).includes(id));
+    const ids = [...(left.starters ?? []), ...(right?.starters ?? [])];
+    if (withBench) ids.push(...bench(left), ...bench(right));
+    const [names, projected, found] = await Promise.all([
+      playerNames(load, ids),
+      projections(load, ids, info, String(week)),
+      current ? nflGames(load) : new Map(),
+    ]);
+
+    // This week, a player's points so far plus what is projected for the rest
+    // of his game; for a week gone by, what was projected beforehand.
+    const game = (id) => gameFor(found, names.get(id)?.team);
+    const outlook = (id, points) => {
+      if (!id || id === "0") return 0;
+      const projection = projected.get(id) ?? 0;
+      return current ? points + projection * stillToPlay(found, game(id)) : projection;
+    };
+    const totals = (side) => {
+      const starters = side?.starters ?? [];
+      return {
+        projected: starters.reduce((sum, id, index) => sum + outlook(id, side.starters_points?.[index] ?? 0), 0),
+        toPlay: starters.filter((id) => id !== "0" && found.size && game(id)?.state === "pre").length,
+        playing: starters.filter((id) => game(id)?.state === "in").length,
+      };
+    };
+    const mine = totals(left);
+    const theirs = totals(right);
+    const leftPoints = left.points ?? 0;
+    const rightPoints = right?.points ?? 0;
+    const leftTeam = info.teams.get(left.roster_id);
+    const rightTeam = info.teams.get(right?.roster_id);
+
+    const side = (matchup, team, sideClass, ahead, outlookTotals) => {
+      const tap = onTeam && team;
+      const wrap = element(tap ? "button" : "div", `${tap ? "fy-tap " : ""}fm-side ${sideClass}${ahead ? " ahead" : ""}`);
+      if (tap) {
+        wrap.type = "button";
+        wrap.addEventListener("click", () => onTeam(team));
+      }
+      const score = element("div", "fm-score");
+      score.append(number(`${key}:total:${sideClass}`, matchup?.points ?? 0, { format: POINTS, flash: current }));
+      wrap.append(
+        element("div", "fm-team", team?.name ?? "Bye"),
+        score,
+        element("div", "fm-small", `Projected ${outlookTotals.projected.toFixed(1)}`),
+        element("div", "fm-small", team ? `${record(team)}${team.streak ? ` · ${team.streak}` : ""}` : ""),
+      );
+      return wrap;
+    };
+    const head = element("div", "fm-head");
+    head.append(side(left, leftTeam, "left", leftPoints > rightPoints, mine), element("div", "fm-vs", "vs"), side(right, rightTeam, "right", rightPoints > leftPoints, theirs));
+
+    // This week the bar is the projected share of the points; afterwards, the real one.
+    const bar = element("div", "fm-bar");
+    const leftSpan = element("span", "mine");
+    const rightSpan = element("span", "theirs");
+    leftSpan.style.flexGrow = String(Math.max(current ? mine.projected : leftPoints, 0.01));
+    rightSpan.style.flexGrow = String(Math.max(current ? theirs.projected : rightPoints, 0.01));
+    bar.append(leftSpan, rightSpan);
+    const leftLabel = leftTeam?.mine ? "You" : (leftTeam?.name ?? "Left");
+    const rightLabel = rightTeam?.mine ? "You" : leftTeam?.mine ? "They" : (rightTeam?.name ?? "Bye");
+    const lean = current ? mine.projected - theirs.projected : leftPoints - rightPoints;
+    const leader = lean > 0 ? leftLabel : rightLabel;
+    const middle = lean === 0 ? "Even" : current ? `${leader} by ${Math.abs(lean).toFixed(1)} projected` : `${leader} won by ${Math.abs(lean).toFixed(2)}`;
+    const playLine = (count) => [`${count.toPlay} yet to play`, count.playing ? `${count.playing} playing` : ""].filter(Boolean).join(" · ");
+    const odds = element("div", "fm-odds");
+    odds.append(element("span", "", found.size ? playLine(mine) : ""), element("span", "", middle), element("span", "", found.size ? playLine(theirs) : ""));
+
+    const rows = element("div", "fm-rows");
+    const playerCell = (id, sideClass) => {
+      const tap = onPlayer && id !== undefined && id !== "0";
+      const cell = element(tap ? "button" : "div", `${tap ? "fy-tap " : ""}fm-name ${sideClass}`);
+      if (id === undefined) return cell;
+      const player = names.get(id);
+      if (tap) {
+        cell.type = "button";
+        cell.addEventListener("click", () => onPlayer(id, player?.full));
+      }
+      const line = element("div", "fm-line");
+      line.append(element("span", "fm-player", player?.short ?? "Unknown"));
+      const tag = injuryTag(player?.injury);
+      if (tag) line.append(element("span", "fm-injury", tag));
+      const where = player?.position ? [player.position === "DEF" ? "" : `${player.position} ${player.team ?? ""}`.trim(), gameText(found, game(id))].filter(Boolean).join(" · ") : "";
+      cell.append(line, element("div", `fm-status${game(id)?.state === "in" ? " live" : ""}`, where));
+      return cell;
+    };
+    const pointsCell = (numberKey, id, points, other, sideClass) => {
+      const cell = element("div", `fm-pts ${sideClass}${points < other ? " behind" : ""}`);
+      const main = element("div");
+      main.append(number(numberKey, points, { format: POINTS, flash: current }));
+      const projection = projected.get(id);
+      cell.append(main, element("div", "fm-proj", id && id !== "0" && projection !== undefined ? `proj ${projection.toFixed(1)}` : ""));
+      return cell;
+    };
+    const addRow = (rowKey, slot, leftId, leftPts, rightId, rightPts) => {
+      rows.append(
+        playerCell(leftId, "left"),
+        pointsCell(`${key}:${rowKey}:l`, leftId, leftPts, rightPts, "left"),
+        element("div", "fm-slot", slot),
+        pointsCell(`${key}:${rowKey}:r`, rightId, rightPts, leftPts, "right"),
+        playerCell(rightId, "right"),
+      );
+    };
+    const slots = (info.league.roster_positions ?? []).filter((slot) => !NOT_STARTING.includes(slot));
+    const count = Math.max(left.starters?.length ?? 0, right?.starters?.length ?? 0);
+    for (let index = 0; index < count; index++) {
+      const slot = slots[index] ?? "";
+      addRow(`s${index}`, SLOT_NAMES[slot] ?? slot, left.starters?.[index], left.starters_points?.[index] ?? 0, right?.starters?.[index], right?.starters_points?.[index] ?? 0);
+    }
+    const leftBench = bench(left);
+    const rightBench = bench(right);
+    if (withBench) {
+      rows.append(element("div", "fm-section", "Bench"));
+      for (let index = 0; index < Math.max(leftBench.length, rightBench.length); index++) {
+        const one = leftBench[index];
+        const other = rightBench[index];
+        addRow(`b${index}`, "BN", one, left.players_points?.[one] ?? 0, other, right?.players_points?.[other] ?? 0);
+      }
+    }
+    return { nodes: [head, bar, odds, rows], names, leftPoints, rightPoints, leftBench, rightBench };
+  }
+
+  // A team's name in a table, as the thing in its row that answers a tap. The
+  // row listens for the tap itself, so that anywhere along it will do.
+  function teamButton(team) {
+    const button = element("button", "fy-tap", team.name);
+    button.type = "button";
+    return button;
+  }
+
+  // A player as a row of a list: a slot or a mark, his name with where he
+  // plays and his game this week, and his points over his projection.
+  function playerRow({ figure, id, names, projected, found, points, onTap }) {
+    const player = names.get(id);
+    const main = element("span", "fy-player");
+    main.append(element("span", "", player?.full ?? player?.short ?? "Unknown"));
+    const tag = injuryTag(player?.injury);
+    if (tag) main.append(" ", element("span", "fm-injury", tag));
+    const game = gameFor(found, player?.team);
+    const real = id && id !== "0";
+    const about = real ? [player?.position && player.position !== "DEF" ? `${player.position} ${player.team ?? ""}`.trim() : "", gameText(found, game)].filter(Boolean).join(" · ") : "";
+    if (about) main.append(element("span", `fy-sub${game?.state === "in" ? " live" : ""}`, about));
+    const aside = element("span", "fy-points");
+    if (points !== undefined) aside.append(points);
+    const projection = projected?.get(id);
+    if (real && projection !== undefined) aside.append(element("span", "fy-sub", `proj ${projection.toFixed(1)}`));
+    return listRow({ figure, main, aside, onTap: real ? onTap : undefined, clamp: false });
+  }
+
+  // A player's week in a line: "13 car, 62 yd, 1 TD · 4 of 6 rec, 161 yd, 2 TD".
+  function statLine(stats, position) {
+    const has = (key) => (stats[key] ?? 0) !== 0;
+    const count = (key) => Math.round(stats[key] ?? 0);
+    const scores = (key) => (has(key) ? `, ${count(key)} TD` : "");
+    const parts = [];
+    if (position === "DEF") {
+      parts.push(`${count("pts_allow")} points allowed`);
+      if (has("sack")) parts.push(`${count("sack")} sacks`);
+      if (has("int")) parts.push(`${count("int")} INT`);
+      if (has("fum_rec")) parts.push(`${count("fum_rec")} fumbles recovered`);
+      if (has("def_td") || has("def_st_td")) parts.push(`${count("def_td") + count("def_st_td")} TD`);
+      return parts.join(" · ");
+    }
+    if (has("pass_att")) parts.push(`${count("pass_cmp")} of ${count("pass_att")}, ${count("pass_yd")} yd${scores("pass_td")}${has("pass_int") ? `, ${count("pass_int")} INT` : ""}`);
+    if (has("rush_att")) parts.push(`${count("rush_att")} car, ${count("rush_yd")} yd${scores("rush_td")}`);
+    if (has("rec_tgt") || has("rec")) parts.push(`${count("rec")} of ${count("rec_tgt")} rec, ${count("rec_yd")} yd${scores("rec_td")}`);
+    if (has("fga") || has("xpa")) parts.push(`${count("fgm")} of ${count("fga")} FG, ${count("xpm")} of ${count("xpa")} XP`);
+    if (has("fum_lost")) parts.push(`${count("fum_lost")} fumble lost`);
+    return parts.join(" · ");
+  }
+
+  // Each team's all-play record over some weeks: how it would have done
+  // playing every other team every week.
+  function allPlay(weeks) {
+    const tally = new Map();
+    for (const { list } of weeks) {
+      const scores = list.filter((side) => side.matchup_id != null).map((side) => [side.roster_id, side.points ?? 0]);
+      for (const [id, points] of scores) {
+        const entry = tally.get(id) ?? { ...NO_TALLY };
+        const beat = scores.filter(([other, theirs]) => other !== id && theirs < points).length;
+        const lost = scores.filter(([other, theirs]) => other !== id && theirs > points).length;
+        entry.wins += beat;
+        entry.losses += lost;
+        entry.expected += scores.length > 1 ? beat / (scores.length - 1) : 0;
+        entry.total += points;
+        entry.games += 1;
+        entry.best = Math.max(entry.best, points);
+        tally.set(id, entry);
+      }
+    }
+    return tally;
+  }
+
+  const MOVES = { trade: ["arrow-left-right", "Trade"], waiver: ["gavel", "Waiver claim"], free_agent: ["user-plus", "Free agent"], commissioner: ["repeat", "Commissioner"] };
+  const PLACES = { 1: "Championship", 3: "Third place", 5: "Fifth place", 7: "Seventh place" };
+  const gameName = (info, game) => PLACES[game.p] ?? `Week ${info.playoffStart + game.r - 1}, game ${game.m}`;
+
+  // ---- Pages of detail ----
+
+  // What a tap on a team, a game, a player, a move or a bracket game opens.
+  // Every widget makes its own set from its context, and the pages open one
+  // another: a team's line-up leads to its players, its season to each game.
+  function depth({ detail, load, number, chart, ask, open, settings }) {
+    const pages = {
+      team: (team) => detail(team.name, teamPage(team.id), { live: true }),
+      matchup: (info, week, rosterId, otherId) =>
+        detail(`${info.teams.get(rosterId)?.name ?? "A team"} vs ${info.teams.get(otherId)?.name ?? "bye"} · Week ${week}`, matchupPage(week, rosterId), { live: true }),
+      // `extra` is more facts the caller already knows, shown first.
+      player: (id, name, extra = []) => detail(name || "Player", playerPage(id, extra), { live: true }),
+      move: (move, info) => {
+        const teams = (move.roster_ids ?? []).map((id) => info.teams.get(id)?.name).filter(Boolean);
+        detail(`${(MOVES[move.type] ?? ["", "Move"])[1]} · ${teams.join(" and ") || "a team"}`, movePage(move));
+      },
+      game: (info, game) => detail(gameName(info, game), gamePage(game.m), { live: true }),
+    };
+
+    // Draw a page again after a choice on it was picked.
+    const again = (content, build) => {
+      const fresh = element("div");
+      Promise.resolve()
+        .then(() => build(fresh))
+        .then(() => content.replaceChildren(...fresh.childNodes))
+        .catch((error) => content.replaceChildren(message(error.message)));
+    };
+    const heading = (text) => element("div", "fy-heading", text);
+    const list = (...rows) => {
+      const wrap = element("div", "fy-list");
+      wrap.append(...rows);
+      return wrap;
+    };
+
+    // One team: its figures, then either this week's line-up or the season
+    // week by week, whichever is picked.
+    function teamPage(id) {
+      let view = "lineup";
+      const build = async (content) => {
+        const info = await league(load, settings);
+        const team = info.teams.get(id);
+        if (!team) throw new Error("That team is no longer in the league.");
+        const weeks = await seasonWeeks(load, info);
+        const rows = teamWeeks(weeks, info, id);
+        const tally = allPlay(finished(weeks, info)).get(id);
+        const standing = info.ranked.indexOf(team) + 1;
+        const pointsRank = [...info.teams.values()].sort((a, b) => b.pointsFor - a.pointsFor).indexOf(team) + 1;
+        const played = team.wins + team.losses + team.ties;
+        const budget = info.league.settings?.waiver_budget;
+        const spent = info.rosters.get(id)?.settings?.waiver_budget_used;
+        content.append(
+          facts([
+            ["Record", `${record(team)} · ${ordinal(standing)} of ${info.ranked.length}`],
+            ["Streak", team.streak],
+            ["Points for", `${team.pointsFor.toFixed(1)} · #${pointsRank}`],
+            ["Points against", team.pointsAgainst.toFixed(1)],
+            ["Per week", played ? (team.pointsFor / played).toFixed(1) : undefined],
+            ["Best week", tally ? tally.best.toFixed(1) : undefined],
+            ["Line-up efficiency", team.maxPoints ? `${Math.round((team.pointsFor / team.maxPoints) * 100)}%` : undefined],
+            ["All-play", tally ? `${tally.wins}-${tally.losses}` : undefined],
+            ["Luck, in wins", tally ? signed(team.wins - tally.expected) : undefined],
+            ["Waiver place", team.waiver],
+            ["Waiver budget left", budget && spent !== undefined ? `$${budget - spent}` : undefined],
+            ["Manager", team.owner !== team.name ? team.owner : undefined],
+          ]),
+          choice([["lineup", `Week ${info.week} line-up`], ["season", "Week by week"]], view, (picked) => {
+            view = picked;
+            again(content, build);
+          }),
+        );
+
+        if (view === "season") {
+          if (!rows.length) return content.append(message("No weeks played yet"));
+          // The week being played is left off the chart: half a score would
+          // look like a collapse.
+          const over = rows.filter((row) => !row.live);
+          if (over.length > 1) {
+            const graph = chart(`team:${id}`, {
+              x: over.map((row) => weekMoment(info, row.week)),
+              axes: true,
+              series: [
+                { label: team.name, values: over.map((row) => row.mine), colour: "accent", fill: true },
+                { label: "Opponent", values: over.map((row) => row.theirs), colour: "text" },
+                { label: "League median", values: over.map((row) => row.median), colour: "overlay" },
+              ],
+            });
+            graph.classList.add("fy-chart");
+            content.append(graph, element("p", "muted", `The shaded line is ${team.name}; the plain one is each week's opponent, and the faint one the league's median score.`));
+          }
+          content.append(
+            list(
+              ...[...rows].reverse().map((row) => {
+                const other = info.teams.get(row.opponent);
+                const result = row.live ? "Playing" : row.mine > row.theirs ? "Beat" : row.mine < row.theirs ? "Lost to" : "Tied";
+                return listRow({
+                  figure: `W${row.week}`,
+                  main: other ? `${result} ${other.name}` : "No game",
+                  aside: other ? `${row.mine.toFixed(2)} – ${row.theirs.toFixed(2)}` : row.mine.toFixed(2),
+                  onTap: other ? () => pages.matchup(info, row.week, id, row.opponent) : undefined,
+                });
+              }),
+            ),
+          );
+          return;
+        }
+
+        // This week's line-up, from the matchup while there is one and from
+        // the roster otherwise.
+        const side = (await weekMatchups(load, info)).find((one) => one.roster_id === id);
+        const roster = info.rosters.get(id) ?? {};
+        const starters = side?.starters ?? roster.starters ?? [];
+        const reserve = roster.reserve ?? [];
+        const everyone = side?.players ?? roster.players ?? [];
+        const benched = everyone.filter((player) => !starters.includes(player) && !reserve.includes(player));
+        const ids = [...starters, ...benched, ...reserve];
+        const [names, projected, found] = await Promise.all([playerNames(load, ids), projections(load, ids, info), nflGames(load)]);
+        const slots = (info.league.roster_positions ?? []).filter((slot) => !NOT_STARTING.includes(slot));
+        const row = (figure, player, points) =>
+          playerRow({
+            figure,
+            id: player,
+            names,
+            projected,
+            found,
+            points: side ? number(`team:${id}:${player}:${figure}`, points ?? 0, { format: POINTS, flash: true }) : undefined,
+            onTap: () => pages.player(player, names.get(player)?.full),
+          });
+        const now = rows.find((one) => one.live);
+        const other = info.teams.get(now?.opponent);
+        if (other) {
+          content.append(
+            list(
+              listRow({
+                figure: `W${info.week}`,
+                main: `Playing ${other.name} (${record(other)})`,
+                aside: `${now.mine.toFixed(2)} – ${now.theirs.toFixed(2)}`,
+                onTap: () => pages.matchup(info, info.weekNumber, id, other.id),
+              }),
+            ),
+          );
+        }
+        content.append(heading("Starting"), list(...starters.map((player, index) => row(SLOT_NAMES[slots[index]] ?? slots[index] ?? "", player, side?.starters_points?.[index]))));
+        if (benched.length) content.append(heading("Bench"), list(...benched.map((player) => row("BN", player, side?.players_points?.[player]))));
+        if (reserve.length) content.append(heading("Injured reserve"), list(...reserve.map((player) => row("IR", player, side?.players_points?.[player]))));
+      };
+      return build;
+    }
+
+    // One game of one week: both line-ups side by side with the benches, and
+    // what each side left on the bench.
+    function matchupPage(week, rosterId) {
+      return async (content) => {
+        const info = await league(load, settings);
+        const all = await matchupsOf(load, info, week);
+        const left = all.find((side) => side.roster_id === rosterId);
+        if (!left || left.matchup_id == null) throw new Error(`No game for that team in week ${week}.`);
+        const right = all.find((side) => side.matchup_id === left.matchup_id && side.roster_id !== rosterId);
+        const view = await lineups({
+          load,
+          number,
+          info,
+          week,
+          left,
+          right,
+          withBench: true,
+          key: `game:${week}:${rosterId}`,
+          onPlayer: (id, name) => pages.player(id, name),
+          onTeam: (team) => pages.team(team),
+        });
+        const wrap = element("div", "fm fm-page");
+        wrap.append(...view.nodes);
+        const benchPoints = (side, ids) => ids.reduce((sum, id) => sum + (side?.players_points?.[id] ?? 0), 0);
+        const best = [left, right]
+          .flatMap((side) => (side?.starters ?? []).map((id, index) => [id, side.starters_points?.[index] ?? 0]))
+          .sort((a, b) => b[1] - a[1])[0];
+        const leftTeam = info.teams.get(left.roster_id);
+        const rightTeam = info.teams.get(right?.roster_id);
+        content.append(
+          wrap,
+          facts([
+            ["Top scorer", best && best[1] > 0 ? `${view.names.get(best[0])?.full ?? "Unknown"} · ${best[1].toFixed(2)}` : undefined],
+            [`${leftTeam?.name ?? "Left"} bench`, benchPoints(left, view.leftBench).toFixed(2)],
+            [rightTeam ? `${rightTeam.name} bench` : "", rightTeam ? benchPoints(right, view.rightBench).toFixed(2) : undefined],
+          ]),
+        );
+      };
+    }
+
+    // One player: who has him here, his game and projection this week, how
+    // his season has gone week by week against what was projected, and what
+    // Sleeper knows of him.
+    function playerPage(id, extra) {
+      return async (content) => {
+        if (!id || id === "0") throw new Error("That slot is empty.");
+        const info = await league(load, settings);
+        const defense = !/^\d+$/.test(id);
+        const [raw, stats, projs, found, names, matchups] = await Promise.all([
+          defense ? null : load("sleeper_player", { player: id }).catch(() => null),
+          load("sleeper_stats", { player: id, season: info.season }).catch(() => null),
+          load("sleeper_projection", { player: id, season: info.season }).catch(() => null),
+          nflGames(load),
+          playerNames(load, [id]),
+          weekMatchups(load, info),
+        ]);
+        const player = names.get(id) ?? {};
+        const holder = info.teams.get(info.holder.get(id));
+        const side = holder ? matchups.find((one) => one.roster_id === holder.id) : undefined;
+        const starting = side ? (side.starters ?? []).includes(id) : undefined;
+        const game = gameFor(found, player.team);
+
+        // His points each week by this league's rules; this week's are the
+        // live ones when a team here has him.
+        const weeks = [];
+        for (let week = info.startWeek; week <= info.weekNumber; week++) {
+          const stat = stats?.[week];
+          const proj = projs?.[week];
+          const live = week === info.weekNumber;
+          let points = stat?.stats ? scored(stat.stats, info.scoring) : null;
+          if (live && game && game.state !== "pre" && side?.players_points?.[id] !== undefined) points = side.players_points[id];
+          const entry = stat ?? proj;
+          weeks.push({
+            week,
+            live,
+            points,
+            projected: proj?.stats ? scored(proj.stats, info.scoring) : null,
+            opponent: entry?.opponent ? `${entry.is_away_team ? "@" : "vs"} ${entry.opponent}` : "",
+            line: stat?.stats ? statLine(stat.stats, player.position) : "",
+            when: Date.parse(entry?.date ?? "") / 1000 || weekMoment(info, week),
+          });
+        }
+        const played = weeks.filter((week) => week.points !== null && !(week.live && game?.state !== "post"));
+        const total = played.reduce((sum, week) => sum + week.points, 0);
+        const now = weeks.at(-1);
+        const height = Number(raw?.height);
+
+        content.append(
+          facts([
+            ...extra,
+            ["Plays", defense ? "Team defense" : [player.position, player.team, raw?.number != null ? `#${raw.number}` : ""].filter(Boolean).join(" · ")],
+            ["In this league", holder ? `${holder.mine ? "Yours" : holder.name}${starting === undefined ? "" : starting ? " · starting" : " · on the bench"}` : "Free agent"],
+            ["This week", gameText(found, game)],
+            ["Projected this week", now?.projected != null ? now.projected.toFixed(1) : undefined],
+            ["Points this week", now?.points != null ? number(`player:${id}:now`, now.points, { format: POINTS, flash: true }) : undefined],
+            ["Season points", played.length ? total.toFixed(1) : undefined],
+            ["Per game", played.length ? (total / played.length).toFixed(1) : undefined],
+            ["Best week", played.length ? Math.max(...played.map((week) => week.points)).toFixed(1) : undefined],
+            ["Injury", [raw?.injury_status, raw?.injury_body_part].filter(Boolean).join(" · ")],
+            ["Practice", raw?.practice_description],
+            ["Depth chart", raw?.depth_chart_position ? `${raw.depth_chart_position}${raw.depth_chart_order ?? ""}` : undefined],
+            ["Age", raw?.age],
+            ["Experience", raw?.years_exp == null ? undefined : raw.years_exp === 0 ? "Rookie" : `${raw.years_exp} year${raw.years_exp === 1 ? "" : "s"}`],
+            ["Height", height ? `${Math.floor(height / 12)} ft ${height % 12} in` : undefined],
+            ["Weight", raw?.weight ? `${raw.weight} lb` : undefined],
+            ["College", raw?.college],
+          ]),
+        );
+        if (raw?.injury_notes) content.append(element("p", "", raw.injury_notes));
+
+        if (weeks.length > 1 && weeks.some((week) => week.points !== null)) {
+          const graph = chart(`player:${id}`, {
+            x: weeks.map((week) => week.when),
+            axes: true,
+            series: [
+              { label: "Points", values: weeks.map((week) => week.points), colour: "accent", fill: true },
+              { label: "Projected", values: weeks.map((week) => week.projected), colour: "overlay" },
+            ],
+          });
+          graph.classList.add("fy-chart");
+          content.append(graph, element("p", "muted", "Points each week by this league's scoring; the faint line is what was projected."));
+        }
+        content.append(
+          list(
+            ...[...weeks].reverse().map((week) => {
+              const aside = element("span", "fy-points");
+              aside.append(week.points !== null ? week.points.toFixed(2) : "–");
+              if (week.projected !== null) aside.append(element("span", "fy-sub", `proj ${week.projected.toFixed(1)}`));
+              const main = element("span", "fy-player");
+              main.append(element("span", "", week.opponent || "Did not play"));
+              const under = week.line || (week.live && week.opponent && week.points === null ? "Yet to play" : "");
+              if (under) main.append(element("span", "fy-sub", under));
+              return listRow({ figure: `W${week.week}`, main, aside, clamp: false });
+            }),
+          ),
+        );
+
+        const name = player.full ?? "this player";
+        const buttons = element("div", "button-row");
+        buttons.append(actionButton("Ask Clank for the latest", () => ask(`What is the latest news on ${name}${defense ? "" : `, the ${player.team ?? ""} ${player.position ?? "player"}`}, for fantasy football this week?`), "button primary"));
+        if (raw?.espn_id) buttons.append(actionButton("His page on ESPN", () => open(`https://www.espn.com/nfl/player/_/id/${encodeURIComponent(raw.espn_id)}`)));
+        content.append(buttons);
+      };
+    }
+
+    // One move: what kind, when, and every player and team in it.
+    function movePage(move) {
+      return async (content) => {
+        const info = await league(load, settings);
+        const adds = Object.entries(move.adds ?? {});
+        const drops = Object.entries(move.drops ?? {});
+        const ids = [...adds, ...drops].map(([id]) => id);
+        const [names, projected, found] = await Promise.all([playerNames(load, ids), projections(load, ids, info), nflGames(load)]);
+        const done = move.status_updated ?? move.created;
+        const bid = move.settings?.waiver_bid;
+        content.append(
+          facts([
+            ["Kind", (MOVES[move.type] ?? ["", "Move"])[1]],
+            ["Went through", done ? dateTime.format(new Date(done)) : undefined],
+            ["Asked for", move.created && done - move.created > 60000 ? dateTime.format(new Date(move.created)) : undefined],
+            ["Bid", bid !== undefined ? `$${bid}` : undefined],
+            ["Week", move.leg],
+          ]),
+        );
+        const row = (mark, id) => {
+          const holder = info.teams.get(info.holder.get(id));
+          const built = playerRow({ figure: mark, id, names, projected, found, onTap: () => pages.player(id, names.get(id)?.full) });
+          built.querySelector(".fy-player").append(element("span", "fy-sub", holder ? `Now with ${holder.mine ? "you" : holder.name}` : "Now a free agent"));
+          return built;
+        };
+        if (move.type === "trade") {
+          for (const rosterId of move.roster_ids ?? []) {
+            const got = adds.filter(([, roster]) => roster === rosterId);
+            const extras = [
+              ...(move.waiver_budget ?? []).filter((budget) => budget.receiver === rosterId).map((budget) => `$${budget.amount} of waiver budget`),
+              ...(move.draft_picks ?? []).filter((pick) => pick.owner_id === rosterId).map((pick) => `A ${pick.season} round ${pick.round} pick`),
+            ];
+            content.append(heading(`${info.teams.get(rosterId)?.name ?? "A team"} gets`), list(...got.map(([id]) => row("+", id)), ...extras.map((text) => listRow({ figure: "+", main: text }))));
+          }
+        } else {
+          if (adds.length) content.append(heading("Added"), list(...adds.map(([id]) => row("+", id))));
+          if (drops.length) content.append(heading("Dropped"), list(...drops.map(([id]) => row("−", id))));
+        }
+        const teams = (move.roster_ids ?? []).map((id) => info.teams.get(id)).filter(Boolean);
+        if (teams.length) {
+          content.append(
+            heading(teams.length > 1 ? "Teams" : "Team"),
+            list(...teams.map((team) => listRow({ figure: ordinal(info.ranked.indexOf(team) + 1), main: team.name, aside: `${record(team)} · ${team.pointsFor.toFixed(1)} pts`, onTap: () => pages.team(team) }))),
+          );
+        }
+      };
+    }
+
+    // One game of the bracket: who is in it or where they come from, where
+    // its winner and loser go, and the two teams compared.
+    function gamePage(m) {
+      return async (content) => {
+        const info = await league(load, settings);
+        const bracket = await load("sleeper_bracket", { league: info.id });
+        const game = (Array.isArray(bracket) ? bracket : []).find((one) => one.m === m);
+        if (!game) throw new Error("That game is no longer in the bracket.");
+        const week = info.playoffStart + game.r - 1;
+        const seed = new Map(info.ranked.map((team, index) => [team.id, index + 1]));
+        const next = (how) => bracket.find((one) => one.t1_from?.[how] === m || one.t2_from?.[how] === m);
+        const [first, second] = [info.teams.get(game.t1), info.teams.get(game.t2)];
+        content.append(
+          facts([
+            ["Played in", `Week ${week}`],
+            ["For", PLACES[game.p]],
+            ["Winner", info.teams.get(game.w)?.name],
+            ["Winner goes to", next("w") ? gameName(info, next("w")) : undefined],
+            ["Loser goes to", next("l") ? gameName(info, next("l")) : undefined],
+          ]),
+        );
+        content.append(
+          list(
+            ...["t1", "t2"].map((slot) => {
+              const team = info.teams.get(game[slot]);
+              if (team) {
+                const result = game.w ? (game.w === team.id ? " · won" : " · lost") : "";
+                return listRow({ figure: `#${seed.get(team.id) ?? "?"}`, main: `${team.name}${result}`, aside: `${record(team)} · ${team.pointsFor.toFixed(1)} pts`, onTap: () => pages.team(team) });
+              }
+              const from = game[`${slot}_from`];
+              const earlier = bracket.find((one) => one.m === (from?.w ?? from?.l));
+              if (!earlier) return listRow({ figure: "–", main: "Undecided" });
+              return listRow({ figure: "–", main: `${from.w ? "Winner" : "Loser"} of ${gameName(info, earlier)}`, onTap: () => pages.game(info, earlier) });
+            }),
+          ),
+        );
+        if (!first || !second) return;
+
+        const weeks = await seasonWeeks(load, info);
+        const playing = weeks.find((one) => one.week === week)?.list ?? [];
+        const sideOf = (team) => playing.find((side) => side.roster_id === team.id);
+        if (sideOf(first) && sideOf(first).matchup_id === sideOf(second)?.matchup_id) {
+          content.append(
+            list(listRow({ figure: `W${week}`, main: "The game, line-up by line-up", aside: `${(sideOf(first).points ?? 0).toFixed(2)} – ${(sideOf(second).points ?? 0).toFixed(2)}`, onTap: () => pages.matchup(info, week, first.id, second.id) })),
+          );
+        }
+        const tally = allPlay(finished(weeks, info));
+        const table = element("table", "detail-table fy-compare");
+        const line = (cells, tag = "td") => {
+          const row = element("tr");
+          row.append(...cells.map((cell) => element(tag, "", cell)));
+          table.append(row);
+        };
+        const each = (label, value) => line([label, value(first), value(second)]);
+        const games = (team) => team.wins + team.losses + team.ties;
+        line(["", first.name, second.name], "th");
+        each("Record", record);
+        each("Points for", (team) => team.pointsFor.toFixed(1));
+        each("Points against", (team) => team.pointsAgainst.toFixed(1));
+        each("Per week", (team) => (games(team) ? (team.pointsFor / games(team)).toFixed(1) : "–"));
+        each("Best week", (team) => (tally.get(team.id)?.best ?? 0).toFixed(1));
+        each("All-play", (team) => `${tally.get(team.id)?.wins ?? 0}-${tally.get(team.id)?.losses ?? 0}`);
+        each("Luck, in wins", (team) => signed(team.wins - (tally.get(team.id)?.expected ?? 0)));
+        each("Streak", (team) => team.streak);
+        content.append(table);
+
+        const met = teamWeeks(weeks, info, first.id).filter((row) => row.opponent === second.id && row.week !== week);
+        content.append(heading("Meetings this season"));
+        if (!met.length) content.append(element("p", "muted", "They have not played each other this season."));
+        else {
+          content.append(
+            list(
+              ...met.map((row) =>
+                listRow({
+                  figure: `W${row.week}`,
+                  main: row.live ? "Playing now" : row.mine === row.theirs ? "Tied" : `${row.mine > row.theirs ? first.name : second.name} won`,
+                  aside: `${row.mine.toFixed(2)} – ${row.theirs.toFixed(2)}`,
+                  onTap: () => pages.matchup(info, row.week, first.id, second.id),
+                }),
+              ),
+            ),
+          );
+        }
+        if (info.weekNumber < info.playoffStart) content.append(element("p", "muted", `Seeded as the table stands today. The playoffs begin in week ${info.playoffStart}.`));
+      };
+    }
+
+    return pages;
+  }
+
   // ---- This week's matchup ----
 
   registerWidget("fantasy-matchup", {
     name: "Fantasy matchup",
-    description: "Your Sleeper matchup this week, live, slot by slot, with projections and each player's game. Tap for the benches.",
+    description: "Your Sleeper matchup this week, live, slot by slot, with projections and each player's game. Tap for the benches, then any player or team.",
     accent: "var(--mauve)",
     title: "Matchup",
     size: [6, 8],
     settings: SETTINGS,
     styles: `
+      /* Shared by every fantasy widget and page. A thing that answers a tap but
+         should look like what it was: these come first so that the class it
+         also carries decides its box and type. */
+      .fy-tap { display: block; width: 100%; margin: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; transition: opacity 0.12s ease; }
+      .fy-tap:active { opacity: 0.6; }
+      .fy-player { display: block; }
+      .fy-sub { display: block; color: var(--muted); font-size: 0.78em; font-weight: 400; }
+      .fy-sub.live { color: var(--green); }
+      .fy-points { display: block; color: var(--text); font-size: 1.15em; font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+      .fy-heading { color: var(--muted); font-size: 0.78rem; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; }
+      .fy-heading + .fy-list { margin-top: 0.3rem; }
+      .fy-chart { height: 14rem; flex: none; }
+      .fy-compare td:not(:first-child), .fy-compare th:not(:first-child) { text-align: right; font-variant-numeric: tabular-nums; }
+      .fy-compare td:first-child { color: var(--muted); }
+      .fy-more { color: var(--muted); font-size: 0.78em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
       .fm { display: flex; flex-direction: column; height: 100%; gap: min(2cqh, 0.8rem); }
+      .fm.fm-page { height: auto; gap: 0.8rem; }
+      .fm.fm-page .fm-rows { overflow: visible; }
       .fm-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: end; gap: 0.6rem; }
       .fm-side { display: flex; flex-direction: column; min-width: 0; }
       .fm-side.right { align-items: flex-end; text-align: right; }
@@ -279,8 +969,15 @@
       .fm-proj { color: var(--muted); font-size: 0.74em; font-weight: 400; }
       .fm-slot { text-align: center; color: var(--muted); font-size: 0.72em; font-weight: 700; letter-spacing: 0.04em; align-self: stretch; display: flex; align-items: center; justify-content: center; }
       .fm-section { grid-column: 1 / -1; color: var(--muted); font-size: 0.72em; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; padding-top: 1em; }
+      /* On a game's page the sizes are fixed: there is no widget to measure against. */
+      .fm.fm-page .fm-team { font-size: 1.25rem; }
+      .fm.fm-page .fm-score { font-size: 3.2rem; }
+      .fm.fm-page .fm-small, .fm.fm-page .fm-odds, .fm.fm-page .fm-vs { font-size: 0.9rem; }
+      .fm.fm-page .fm-rows { font-size: 1.05rem; }
     `,
-    render({ body, settings, refresh, load, number, notice, setTitle, maximized }) {
+    render(context) {
+      const { body, settings, refresh, load, number, notice, setTitle, maximized } = context;
+      const pages = depth(context);
       // The totals when last drawn, to glow when either changes.
       let lastPoints = null;
       refresh(30, async () => {
@@ -294,114 +991,25 @@
           return;
         }
         const them = list.find((side) => side.matchup_id === me.matchup_id && side.roster_id !== me.roster_id);
-        const bench = (side) => (side?.players ?? []).filter((id) => !(side.starters ?? []).includes(id));
-        const ids = [...(me.starters ?? []), ...(them?.starters ?? [])];
-        if (maximized) ids.push(...bench(me), ...bench(them));
-        const [names, projected, found] = await Promise.all([playerNames(load, ids), projections(load, ids, info), nflGames(load)]);
-
-        // A player's points so far plus what is projected for the rest of their game.
-        const game = (id) => gameFor(found, names.get(id)?.team);
-        const outlook = (id, points) => (id && id !== "0" ? points + (projected.get(id) ?? 0) * stillToPlay(found, game(id)) : 0);
-        const totals = (side) => {
-          const starters = side?.starters ?? [];
-          return {
-            projected: starters.reduce((sum, id, index) => sum + outlook(id, side.starters_points?.[index] ?? 0), 0),
-            toPlay: starters.filter((id) => id !== "0" && found.size && game(id)?.state === "pre").length,
-            playing: starters.filter((id) => game(id)?.state === "in").length,
-          };
-        };
-        const mine = totals(me);
-        const theirs = totals(them);
-        const myPoints = me.points ?? 0;
-        const theirPoints = them?.points ?? 0;
-
-        const side = (matchup, team, sideClass, ahead, outlookTotals) => {
-          const wrap = element("div", `fm-side ${sideClass}${ahead ? " ahead" : ""}`);
-          const score = element("div", "fm-score");
-          score.append(number(`total:${sideClass}`, matchup?.points ?? 0, { format: POINTS, flash: true }));
-          wrap.append(
-            element("div", "fm-team", team?.name ?? "Bye"),
-            score,
-            element("div", "fm-small", `Projected ${outlookTotals.projected.toFixed(1)}`),
-            element("div", "fm-small", team ? `${record(team)}${team.streak ? ` · ${team.streak}` : ""}` : ""),
-          );
-          return wrap;
-        };
-        const head = element("div", "fm-head");
-        head.append(
-          side(me, info.mine, "left", myPoints > theirPoints, mine),
-          element("div", "fm-vs", "vs"),
-          side(them, info.teams.get(them?.roster_id), "right", theirPoints > myPoints, theirs),
-        );
-
-        // Projected share of the points, as a bar.
-        const bar = element("div", "fm-bar");
-        const mySpan = element("span", "mine");
-        const theirSpan = element("span", "theirs");
-        mySpan.style.flexGrow = String(Math.max(mine.projected, 0.01));
-        theirSpan.style.flexGrow = String(Math.max(theirs.projected, 0.01));
-        bar.append(mySpan, theirSpan);
-        const lean = mine.projected - theirs.projected;
-        const playLine = (totals) => [`${totals.toPlay} yet to play`, totals.playing ? `${totals.playing} playing` : ""].filter(Boolean).join(" · ");
-        const odds = element("div", "fm-odds");
-        odds.append(
-          element("span", "", found.size ? playLine(mine) : ""),
-          element("span", "", lean === 0 ? "Even" : `${lean > 0 ? "You" : "They"} by ${Math.abs(lean).toFixed(1)} projected`),
-          element("span", "", found.size ? playLine(theirs) : ""),
-        );
-
-        const rows = element("div", "fm-rows");
-        const playerCell = (id, sideClass) => {
-          const cell = element("div", `fm-name ${sideClass}`);
-          if (id === undefined) return cell;
-          const player = names.get(id);
-          const line = element("div", "fm-line");
-          line.append(element("span", "fm-player", player?.short ?? "Unknown"));
-          const tag = injuryTag(player?.injury);
-          if (tag) line.append(element("span", "fm-injury", tag));
-          const where = player?.position ? [player.position === "DEF" ? "" : `${player.position} ${player.team ?? ""}`.trim(), gameText(found, game(id))].filter(Boolean).join(" · ") : "";
-          cell.append(line, element("div", `fm-status${game(id)?.state === "in" ? " live" : ""}`, where));
-          return cell;
-        };
-        const pointsCell = (key, id, points, other, sideClass) => {
-          const cell = element("div", `fm-pts ${sideClass}${points < other ? " behind" : ""}`);
-          const main = element("div");
-          main.append(number(key, points, { format: POINTS, flash: true }));
-          const projection = projected.get(id);
-          cell.append(main, element("div", "fm-proj", id && id !== "0" && projection !== undefined ? `proj ${projection.toFixed(1)}` : ""));
-          return cell;
-        };
-        const addRow = (key, slot, leftId, leftPts, rightId, rightPts) => {
-          rows.append(
-            playerCell(leftId, "left"),
-            pointsCell(`${key}:l`, leftId, leftPts, rightPts, "left"),
-            element("div", "fm-slot", slot),
-            pointsCell(`${key}:r`, rightId, rightPts, leftPts, "right"),
-            playerCell(rightId, "right"),
-          );
-        };
-        const slots = (info.league.roster_positions ?? []).filter((slot) => !NOT_STARTING.includes(slot));
-        const count = Math.max(me.starters?.length ?? 0, them?.starters?.length ?? 0);
-        for (let index = 0; index < count; index++) {
-          const slot = slots[index] ?? "";
-          addRow(`s${index}`, SLOT_NAMES[slot] ?? slot, me.starters?.[index], me.starters_points?.[index] ?? 0, them?.starters?.[index], them?.starters_points?.[index] ?? 0);
-        }
-        if (maximized) {
-          rows.append(element("div", "fm-section", "Bench"));
-          const myBench = bench(me);
-          const theirBench = bench(them);
-          for (let index = 0; index < Math.max(myBench.length, theirBench.length); index++) {
-            const left = myBench[index];
-            const right = theirBench[index];
-            addRow(`b${index}`, "BN", left, me.players_points?.[left] ?? 0, right, them?.players_points?.[right] ?? 0);
-          }
-        }
-
+        // Filling the screen it adds the benches, and every player and both
+        // teams open a page of their own.
+        const view = await lineups({
+          load,
+          number,
+          info,
+          week: info.weekNumber,
+          left: me,
+          right: them,
+          withBench: maximized,
+          key: "now",
+          onPlayer: maximized ? (id, name) => pages.player(id, name) : undefined,
+          onTeam: maximized ? (team) => pages.team(team) : undefined,
+        });
         const wrap = element("div", "fm");
-        wrap.append(head, bar, odds, rows);
+        wrap.append(...view.nodes);
         body.replaceChildren(wrap);
         // Points going up on either side is the thing worth a glance.
-        const total = `${myPoints}:${theirPoints}`;
+        const total = `${view.leftPoints}:${view.rightPoints}`;
         if (lastPoints !== null && lastPoints !== total) notice();
         lastPoints = total;
       });
@@ -410,31 +1018,9 @@
 
   // ---- My season ----
 
-  // Each team's all-play record over some weeks: how it would have done
-  // playing every other team every week.
-  function allPlay(weeks) {
-    const tally = new Map();
-    for (const { list } of weeks) {
-      const scores = list.filter((side) => side.matchup_id != null).map((side) => [side.roster_id, side.points ?? 0]);
-      for (const [id, points] of scores) {
-        const entry = tally.get(id) ?? { wins: 0, losses: 0, expected: 0, total: 0, games: 0, best: 0 };
-        const beat = scores.filter(([other, theirs]) => other !== id && theirs < points).length;
-        const lost = scores.filter(([other, theirs]) => other !== id && theirs > points).length;
-        entry.wins += beat;
-        entry.losses += lost;
-        entry.expected += scores.length > 1 ? beat / (scores.length - 1) : 0;
-        entry.total += points;
-        entry.games += 1;
-        entry.best = Math.max(entry.best, points);
-        tally.set(id, entry);
-      }
-    }
-    return tally;
-  }
-
   registerWidget("fantasy-season", {
     name: "Fantasy season",
-    description: "Your Sleeper season week by week: wins and losses, points for and against, and how you rank.",
+    description: "Your Sleeper season week by week: wins and losses, points for and against, and how you rank. Tap for every week, each of which opens its game.",
     accent: "var(--mauve)",
     title: "My season",
     size: [6, 3],
@@ -455,22 +1041,22 @@
       .fz-weeks { display: flex; color: var(--muted); font-size: max(0.65rem, min(5.5cqh, 2.2cqw)); }
       .fz-weeks span { flex: 1; text-align: center; }
       .fz-key { color: var(--muted); font-size: max(0.65rem, min(5.5cqh, 2.2cqw)); }
+      .fz.full { overflow-y: auto; gap: 0.9rem; }
+      .fz.full > * { flex: none; }
+      .fz.full .fz-value { font-size: 1.7rem; }
+      .fz.full .fz-label, .fz.full .fz-weeks, .fz.full .fz-key { font-size: 0.78rem; }
+      .fz.full .fz-chart { height: 34cqh; min-height: 9rem; }
     `,
-    render({ body, settings, refresh, load, setTitle, maximized }) {
+    render(context) {
+      const { body, settings, refresh, load, setTitle, maximized } = context;
+      const pages = depth(context);
       refresh(60, async () => {
         const info = await league(load, settings);
         if (!info.mine) throw new Error("You have no team in this league");
         setTitle(`${info.mine.name} · season`);
         const weeks = await seasonWeeks(load, info);
-        const rows = weeks.map(({ week, list, live }) => {
-          const me = list.find((side) => side.roster_id === info.mine.id);
-          const them = list.find((side) => side.matchup_id != null && side.matchup_id === me?.matchup_id && side.roster_id !== me.roster_id);
-          const all = list.filter((side) => side.matchup_id != null).map((side) => side.points ?? 0).sort((a, b) => a - b);
-          const median = all.length ? (all[Math.floor((all.length - 1) / 2)] + all[Math.ceil((all.length - 1) / 2)]) / 2 : 0;
-          return { week, live, mine: me?.points ?? 0, theirs: them?.points ?? 0, median };
-        });
-        const done = weeks.filter((week) => !week.live && week.week < info.playoffStart);
-        const tally = allPlay(done).get(info.mine.id);
+        const rows = teamWeeks(weeks, info, info.mine.id);
+        const tally = allPlay(finished(weeks, info)).get(info.mine.id);
         const pointsRank = [...info.teams.values()].sort((a, b) => b.pointsFor - a.pointsFor).findIndex((team) => team.mine) + 1;
         const standing = info.ranked.findIndex((team) => team.mine) + 1;
         const games = info.mine.wins + info.mine.losses + info.mine.ties;
@@ -482,7 +1068,7 @@
           return block;
         };
         stats.append(
-          stat(record(info.mine), `Record · ${standing}${["th", "st", "nd", "rd"][standing % 10 > 3 || [11, 12, 13].includes(standing % 100) ? 0 : standing % 10]}`),
+          stat(record(info.mine), `Record · ${ordinal(standing)}`),
           stat(info.mine.pointsFor.toFixed(1), `Points for · #${pointsRank}`),
           stat(info.mine.pointsAgainst.toFixed(1), "Against"),
           stat(games ? (info.mine.pointsFor / games).toFixed(1) : "–", "Per week"),
@@ -517,9 +1103,29 @@
           labels.append(...rows.map((row) => element("span", "", maximized ? `W${row.week} ${row.mine.toFixed(0)}` : String(row.week))));
           chart.append(svg, labels);
         }
-        const wrap = element("div", "fz");
+        const wrap = element("div", maximized ? "fz full" : "fz");
         wrap.append(stats, chart);
-        if (maximized) wrap.append(element("div", "fz-key", "Bars are your points (green won, red lost, mauve live). The line across each is your opponent; the dashed line is the league median."));
+        if (maximized) {
+          // Filling the screen: every week as a row that opens its game, and
+          // the way to the whole team.
+          wrap.append(element("div", "fz-key", "Bars are your points (green won, red lost, mauve live). The line across each is your opponent; the dashed line is the league median."));
+          const list = element("div", "fz-list");
+          list.append(
+            ...[...rows].reverse().map((row) => {
+              const other = info.teams.get(row.opponent);
+              const result = row.live ? "Playing" : row.mine > row.theirs ? "Beat" : row.mine < row.theirs ? "Lost to" : "Tied with";
+              return listRow({
+                figure: `W${row.week}`,
+                main: other ? `${result} ${other.name}` : "No game",
+                aside: other ? `${row.mine.toFixed(2)} – ${row.theirs.toFixed(2)} · median ${row.median.toFixed(1)}` : row.mine.toFixed(2),
+                onTap: other ? () => pages.matchup(info, row.week, info.mine.id, row.opponent) : undefined,
+              });
+            }),
+          );
+          const buttons = element("div", "button-row");
+          buttons.append(actionButton("My team and line-up", () => pages.team(info.mine)));
+          wrap.append(list, buttons);
+        }
         body.replaceChildren(wrap);
       });
     },
@@ -529,7 +1135,7 @@
 
   registerWidget("fantasy-scoreboard", {
     name: "Fantasy scoreboard",
-    description: "Every game in your Sleeper league this week, live.",
+    description: "Every game in your Sleeper league this week, live. Tap for each side's top scorer, then a game for both line-ups.",
     accent: "var(--mauve)",
     title: "This week",
     size: [3, 5],
@@ -544,8 +1150,13 @@
       .fb-side.behind { color: var(--muted); }
       .fb-side.behind .fb-pts { font-weight: 400; }
       .fb-team.mine { color: var(--accent); }
+      .fb-full { display: flex; flex-direction: column; gap: 1rem; }
+      .fb-full .fb { grid-template-columns: repeat(auto-fill, minmax(17rem, 1fr)); gap: 0.7rem; font-size: 1.1rem; }
+      .fb-full .fb-game { padding: 0.6em 0.8em; }
     `,
-    render({ body, settings, refresh, load, number, setTitle }) {
+    render(context) {
+      const { body, settings, refresh, load, number, setTitle, maximized } = context;
+      const pages = depth(context);
       refresh(30, async () => {
         const info = await league(load, settings);
         setTitle(`Week ${info.week}`);
@@ -554,10 +1165,19 @@
           body.replaceChildren(message(`No games in week ${info.week}`));
           return;
         }
+        // Filling the screen, each side also names its top scorer, and each
+        // game opens both line-ups.
+        const top = (side) => (side.starters ?? []).map((id, index) => [id, side.starters_points?.[index] ?? 0]).sort((a, b) => b[1] - a[1])[0];
+        const names = maximized ? await playerNames(load, pairs.flat().map((side) => top(side)?.[0]).filter(Boolean)) : new Map();
         const grid = element("div", "fb");
         for (const pair of pairs) {
-          const card = element("div", `fb-game${info.teams.get(pair[0].roster_id)?.mine ? " mine" : ""}`);
           const [first, second] = pair;
+          const mine = info.teams.get(first.roster_id)?.mine ? " mine" : "";
+          const card = element(maximized ? "button" : "div", `${maximized ? "fy-tap " : ""}fb-game${mine}`);
+          if (maximized) {
+            card.type = "button";
+            card.addEventListener("click", () => pages.matchup(info, info.weekNumber, first.roster_id, second?.roster_id));
+          }
           for (const side of [first, second]) {
             if (!side) continue;
             const team = info.teams.get(side.roster_id);
@@ -567,10 +1187,26 @@
             points.append(number(String(side.roster_id), side.points ?? 0, { format: POINTS, flash: true }));
             row.append(element("span", `fb-team${team?.mine ? " mine" : ""}`, team ? `${team.name} (${record(team)})` : "Unknown"), points);
             card.append(row);
+            const best = maximized ? top(side) : undefined;
+            if (best) card.append(element("div", "fy-more", best[1] > 0 ? `Top: ${names.get(best[0])?.full ?? "Unknown"} ${best[1].toFixed(2)}` : "No points yet"));
           }
           grid.append(card);
         }
-        body.replaceChildren(grid);
+        if (!maximized) return body.replaceChildren(grid);
+        const scores = pairs.flat().map((side) => [info.teams.get(side.roster_id)?.name ?? "Unknown", side.points ?? 0]).sort((a, b) => b[1] - a[1]);
+        const closest = pairs.filter((pair) => pair[1] && (pair[0].points > 0 || pair[1].points > 0)).sort((a, b) => Math.abs(a[0].points - a[1].points) - Math.abs(b[0].points - b[1].points))[0];
+        const started = scores.some(([, points]) => points > 0);
+        const full = element("div", "fb-full");
+        full.append(
+          facts([
+            ["Highest score", started ? `${scores[0][0]} · ${scores[0][1].toFixed(2)}` : undefined],
+            ["Lowest score", started ? `${scores.at(-1)[0]} · ${scores.at(-1)[1].toFixed(2)}` : undefined],
+            ["Closest game", started && closest ? `${info.teams.get(closest[0].roster_id)?.name} and ${info.teams.get(closest[1].roster_id)?.name} · ${Math.abs(closest[0].points - closest[1].points).toFixed(2)} apart` : undefined],
+            ["Games", String(pairs.length)],
+          ]),
+          grid,
+        );
+        body.replaceChildren(full);
       });
     },
   });
@@ -579,7 +1215,7 @@
 
   registerWidget("fantasy-standings", {
     name: "Fantasy standings",
-    description: "Your Sleeper league's table: record and points, with the playoff line. Tap for every column.",
+    description: "Your Sleeper league's table: record and points, with the playoff line. Tap for every column, then a team for its line-up and season.",
     accent: "var(--mauve)",
     title: "Standings",
     size: [3, 5],
@@ -590,9 +1226,12 @@
       .fs-table tr.fs-mine td { color: var(--accent); font-weight: 600; }
       .fs-table tr.fs-cut td { border-bottom: 1px dashed var(--accent); }
       .fs-table td:not(:nth-child(2)), .fs-table th:not(:nth-child(2)) { text-align: right; font-variant-numeric: tabular-nums; }
+      .fs-table tr, .fp-table tr { cursor: pointer; }
     `,
-    render({ body, settings, refresh, load, setTitle, maximized }) {
-      refresh(300, async () => {
+    render(context) {
+      const { body, settings, refresh, load, setTitle, maximized } = context;
+      const pages = depth(context);
+      refresh(60, async () => {
         const info = await league(load, settings);
         const cut = info.playoffTeams;
         setTitle(cut ? `Standings · top ${cut} in` : "Standings");
@@ -606,10 +1245,14 @@
             const row = element("tr", `${team.mine ? "fs-mine" : ""}${index + 1 === cut ? " fs-cut" : ""}`);
             const back = bubble && index >= cut ? ((bubble.wins - team.wins + team.losses - bubble.losses) / 2).toFixed(1) : "";
             row.append(
-              ...[String(index + 1), team.name, record(team), back, team.pointsFor.toFixed(1), team.pointsAgainst.toFixed(1), team.maxPoints.toFixed(1), team.streak, String(team.waiver ?? "")].map((text) =>
-                element("td", "", text),
-              ),
+              ...[String(index + 1), teamButton(team), record(team), back, team.pointsFor.toFixed(1), team.pointsAgainst.toFixed(1), team.maxPoints.toFixed(1), team.streak, String(team.waiver ?? "")].map((part) => {
+                const cell = element("td");
+                cell.append(part);
+                return cell;
+              }),
             );
+            // The whole row opens the team, not just its name.
+            row.addEventListener("click", () => pages.team(team));
             table.append(row);
           });
           body.replaceChildren(table);
@@ -633,7 +1276,7 @@
 
   registerWidget("fantasy-power", {
     name: "Fantasy power rankings",
-    description: "Every team ranked by its all-play record: how it would have done against everyone, every week, and how lucky it has been.",
+    description: "Every team ranked by its all-play record: how it would have done against everyone, every week, and how lucky it has been. Tap for every column, then a team.",
     accent: "var(--mauve)",
     title: "Power rankings",
     size: [4, 8],
@@ -645,10 +1288,12 @@
       .fp-table tr.fp-mine td { color: var(--accent); font-weight: 600; }
       .fp-table td:not(:nth-child(2)), .fp-table th:not(:nth-child(2)) { text-align: right; font-variant-numeric: tabular-nums; }
     `,
-    render({ body, settings, refresh, load, setTitle, maximized }) {
-      refresh(600, async () => {
+    render(context) {
+      const { body, settings, refresh, load, setTitle, maximized } = context;
+      const pages = depth(context);
+      refresh(60, async () => {
         const info = await league(load, settings);
-        const done = (await seasonWeeks(load, info)).filter((week) => !week.live && week.week < info.playoffStart);
+        const done = finished(await seasonWeeks(load, info), info);
         if (!done.length) {
           body.replaceChildren(message("No weeks played yet"));
           return;
@@ -656,7 +1301,7 @@
         setTitle(`Power rankings · ${done.length} weeks`);
         const tally = allPlay(done);
         const ranked = [...info.teams.values()]
-          .map((team) => ({ team, ...(tally.get(team.id) ?? { wins: 0, losses: 0, expected: 0, total: 0, games: 0, best: 0 }) }))
+          .map((team) => ({ team, ...(tally.get(team.id) ?? NO_TALLY) }))
           .sort((a, b) => b.wins / (b.wins + b.losses || 1) - a.wins / (a.wins + a.losses || 1) || b.total - a.total);
         if (maximized) {
           const table = element("table", "detail-table fp-table");
@@ -668,15 +1313,20 @@
             row.append(
               ...[
                 String(index + 1),
-                entry.team.name,
+                teamButton(entry.team),
                 `${entry.wins}-${entry.losses}`,
                 `${Math.round((entry.wins / (entry.wins + entry.losses || 1)) * 100)}%`,
                 record(entry.team),
                 signed(entry.team.wins - entry.expected),
                 entry.games ? (entry.total / entry.games).toFixed(1) : "–",
                 entry.best.toFixed(1),
-              ].map((text) => element("td", "", text)),
+              ].map((part) => {
+                const cell = element("td");
+                cell.append(part);
+                return cell;
+              }),
             );
+            row.addEventListener("click", () => pages.team(entry.team));
             table.append(row);
           });
           body.replaceChildren(table, element("p", "muted", "All-play: the record a team would have if it played every other team every week. Luck: real wins minus the wins all-play expects."));
@@ -700,11 +1350,9 @@
 
   // ---- League activity ----
 
-  const MOVES = { trade: ["arrow-left-right", "Trade"], waiver: ["gavel", "Waiver claim"], free_agent: ["user-plus", "Free agent"], commissioner: ["repeat", "Commissioner"] };
-
   registerWidget("fantasy-activity", {
     name: "Fantasy league activity",
-    description: "Adds, drops, waiver claims and trades in your Sleeper league over the last two weeks.",
+    description: "Adds, drops, waiver claims and trades in your Sleeper league over the last two weeks. Tap for the last month, then a move for its players and teams.",
     accent: "var(--mauve)",
     title: "League activity",
     size: [4, 8],
@@ -720,20 +1368,26 @@
       .fa-drop { color: var(--red); }
       .fa-line { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .fa-line span { color: var(--muted); font-size: 0.8em; }
+      .fa-full { display: flex; flex-direction: column; gap: 1rem; }
+      .fa-full .fa { font-size: 1.1rem; }
     `,
-    render({ body, settings, refresh, load, setTitle }) {
-      refresh(300, async () => {
+    render(context) {
+      const { body, settings, refresh, load, setTitle, maximized } = context;
+      const pages = depth(context);
+      refresh(60, async () => {
         const info = await league(load, settings);
-        const weeks = [info.weekNumber, info.weekNumber - 1].filter((week) => week >= 1);
+        // Two weeks in the tile; the last four, and many more moves, filling the screen.
+        const back = maximized ? 4 : 2;
+        const weeks = Array.from({ length: back }, (_, index) => info.weekNumber - index).filter((week) => week >= 1);
         const lists = await Promise.all(weeks.map((week) => load("sleeper_transactions", { league: info.id, week: String(week) })));
-        const moves = lists
+        const all = lists
           .flatMap((list) => (Array.isArray(list) ? list : []))
           .filter((move) => move.status === "complete")
-          .sort((a, b) => (b.status_updated ?? b.created) - (a.status_updated ?? a.created))
-          .slice(0, settings.count);
+          .sort((a, b) => (b.status_updated ?? b.created) - (a.status_updated ?? a.created));
+        const moves = all.slice(0, maximized ? 50 : settings.count);
         setTitle("League activity");
         if (!moves.length) {
-          body.replaceChildren(message("No moves in the last two weeks"));
+          body.replaceChildren(message(`No moves in the last ${back === 2 ? "two" : "four"} weeks`));
           return;
         }
         const names = await playerNames(load, moves.flatMap((move) => [...Object.keys(move.adds ?? {}), ...Object.keys(move.drops ?? {})]));
@@ -747,7 +1401,11 @@
         for (const move of moves) {
           const [iconName, kind] = MOVES[move.type] ?? ["repeat", "Move"];
           const teams = (move.roster_ids ?? []).map((id) => info.teams.get(id)).filter(Boolean);
-          const entry = element("div", "fa-move");
+          const entry = element(maximized ? "button" : "div", maximized ? "fy-tap fa-move" : "fa-move");
+          if (maximized) {
+            entry.type = "button";
+            entry.addEventListener("click", () => pages.move(move, info));
+          }
           entry.append(icon(iconName));
           const head = element("div", `fa-head${teams.some((team) => team.mine) ? " mine" : ""}`);
           head.append(element("b", "", teams.map((team) => team.name).join(" and ") || "A team"));
@@ -776,7 +1434,24 @@
           entry.append(lines);
           wrap.append(entry);
         }
-        body.replaceChildren(wrap);
+        if (!maximized) return body.replaceChildren(wrap);
+        // Who has been busiest, above the list.
+        const busy = new Map();
+        for (const move of all) for (const id of move.roster_ids ?? []) busy.set(id, (busy.get(id) ?? 0) + 1);
+        const busiest = [...busy].sort((a, b) => b[1] - a[1])[0];
+        const kinds = (type) => all.filter((move) => move.type === type).length;
+        const full = element("div", "fa-full");
+        full.append(
+          facts([
+            [`Moves in ${weeks.length} weeks`, String(all.length)],
+            ["Free agents", String(kinds("free_agent"))],
+            ["Waiver claims", String(kinds("waiver"))],
+            ["Trades", String(kinds("trade"))],
+            ["Busiest", busiest ? `${info.teams.get(busiest[0])?.name ?? "A team"} · ${busiest[1]}` : undefined],
+          ]),
+          wrap,
+        );
+        body.replaceChildren(full);
       });
     },
   });
@@ -785,7 +1460,7 @@
 
   registerWidget("fantasy-trending", {
     name: "Fantasy trending players",
-    description: "The players most added (or dropped) across Sleeper in the last day, and who has them in your league.",
+    description: "The players most added (or dropped) across Sleeper in the last day, and who has them in your league. Tap to switch between the two, then a player for his season.",
     accent: "var(--mauve)",
     title: "Trending",
     size: [4, 4],
@@ -798,12 +1473,19 @@
       .ft-where { display: block; color: var(--muted); font-size: 0.75em; }
       .ft .ft-free .ft-where { color: var(--green); }
       .ft .ft-mine .ft-where { color: var(--accent); }
+      .ft-full { display: flex; flex-direction: column; gap: 0.9rem; }
     `,
-    render({ body, settings, refresh, load, setTitle }) {
-      refresh(1800, async () => {
-        const direction = settings.direction === "drop" ? "drop" : "add";
+    render(context) {
+      const { body, settings, refresh, load, setTitle, maximized, toast } = context;
+      const pages = depth(context);
+      // Which list the full screen shows, once one has been picked there.
+      let picked = null;
+      const draw = async () => {
+        const direction = (maximized && picked) || (settings.direction === "drop" ? "drop" : "add");
         const info = await league(load, settings);
-        const list = (await load("sleeper_trending", { direction })).slice(0, settings.count);
+        // Filling the screen: everyone the source sends, each with this week's projection.
+        const list = (await load("sleeper_trending", { direction })).slice(0, maximized ? 50 : settings.count);
+        const projected = maximized ? await projections(load, list.map((entry) => entry.player_id), info) : new Map();
         setTitle(direction === "add" ? "Most added today" : "Most dropped today");
         const names = await playerNames(load, list.map((entry) => entry.player_id));
         const wrap = element("div", "ft");
@@ -812,11 +1494,16 @@
             const player = names.get(entry.player_id);
             const holder = info.teams.get(info.holder.get(entry.player_id));
             const where = holder ? (holder.mine ? "Yours" : holder.name) : "Free agent";
+            const moved = `${direction === "add" ? "+" : "−"}${compact.format(entry.count)}`;
+            const projection = projected.get(entry.player_id);
             const row = listRow({
               figure: String(index + 1),
               main: `${player?.full ?? "Unknown"}${player?.position && player.position !== "DEF" ? ` · ${player.position} ${player.team ?? ""}` : ""}`,
-              aside: `${direction === "add" ? "+" : "−"}${compact.format(entry.count)}`,
+              aside: projection !== undefined ? `proj ${projection.toFixed(1)} · ${moved}` : moved,
               clamp: false,
+              onTap: maximized
+                ? () => pages.player(entry.player_id, player?.full, [[direction === "add" ? "Added in the last day" : "Dropped in the last day", `${new Intl.NumberFormat().format(entry.count)} teams`]])
+                : undefined,
             });
             // Who has him in this league goes under his name, where there is
             // room for it; beside the count it squeezed the name to nothing.
@@ -825,18 +1512,26 @@
             return row;
           }),
         );
-        body.replaceChildren(wrap);
-      });
+        if (!maximized) return body.replaceChildren(wrap);
+        const full = element("div", "ft-full");
+        full.append(
+          choice([["add", "Most added"], ["drop", "Most dropped"]], direction, (value) => {
+            picked = value;
+            draw().catch((error) => toast(error.message));
+          }),
+          wrap,
+        );
+        body.replaceChildren(full);
+      };
+      refresh(600, draw);
     },
   });
 
   // ---- Playoff bracket ----
 
-  const PLACES = { 1: "Championship", 3: "Third place", 5: "Fifth place", 7: "Seventh place" };
-
   registerWidget("fantasy-bracket", {
     name: "Fantasy playoff bracket",
-    description: "Your Sleeper league's playoff bracket, round by round.",
+    description: "Your Sleeper league's playoff bracket, round by round. Tap for each team's record, then a game for the two teams compared.",
     accent: "var(--mauve)",
     title: "Playoffs",
     size: [4, 4],
@@ -855,9 +1550,14 @@
       .fk-team.lost { color: var(--muted); text-decoration: line-through; }
       .fk-team.mine { color: var(--accent); }
       .fk-seed { color: var(--muted); font-size: 0.8em; margin-right: 0.3em; }
+      .fk.full { font-size: 1.05rem; gap: 0.9rem; }
+      .fk.full .fk-game { padding: 0.5em 0.7em; }
+      .fk-record { float: right; margin-left: 0.5em; color: var(--muted); font-size: 0.8em; font-weight: 400; }
     `,
-    render({ body, settings, refresh, load, setTitle }) {
-      refresh(600, async () => {
+    render(context) {
+      const { body, settings, refresh, load, setTitle, maximized } = context;
+      const pages = depth(context);
+      refresh(120, async () => {
         const info = await league(load, settings);
         const bracket = await load("sleeper_bracket", { league: info.id });
         if (!Array.isArray(bracket) || !bracket.length) {
@@ -871,12 +1571,17 @@
           if (!rounds.has(game.r)) rounds.set(game.r, []);
           rounds.get(game.r).push(game);
         }
-        const wrap = element("div", "fk");
+        // Filling the screen, each team shows its record and each game opens.
+        const wrap = element("div", maximized ? "fk full" : "fk");
         for (const [round, list] of [...rounds].sort((a, b) => a[0] - b[0])) {
           const column = element("div", "fk-round");
           column.append(element("div", "fk-title", `Week ${info.playoffStart + round - 1}`));
           for (const game of list.sort((a, b) => (a.p ?? 0) - (b.p ?? 0) || a.m - b.m)) {
-            const box = element("div", "fk-game");
+            const box = element(maximized ? "button" : "div", maximized ? "fy-tap fk-game" : "fk-game");
+            if (maximized) {
+              box.type = "button";
+              box.addEventListener("click", () => pages.game(info, game));
+            }
             if (PLACES[game.p]) box.append(element("div", "fk-place", PLACES[game.p]));
             for (const slot of ["t1", "t2"]) {
               const id = game[slot];
@@ -890,6 +1595,7 @@
               }
               const state = game.w ? (game.w === id ? " won" : " lost") : "";
               const line = element("div", `fk-team${state}${team.mine ? " mine" : ""}`);
+              if (maximized) line.append(element("span", "fk-record", `${record(team)} · ${team.pointsFor.toFixed(0)}`));
               line.append(element("span", "fk-seed", `#${seed.get(id) ?? "?"}`), team.name);
               if (team.mine) box.classList.add("mine");
               box.append(line);

@@ -1,0 +1,47 @@
+{
+  "title": "Mail",
+  "flavor": "mocha",
+  "widgets": [
+    {
+      "id": "mail",
+      "type": "mail",
+      "x": 0,
+      "y": 0,
+      "w": 8,
+      "h": 8,
+      "portraitRows": 7,
+      "portraitOrder": 1,
+      "settings": {
+        "count": 7
+      }
+    },
+    {
+      "id": "agenda",
+      "type": "calendar",
+      "x": 8,
+      "y": 0,
+      "w": 4,
+      "h": 8,
+      "portraitRows": 4,
+      "portraitOrder": 2,
+      "settings": {
+        "title": "Coming up"
+      }
+    }
+  ],
+  "alerts": [
+    {
+      "id": "important",
+      "title": "An important email arrives",
+      "when": {
+        "source": "mail",
+        "path": "messages",
+        "new": true,
+        "key": "id"
+      },
+      "say": "{from}: {subject}",
+      "do": "mark",
+      "widget": "mail"
+    }
+  ]
+}

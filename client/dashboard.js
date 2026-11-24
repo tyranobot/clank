@@ -36,6 +36,47 @@ window.addEventListener("unhandledrejection", (event) => {
   reportError(`unhandled: ${event.reason?.message ?? event.reason}`);
 });
 
+// ---- How smoothly this dashboard runs here ----
+//
+// Clank draws his work on the server's computer, which is far quicker than a
+// tablet, so a dashboard that is fine in his picture can stutter in the hand.
+// Each real display therefore counts its own stalls (stretches where it could
+// do nothing else: no scrolling, no answering a touch) while a dashboard is on
+// screen, and tells the server once a minute. Clank reads the result in
+// server-status.json and with every preview. Counting costs nothing: the
+// browser only calls when there has been a stall.
+const PACE_EVERY_MS = 60000;
+// A minute with no stall this long is not worth a report of its own.
+const PACE_WORTH_MS = 80;
+if (!snapshotMs && window.PerformanceObserver?.supportedEntryTypes?.includes("longtask")) {
+  const dashboard = new URLSearchParams(location.search).get("name") ?? location.pathname.split("/").pop();
+  let worst = 0;
+  let stalled = 0;
+  let wasSlow = false;
+  new PerformanceObserver((list) => {
+    if (!isOnScreen()) return;
+    // Only this dashboard's own stalls: the browser also reports the others'.
+    for (const entry of list.getEntries().filter((one) => one.name === "self")) {
+      worst = Math.max(worst, entry.duration);
+      stalled += entry.duration;
+    }
+  }).observe({ entryTypes: ["longtask"] });
+  setInterval(() => {
+    const slow = worst >= PACE_WORTH_MS;
+    // Slow minutes are reported, and so is the first quiet one after them.
+    if (isOnScreen() && (slow || wasSlow)) {
+      fetch("/api/pace", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ dashboard, worst, stalled, seconds: PACE_EVERY_MS / 1000 }),
+      }).catch(() => {});
+    }
+    wasSlow = slow;
+    worst = 0;
+    stalled = 0;
+  }, PACE_EVERY_MS);
+}
+
 // Where this device is, as { latitude, longitude } rounded to about a
 // kilometre: plenty for weather or the planes overhead, and it lets nearby
 // devices share one cached answer from a source. Rejects if the device has no
@@ -107,14 +148,38 @@ function isOnScreen() {
   return onScreen;
 }
 
+// `listener(true)` once the dashboard has arrived in view, `listener(false)`
+// once it has gone. Arriving means the swipe has finished, not that the first
+// sliver has appeared: work started mid-swipe makes the swipe stutter.
 function onScreenChange(listener) {
   onScreenListeners.push(listener);
 }
 
-new IntersectionObserver((changes) => {
-  onScreen = changes[changes.length - 1].isIntersecting;
-  onScreenListeners.forEach((listener) => listener(onScreen));
-}).observe(document.documentElement);
+// How much of the dashboard must show for it to count as in front, and how
+// long a partly shown one waits before it counts as arrived anyway.
+const FRONT_RATIO = 0.98;
+const ARRIVE_ANYWAY_MS = 1500;
+let arrived = true;
+let arriveTimer = null;
+
+function setArrived(next) {
+  clearTimeout(arriveTimer);
+  arriveTimer = null;
+  if (arrived === next) return;
+  arrived = next;
+  onScreenListeners.forEach((listener) => listener(arrived));
+}
+
+new IntersectionObserver(
+  (changes) => {
+    const latest = changes[changes.length - 1];
+    onScreen = latest.isIntersecting;
+    if (latest.intersectionRatio >= FRONT_RATIO) setArrived(true);
+    else if (!onScreen) setArrived(false);
+    else if (!arrived) arriveTimer ??= setTimeout(() => setArrived(true), ARRIVE_ANYWAY_MS);
+  },
+  { threshold: [0, FRONT_RATIO] }
+).observe(document.documentElement);
 
 // Run `task` now and then every `seconds`. Runs are skipped while the dashboard
 // is swiped off screen and caught up when it comes back. A failed run is logged
@@ -177,6 +242,85 @@ function element(tag, className, text) {
   if (className) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+// A picture from somewhere else, shown small: a canvas holding a copy `width`
+// pixels wide. A feed's picture is often the original photograph, tens of
+// megapixels for a thumbnail, and a browser left to show that itself unpacks
+// all of it each time it draws: over a second on the tablet, during which
+// nothing moves. Here it is unpacked once, when it first comes into view, and
+// only the small copy is kept. Size and crop the canvas in the stylesheet
+// (`object-fit` works on it as on a picture).
+const SMALL_PICTURES_KEPT = 120;
+const SMALL_PICTURES_AT_ONCE = 2;
+const smallPictures = new Map(); // "width url" -> a promise of the small copy
+const picturesWaiting = [];
+let picturesLoading = 0;
+
+function nextPicture() {
+  if (picturesLoading >= SMALL_PICTURES_AT_ONCE || !picturesWaiting.length) return;
+  picturesLoading += 1;
+  picturesWaiting.shift()().finally(() => {
+    picturesLoading -= 1;
+    nextPicture();
+  });
+}
+
+async function shrinkPicture(url, width) {
+  const small = { resizeWidth: width, resizeQuality: "medium" };
+  try {
+    // Fetched as data, the picture is unpacked and shrunk off to one side,
+    // where it cannot hold up the page. Not every site allows that.
+    const reply = await fetch(url, { mode: "cors", credentials: "omit", referrerPolicy: "no-referrer" });
+    if (!reply.ok) throw new Error(`HTTP ${reply.status}`);
+    return await createImageBitmap(await reply.blob(), small);
+  } catch {
+    const image = new Image();
+    image.decoding = "async";
+    image.src = url;
+    await image.decode();
+    return createImageBitmap(image, small);
+  }
+}
+
+const pictureWatcher = new IntersectionObserver(
+  (changes) => {
+    for (const change of changes) {
+      if (!change.isIntersecting) continue;
+      pictureWatcher.unobserve(change.target);
+      change.target.showPicture();
+    }
+  },
+  { rootMargin: "200px" }
+);
+
+function smallPicture(url, width, className) {
+  const canvas = element("canvas", className);
+  canvas.width = width;
+  canvas.height = Math.round(width * 0.66);
+  const key = `${width} ${url}`;
+  canvas.showPicture = () => {
+    let made = smallPictures.get(key);
+    if (!made) {
+      made = new Promise((resolve, reject) => {
+        picturesWaiting.push(() => shrinkPicture(url, width).then(resolve, reject));
+        nextPicture();
+      });
+      smallPictures.set(key, made);
+      made.catch(() => smallPictures.delete(key));
+      if (smallPictures.size > SMALL_PICTURES_KEPT) smallPictures.delete(smallPictures.keys().next().value);
+    }
+    made
+      .then((copy) => {
+        canvas.width = copy.width;
+        canvas.height = copy.height;
+        canvas.getContext("2d").drawImage(copy, 0, 0);
+      })
+      // A picture that will not load leaves no empty box behind.
+      .catch(() => canvas.remove());
+  };
+  pictureWatcher.observe(canvas);
+  return canvas;
 }
 
 // "2d 4h", "3h 12m", "4m 10s" until a Date; "now" once it has passed.

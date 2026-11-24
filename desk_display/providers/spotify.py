@@ -115,4 +115,5 @@ SPOTIFY_PROVIDER = Provider(
         "repeat": repeat,
         "search": search,
     },
+    lookups=frozenset({"search"}),
 )

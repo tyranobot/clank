@@ -1,0 +1,95 @@
+{
+  "title": "Champions",
+  "flavor": "mocha",
+  "widgets": [
+    {
+      "id": "meta",
+      "type": "champions-meta",
+      "x": 0,
+      "y": 0,
+      "w": 4,
+      "h": 8,
+      "settings": {
+        "show": "top",
+        "count": 12
+      },
+      "tab": "Meta"
+    },
+    {
+      "id": "rising",
+      "type": "champions-meta",
+      "x": 4,
+      "y": 0,
+      "w": 4,
+      "h": 4,
+      "settings": {
+        "show": "rising",
+        "count": 5
+      },
+      "tab": "Meta"
+    },
+    {
+      "id": "falling",
+      "type": "champions-meta",
+      "x": 4,
+      "y": 4,
+      "w": 4,
+      "h": 4,
+      "settings": {
+        "show": "falling",
+        "count": 5
+      },
+      "tab": "Meta"
+    },
+    {
+      "id": "team",
+      "type": "champions-team",
+      "x": 8,
+      "y": 0,
+      "w": 4,
+      "h": 8,
+      "settings": {},
+      "tab": "Meta"
+    },
+    {
+      "id": "scout",
+      "type": "champions-scout",
+      "tab": "Battle",
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 8,
+      "settings": {}
+    },
+    {
+      "id": "record",
+      "type": "champions-record",
+      "tab": "Record",
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 8,
+      "settings": {}
+    }
+  ],
+  "alerts": [
+    {
+      "id": "top-ten",
+      "title": "A Pokemon enters the doubles top ten",
+      "when": {
+        "source": "champions_ranks",
+        "select": "ranks[:10]",
+        "new": true,
+        "key": "name"
+      },
+      "say": "{name} is now in the doubles top ten",
+      "do": "mark",
+      "widget": "meta"
+    }
+  ],
+  "tabs": [
+    "Meta",
+    "Battle",
+    "Record"
+  ]
+}

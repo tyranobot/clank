@@ -1,6 +1,9 @@
 "use strict";
 // Scores with betting lines for one league, from a "scoreboard" source (ESPN,
-// lines by the sportsbook ESPN lists). Tap a game for the full odds.
+// lines by the sportsbook ESPN lists). With the widget filling the screen, a
+// tap on a game opens it: the score by period, who is leading it, where it is
+// being shown with a button that asks Clank to put it on, and every line. The
+// page stays live while it is open.
 {
   const timeFormat = new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" });
   const dayFormat = new Intl.DateTimeFormat([], { weekday: "short", hour: "numeric", minute: "2-digit" });
@@ -22,17 +25,40 @@
     };
   }
 
+  // A college team's place in the top 25, or nothing. Unranked teams arrive
+  // as 99, and leagues without rankings leave it out.
+  function rankOf(side) {
+    const rank = side.curatedRank?.current;
+    return rank >= 1 && rank <= 25 ? rank : null;
+  }
+
+  function nameWithRank(side) {
+    const rank = rankOf(side);
+    return rank ? `#${rank} ${side.team.displayName}` : side.team.displayName;
+  }
+
   // A score rolls to its new value (the kit's number), so a point going up is
   // seen to go up. Scores arrive as text; anything that is not a number is
   // shown as it came.
+  // A team's badge, asked for at about the size it is shown. The scoreboard
+  // gives a 500 pixel picture for a slot a twentieth of that; with a hundred
+  // of them on a dashboard, unpacking them made the tablet stall as it slid in.
+  function badge(address, pixels) {
+    const logo = element("img");
+    logo.alt = "";
+    logo.decoding = "async";
+    const path = /^https:\/\/a\.espncdn\.com(\/i\/[\w\/.-]+)$/.exec(address)?.[1];
+    logo.src = path ? `https://a.espncdn.com/combiner/i?img=${path}&h=${pixels}&w=${pixels}` : address;
+    return logo;
+  }
+
   function teamRow(side, state, event, number) {
     const row = element("div", side.winner ? "team winner" : "team");
     if (side.team.logo) {
-      const logo = element("img");
-      logo.src = side.team.logo;
-      logo.alt = "";
-      row.append(logo);
+      row.append(badge(side.team.logo, 64));
     }
+    const rank = rankOf(side);
+    if (rank) row.append(element("span", "rank", String(rank)));
     row.append(element("span", "abbr", side.team.abbreviation ?? side.team.shortDisplayName));
     row.append(element("span", "record grow", side.records?.[0]?.summary ?? ""));
     if (state !== "pre") {
@@ -68,7 +94,7 @@
       row.append(...cells.map((cell) => element(tag, "", cell)));
       table.append(row);
     };
-    addRow(["", away.team.displayName, home.team.displayName], "th");
+    addRow(["", nameWithRank(away), nameWithRank(home)], "th");
     addRow(["Spread", price(odds.pointSpread?.away?.close), price(odds.pointSpread?.home?.close)]);
     addRow(["Moneyline", price(odds.moneyline?.away?.close), price(odds.moneyline?.home?.close)]);
     addRow(["Moneyline at open", price(odds.moneyline?.away?.open), price(odds.moneyline?.home?.open)]);
@@ -76,15 +102,98 @@
     return table;
   }
 
-  function gameDetail(event) {
-    return (content) => {
+  // "1st", "2nd", ... then "OT" for whatever comes after the regular periods.
+  function periodName(period, regular) {
+    if (period > regular) return period === regular + 1 ? "OT" : `${period - regular}OT`;
+    return ["1st", "2nd", "3rd", "4th"][period - 1] ?? String(period);
+  }
+
+  // The score period by period, one row a team.
+  function periodTable(game, away, home) {
+    const periods = Math.max(away.linescores?.length ?? 0, home.linescores?.length ?? 0);
+    if (!periods) return null;
+    const regular = game.format?.regulation?.periods ?? 4;
+    const table = element("table", "detail-table scores-periods");
+    const head = element("tr");
+    head.append(element("th", "", ""), ...Array.from({ length: periods }, (_, index) => element("th", "", periodName(index + 1, regular))), element("th", "", "Total"));
+    table.append(head);
+    for (const side of [away, home]) {
+      const row = element("tr", side.winner ? "winner" : "");
+      row.append(
+        element("td", "", `${rankOf(side) ? `#${rankOf(side)} ` : ""}${side.team.abbreviation}`),
+        ...Array.from({ length: periods }, (_, index) => element("td", "", side.linescores?.[index]?.displayValue ?? "")),
+        element("td", "total", side.score)
+      );
+      table.append(row);
+    }
+    return table;
+  }
+
+  // Who is leading the game in what: "Passing: D. Raiola (NEB) 21/34, 234 YDS".
+  function leaderRows(game) {
+    const teams = new Map(game.competitors.map((side) => [side.team.id, side.team.abbreviation]));
+    return (game.leaders ?? []).flatMap((kind) => {
+      const best = kind.leaders?.[0];
+      if (!best?.athlete) return [];
+      const team = teams.get(best.team?.id ?? best.athlete.team?.id);
+      return [listRow({ figure: kind.shortDisplayName ?? kind.displayName, main: `${best.athlete.shortName ?? best.athlete.displayName}${team ? ` (${team})` : ""}`, aside: best.displayValue })];
+    });
+  }
+
+  // One game in full. It is built again each time the scores change, so it
+  // reads the game afresh by its id.
+  function gamePage(league, id, { load, ask, number }) {
+    return async (content) => {
+      const { events = [] } = await load(league);
+      const event = events.find((other) => other.id === id);
+      if (!event) throw new Error("That game is no longer on the scoreboard.");
       const game = event.competitions[0];
       const { away, home } = sides(game);
       const state = event.status.type.state;
-      const score = state === "pre" ? "" : `${away.team.abbreviation} ${away.score} – ${home.score} ${home.team.abbreviation} · `;
-      content.append(element("p", "", `${score}${event.status.type.detail ?? statusLabel(event)}`));
-      const where = [game.venue?.fullName, game.broadcasts?.flatMap((item) => item.names).join(", ")].filter(Boolean).join(" · ");
-      if (where) content.append(element("p", "muted", where));
+
+      const board = element("div", `scores-board ${state}`);
+      for (const side of [away, home]) {
+        const team = element("div", side.winner ? "scores-side winner" : "scores-side");
+        if (side.team.logo) {
+          team.append(badge(side.team.logo, 160));
+        }
+        const points = Number(side.score);
+        const score = element("div", "scores-points");
+        if (state !== "pre" && Number.isFinite(points)) score.append(number(`page:${id}:${side.homeAway}`, points, { flash: state === "in" }));
+        team.append(element("div", "scores-team", nameWithRank(side)), element("div", "muted", side.records?.[0]?.summary ?? ""), score);
+        board.append(team);
+      }
+      content.append(board, element("p", "scores-status", event.status.type.detail ?? statusLabel(event)));
+
+      const situation = game.situation;
+      if (state === "in" && (situation?.downDistanceText || situation?.lastPlay?.text)) {
+        content.append(element("p", "", [situation.downDistanceText, situation.lastPlay?.text].filter(Boolean).join(" · ")));
+      }
+
+      const channels = (game.broadcasts ?? []).flatMap((item) => item.names).join(", ");
+      content.append(
+        facts([
+          ["Showing on", channels],
+          ["Where", [game.venue?.fullName, game.venue?.address?.city].filter(Boolean).join(", ")],
+          ["Crowd", game.attendance ? new Intl.NumberFormat().format(game.attendance) : undefined],
+        ])
+      );
+      // Clank finds which of the tablet's apps carries the channel and goes to it.
+      if (state === "in" && channels) {
+        const row = element("div", "button-row");
+        row.append(actionButton("Put it on", () => ask(`Put the ${event.name} game on. It is on ${channels}.`), "button primary"));
+        content.append(row);
+      }
+
+      const periods = state === "pre" ? null : periodTable(game, away, home);
+      if (periods) content.append(periods);
+      const leaders = leaderRows(game);
+      if (leaders.length) {
+        const list = element("div", "scores-leaders");
+        list.append(...leaders);
+        content.append(list);
+      }
+
       const odds = game.odds?.[0];
       if (odds) {
         content.append(oddsTable(odds, away, home));
@@ -97,7 +206,7 @@
     };
   }
 
-  function gameCard(event, settings, expand, number, justScored) {
+  function gameCard(event, settings, open, number, justScored) {
     const game = event.competitions[0];
     const { away, home } = sides(game);
     const state = event.status.type.state;
@@ -111,7 +220,7 @@
       const moneyline = moneylineText(odds, away, home);
       if (moneyline) card.append(element("div", "line muted", moneyline));
     }
-    card.addEventListener("click", () => expand(event.name ?? event.shortName, gameDetail(event)));
+    card.addEventListener("click", () => open(event));
     return card;
   }
 
@@ -132,8 +241,9 @@
     settings: [
       { key: "source", label: "League", type: "source", kind: "scoreboard" },
       { key: "show", label: "Games", type: "select", default: "all", options: [["all", "All"], ["open", "Live and upcoming"], ["live", "Live only"]] },
-      { key: "teams", label: "Only these teams", type: "text", default: "", placeholder: "e.g. BUF, KC", hint: "Abbreviations; blank for all" },
+      { key: "teams", personal: true, label: "Only these teams", type: "text", default: "", placeholder: "e.g. BUF, KC", hint: "Abbreviations; blank for all" },
       { key: "odds", label: "Show betting lines", type: "toggle", default: true },
+      { key: "title", label: "Title", type: "text", default: "", placeholder: "e.g. SEC", hint: "Blank for the league's name" },
     ],
     styles: `
       .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 0.6rem; }
@@ -148,21 +258,33 @@
       .game:active { transform: scale(0.97); }
       .game .team { display: flex; align-items: center; gap: 0.45rem; padding: 0.1rem 0; font-size: 0.95rem; }
       .game .team img { width: 1.25rem; height: 1.25rem; object-fit: contain; }
+      .game .rank { margin-right: -0.2rem; color: var(--muted); font-size: 0.72rem; font-weight: 600; font-variant-numeric: tabular-nums; }
       .game .abbr { font-weight: 600; }
       .game .record { color: var(--muted); font-size: 0.72rem; }
       .game .score { font-weight: 600; }
       .game.post .team:not(.winner) { color: var(--muted); }
       .game .line { margin-top: 0.3rem; color: var(--accent); font-size: 0.78rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .game .line.muted { margin-top: 0.1rem; color: var(--muted); }
+      .scores-board { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
+      .scores-side { padding: 1rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--bg); text-align: center; }
+      .scores-side img { width: 3.2rem; height: 3.2rem; object-fit: contain; }
+      .scores-team { font-size: 1.1rem; font-weight: 600; }
+      .scores-points { min-height: 1.1em; font-size: 2.8rem; font-weight: 300; line-height: 1.1; }
+      .scores-board.post .scores-side:not(.winner) { color: var(--muted); }
+      .scores-status { color: var(--muted); font-weight: 600; text-align: center; }
+      .scores-board.in + .scores-status { color: var(--red); }
+      .scores-periods td, .scores-periods th { text-align: center; }
+      .scores-periods td:first-child, .scores-periods th:first-child { text-align: left; }
+      .scores-periods .total, .scores-periods .winner td:first-child { font-weight: 600; }
     `,
-    render({ body, settings, refresh, expand, sources, setTitle, load, number, notice }) {
+    render({ body, settings, refresh, detail, ask, sources, setTitle, load, number, notice }) {
       // The score of each live game when it was last drawn, to tell when one changes.
       const lastScores = new Map();
       refresh(20, async () => {
         const leagues = await sources("scoreboard");
         const league = settings.source ? leagues.find((source) => source.name === settings.source) : leagues[0];
         if (!league) throw new Error(settings.source ? `The league "${settings.source}" is not loaded. If it was just added, restart the server.` : "No scoreboard sources are configured");
-        setTitle(league.label);
+        setTitle(settings.title?.trim() || league.label);
         const { events = [] } = await load(league.name);
         const wanted = events
           .filter((event) => isWanted(event, settings))
@@ -176,7 +298,8 @@
           lastScores.set(event.id, score);
         }
         const games = element("div", "games");
-        games.append(...wanted.map((event) => gameCard(event, settings, expand, number, scored.has(event.id))));
+        const open = (event) => detail(event.shortName ?? event.name, gamePage(league.name, event.id, { load, ask, number }), { live: true });
+        games.append(...wanted.map((event) => gameCard(event, settings, open, number, scored.has(event.id))));
         body.replaceChildren(games);
         // A score in a live game is the thing worth a glance.
         if (scored.size) notice();

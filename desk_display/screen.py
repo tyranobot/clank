@@ -15,6 +15,7 @@ import asyncio
 import contextlib
 import json
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
 
@@ -23,6 +24,8 @@ STATE_FILE = "screen-state.json"
 # Changes arrive in bursts (an edit touches several files); wait for quiet.
 REDRAW_DELAY_SECONDS = 1.5
 MIN_SIDE, MAX_SIDE = 240, 4000
+# A display that has reported nothing for this long may be asleep or closed.
+DISPLAY_QUIET_SECONDS = 30
 
 
 @dataclass(frozen=True)
@@ -72,6 +75,10 @@ class Screen:
         self.browser: asyncio.subprocess.Process | None = None
         # Which dashboard the picture on disk shows.
         self.pictured: str | None = None
+        # Set by the server: what version the dashboards' files are at now,
+        # and where the layouts are, to tell whether a display has caught up.
+        self.code_version: Callable[[], str] | None = None
+        self.dashboards_dir: Path | None = None
 
     def note_report(self, client: str, dashboard: str, report: dict) -> None:
         """Record what a device says its dashboard is showing.
@@ -97,12 +104,44 @@ class Screen:
         if moved:
             self.redraw()
 
+    def readiness(self) -> dict:
+        """Whether the display being followed is showing the files as they are
+        now. It is once it has loaded the dashboards' latest code and has
+        reported since its layout last changed; until then it is still showing
+        what was there before."""
+        if self.view is None:
+            return {"display": None, "up_to_date": False, "why": "No display has reported yet."}
+        report = self.reports.get(self.view.client, {}).get(self.view.dashboard, {})
+        latest = self.code_version() if self.code_version else ""
+        code_loaded = str(report.get("code", "")) >= latest
+        changed_at = 0.0
+        if self.dashboards_dir is not None:
+            layout = self.dashboards_dir / f"{self.view.dashboard}.json"
+            changed_at = layout.stat().st_mtime if layout.is_file() else 0.0
+        layout_loaded = report.get("reported_at", 0) >= changed_at
+        asleep = time.time() - report.get("reported_at", 0) > DISPLAY_QUIET_SECONDS
+        why = "It is showing the latest files."
+        if not code_loaded:
+            why = "It has not loaded the latest widget code yet."
+        elif not layout_loaded:
+            why = "It has not shown the latest layout yet."
+        if not (code_loaded and layout_loaded) and asleep:
+            why += " It has said nothing for a while: it may be asleep or closed."
+        return {
+            "display": self.view.dashboard,
+            "up_to_date": code_loaded and layout_loaded,
+            "why": why,
+        }
+
     def write_state(self) -> None:
         if self.view is None:
             return
         state = {
             "device": asdict(self.view),
             "showing": self.view.dashboard,
+            # Whether what follows is the files as they are now, or what the
+            # display showed before a change it has yet to take.
+            "up_to_date": self.readiness()["up_to_date"],
             "dashboards": self.reports.get(self.view.client, {}),
         }
         self.state_path.write_text(json.dumps(state, indent=2) + "\n", encoding="utf-8")

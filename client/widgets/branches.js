@@ -28,7 +28,7 @@
     settings: [
       { key: "source", label: "Repositories", type: "source", kind: "git_branches" },
       { key: "show", label: "Show", type: "select", default: "behind", options: [["behind", "Only repos that are behind"], ["feature", "Repos not on the base branch"], ["all", "All repos"]], hint: "Used when there are several repos" },
-      { key: "filter", label: "Only branches containing", type: "text", default: "", placeholder: "e.g. your username", hint: "Used when there is one repo; blank for all" },
+      { key: "filter", personal: true, label: "Only branches containing", type: "text", default: "", placeholder: "e.g. your username", hint: "Used when there is one repo; blank for all" },
     ],
     styles: `
       .branches { display: flex; flex-direction: column; height: 100%; }

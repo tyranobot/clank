@@ -27,8 +27,10 @@ WATCH_PERIODS = 2.5
 # How many copies fetched with a display's own values (a location, a stock
 # symbol) are kept at once.
 MAX_VALUE_SLOTS = 100
-# What a dashboard may send as the value of a client variable.
-CLIENT_VALUE_PATTERN = re.compile(r"-?[A-Za-z0-9_.]{1,32}")
+# What a dashboard may send as the value of a client variable: a number, a
+# symbol or a plain name such as "usd-coin". Nothing that could change the
+# shape of an address.
+CLIENT_VALUE_PATTERN = re.compile(r"-?[A-Za-z0-9_.][A-Za-z0-9_.-]{0,31}")
 
 
 @dataclass(frozen=True)
@@ -49,6 +51,9 @@ class Source:
 class FetchContext:
     client: httpx.AsyncClient
     variables: dict[str, object]
+    # Reads another source by name, as a display would: for a provider that
+    # is made of other sources.
+    read: Callable[[str], Awaitable[dict]] | None = None
 
 
 @dataclass(frozen=True)
@@ -62,6 +67,9 @@ class Provider:
     actions: dict[str, Callable[[Source, FetchContext, dict], Awaitable[object]]] = field(
         default_factory=dict
     )
+    # Actions that only look something up. The copy held for the source is
+    # still good after one of these, so it is kept.
+    lookups: frozenset[str] = frozenset()
 
 
 @dataclass(frozen=True)
@@ -116,6 +124,13 @@ class SourceCache:
         # Called after a background refresh with the source's name, when the
         # data was fetched, and whether it differs from what was held.
         self.refreshed: Callable[[str, float, bool], Awaitable[None]] | None = None
+        # Runs an action a source declares in the config, where the server
+        # allows those: (source, context, action name, params).
+        self.declared_actions: Callable[..., Awaitable[object]] | None = None
+        # Lets a provider read another source (see providers/combine.py).
+        self.context = FetchContext(
+            client=context.client, variables=context.variables, read=self.get
+        )
         self.locks = {name: asyncio.Lock() for name in sources}
         for source in sources.values():
             if source.options.get("persist"):
@@ -146,7 +161,7 @@ class SourceCache:
         for name in stale:
             self.problems.pop(name, None)
         self.sources = sources
-        self.context = FetchContext(client=self.context.client, variables=variables)
+        self.context = FetchContext(client=self.context.client, variables=variables, read=self.get)
         self.locks = {name: self.locks.get(name) or asyncio.Lock() for name in sources}
         for name in added:
             if sources[name].options.get("persist"):
@@ -233,6 +248,14 @@ class SourceCache:
         if entry.failed:
             self.problems[name] = entry.error or "The last fetch failed; showing older data."
 
+    def check_combined(self, source: Source) -> None:
+        """A source made of others may not be made of another such, or of
+        itself: reading it would wait on itself for ever."""
+        for part in source.options.get("sources") or []:
+            other = self.sources.get(str(part))
+            if other is not None and other.type == source.type:
+                raise SourceError(f"'{part}' is itself a combined source")
+
     async def get(self, name: str, params: dict | None = None) -> dict:
         """Latest data for a source. Raises KeyError if unknown, SourceError if unavailable.
 
@@ -241,6 +264,8 @@ class SourceCache:
         serve makes the caller wait for a fetch.
         """
         source = self.sources[name]
+        if source.type == "combine":
+            self.check_combined(source)
         values = self.client_values(source, params or {})
         key = self.providers[source.type].key(source, self.context, values)
         # Requests with their own values are cached apart from the plain one.
@@ -335,9 +360,17 @@ class SourceCache:
         Raises KeyError if the source or the action is unknown.
         """
         source = self.sources[name]
-        handler = self.providers[source.type].actions[action]
-        result = await handler(source, self.context, params)
-        self.forget(name)
+        declared = source.options.get("actions")
+        if action in self.providers[source.type].actions:
+            handler = self.providers[source.type].actions[action]
+            result = await handler(source, self.context, params)
+        elif self.declared_actions and isinstance(declared, dict) and action in declared:
+            # A request the config spells out (see providers/web.py).
+            result = await self.declared_actions(source, self.context, action, params)
+        else:
+            raise KeyError(action)
+        if action not in self.providers[source.type].lookups:
+            self.forget(name)
         return result
 
     def forget(self, name: str) -> None:

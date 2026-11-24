@@ -3,11 +3,9 @@ package dev.clank.shell;
 import android.Manifest;
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.content.pm.ResolveInfo;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Bundle;
@@ -21,6 +19,7 @@ import android.view.WindowManager;
 import android.webkit.GeolocationPermissions;
 import android.webkit.JavascriptInterface;
 import android.webkit.PermissionRequest;
+import android.webkit.RenderProcessGoneDetail;
 import android.webkit.WebChromeClient;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -29,11 +28,7 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.EditText;
 
-import org.json.JSONArray;
-import org.json.JSONException;
-import org.json.JSONObject;
 
-import java.util.List;
 
 /**
  * Clank's shell: the display's web page, full screen, with the things a web
@@ -44,7 +39,7 @@ import java.util.List;
  * opens outside.
  */
 public class MainActivity extends Activity {
-    private static final String ADDRESS = "url";
+    static final String ADDRESS = "url";
     private static final int MICROPHONE_REQUEST = 1;
     private static final int LOCATION_REQUEST = 2;
     private static final long RETRY_MS = 5000;
@@ -178,6 +173,15 @@ public class MainActivity extends Activity {
 
     /** Keeps the view on the display, and says so plainly when it cannot be reached. */
     private class Pages extends WebViewClient {
+        // Android may end the part of the WebView that runs the page, to free
+        // memory while another app is in front. Left alone that ends the whole
+        // app; this starts the display again instead.
+        @Override
+        public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+            recreate();
+            return true;
+        }
+
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri target = request.getUrl();
@@ -192,7 +196,7 @@ public class MainActivity extends Activity {
             if (isDisplay(target)) {
                 return false;
             }
-            open(new Intent(Intent.ACTION_VIEW, target));
+            Apps.openLink(MainActivity.this, target.toString(), "");
             return true;
         }
 
@@ -253,51 +257,44 @@ public class MainActivity extends Activity {
         }
     }
 
-    private boolean open(Intent intent) {
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        try {
-            startActivity(intent);
-            return true;
-        } catch (ActivityNotFoundException | SecurityException error) {
-            return false;
-        }
-    }
-
     /** What the display's page can ask of the tablet, as window.ClankShell. */
     private class Shell {
         /** The apps that can be opened: [{"name": ..., "package": ...}], as JSON. */
         @JavascriptInterface
         public String listApps() {
-            PackageManager packages = getPackageManager();
-            Intent launchable = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER);
-            List<ResolveInfo> found = packages.queryIntentActivities(launchable, 0);
-            JSONArray apps = new JSONArray();
-            for (ResolveInfo info : found) {
-                if (getPackageName().equals(info.activityInfo.packageName)) {
-                    continue;
-                }
-                try {
-                    apps.put(new JSONObject()
-                            .put("name", String.valueOf(info.loadLabel(packages)))
-                            .put("package", info.activityInfo.packageName));
-                } catch (JSONException impossible) {
-                    // Both values are plain text.
-                }
-            }
-            return apps.toString();
+            return Apps.list(MainActivity.this).toString();
         }
 
         /** Open an installed app by its package name. False if it is not installed. */
         @JavascriptInterface
         public boolean openApp(String packageName) {
-            Intent launch = getPackageManager().getLaunchIntentForPackage(packageName);
-            return launch != null && open(launch);
+            return Apps.open(MainActivity.this, packageName);
         }
 
         /** Open a link in whichever app handles it: a stream in its own app, say. */
         @JavascriptInterface
         public boolean openLink(String link) {
-            return open(new Intent(Intent.ACTION_VIEW, Uri.parse(link)));
+            return Apps.openLink(MainActivity.this, link, "");
+        }
+
+        /** Open a link in one named app, whatever Android would have chosen.
+         *  False if that app does not take such links. */
+        @JavascriptInterface
+        public boolean openLinkIn(String link, String packageName) {
+            return Apps.openLink(MainActivity.this, link, packageName);
+        }
+
+        /** The apps that say this link in particular is theirs, as a JSON list
+         *  of package names, browsers left out. */
+        @JavascriptInterface
+        public String linkApps(String link) {
+            return Apps.linkApps(MainActivity.this, link).toString();
+        }
+
+        /** Open an app on its results for a search. False if it offers no such way in. */
+        @JavascriptInterface
+        public boolean searchApp(String packageName, String query) {
+            return Apps.search(MainActivity.this, packageName, query);
         }
 
         /** Which version of the shell this is. */

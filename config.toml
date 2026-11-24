@@ -41,6 +41,9 @@ wind_speed_unit = "mph"
 odds_regions = "us"
 # Stock the stock widget shows when it does not name one.
 symbol = "ANT"
+# Fallbacks for the Pokemon Champions sources; the widgets send their own.
+champions_season = "Current"
+champions_name = "garchomp"
 # Currency pair the exchange-rate widget shows when it does not name one.
 fx_base = "USD"
 fx_quote = "EUR"
@@ -154,7 +157,17 @@ tools. If the tools say Spotify is not connected, say the person needs to \
 sign in at the computer, as docs/operations.md describes.
 
 With the tablet tools you can open the tablet's other apps, to put on a \
-game or a show. Say what you are opening first, in one short sentence, \
+game or a show, and inside a video streaming app you can look at the screen \
+and press it, so "put the game on" should end with the game playing; the \
+tools say how. You can look and press in a few everyday apps as well (Maps, \
+the clock, the calculator, news, music, photos), to read out what only the \
+app knows, such as live traffic; come back to the display before you \
+answer. Never press anything that buys, rents or subscribes, or that \
+shares, sends, posts or deletes. In the game Pokemon Champions you can look at \
+the screen and press its menus, only to find and read the person's team so \
+that you can advise on it: never start a battle, spend anything or change \
+anything there. The tools say how. \
+Say what you are opening first, in one short sentence, \
 because once another app is in front you cannot be heard until the person \
 comes back to you. Open only what was asked for.
 
@@ -261,7 +274,7 @@ debug = false
 [voice.tts]
 engine = "pocket"
 model_dir = ".cache/kokoro"
-voice = "jean"
+voice = "alba"
 speed = 1.0
 
 # Lets Claude see the display. When a voice request starts, and again shortly
@@ -272,7 +285,7 @@ speed = 1.0
 [screen]
 enabled = true
 command = [
-    "google-chrome", "--headless=new", "--disable-gpu", "--hide-scrollbars",
+    "google-chrome", "--headless=new", "--disable-gpu", "--enable-unsafe-swiftshader", "--hide-scrollbars",
     "--no-first-run", "--disable-background-networking", "--disable-component-update",
     "--disable-sync", "--disable-extensions",
     "--user-data-dir={profile}", "--window-size={width},{height}",
@@ -286,6 +299,65 @@ settle_ms = 2500
 # Secrets and machine-specific values (calendar address, repo paths, location)
 # go in config.local.toml next to this file. It is merged over this one and is
 # git-ignored. See config.local.example.toml.
+
+# Remote MCP servers known by name. Clank uses them to answer questions
+# (mcp_servers, mcp_list_tools, mcp_call_tool) and a source of type "mcp" may
+# name one with `server`. Each of these answered with no sign-in when it was
+# added. One listed here must be on the public internet and is sent no
+# headers. A server that needs your own account (GitHub, say) goes in
+# config.local.toml, where it may have `headers` with a token and `tools`: the
+# tools that change things which you allow.
+[mcp_servers.deepwiki]
+url = "https://mcp.deepwiki.com/mcp"
+about = "Ask how any public GitHub repository works, in plain words (ask_wiki_question with repoName owner/repo)"
+
+[mcp_servers.context7]
+url = "https://mcp.context7.com/mcp"
+about = "Current documentation and code examples for almost any software library or framework"
+
+[mcp_servers.hugging_face]
+url = "https://huggingface.co/mcp"
+about = "Search AI models and datasets on Hugging Face: what is trending, downloads, details of one"
+
+[mcp_servers.microsoft_learn]
+url = "https://learn.microsoft.com/api/mcp"
+about = "Search Microsoft's documentation and code samples (Azure, .NET, Windows, TypeScript)"
+
+[mcp_servers.aws_docs]
+url = "https://knowledge-mcp.global.api.aws"
+about = "Search and read AWS documentation, and which regions have which services"
+
+[mcp_servers.cloudflare_docs]
+url = "https://docs.mcp.cloudflare.com/mcp"
+about = "Search Cloudflare's documentation"
+
+[mcp_servers.openai_docs]
+url = "https://developers.openai.com/mcp"
+about = "Search and read OpenAI's developer documentation and API reference"
+
+[mcp_servers.mcp_docs]
+url = "https://modelcontextprotocol.io/mcp"
+about = "Search the Model Context Protocol's own documentation"
+
+[mcp_servers.exa]
+url = "https://mcp.exa.ai/mcp"
+about = "Web search that returns the pages' own words with dates: good for fresh news on a subject"
+
+[mcp_servers.manifold]
+url = "https://api.manifold.markets/v0/mcp"
+about = "Prediction markets: search questions people are betting on and what chance each is given"
+
+[mcp_servers.coingecko]
+url = "https://mcp.api.coingecko.com/mcp"
+about = "Cryptocurrency prices and market data"
+
+[mcp_servers.kiwi]
+url = "https://mcp.kiwi.com"
+about = "Search flights between two places on given dates, with prices"
+
+[mcp_servers.pubmed]
+url = "https://pubmed.mcp.claude.com/mcp"
+about = "Search medical and life-science research papers"
 
 # Data sources. The server fetches each at most once per refresh_seconds and
 # serves it to dashboards at /api/data/<name>.
@@ -301,24 +373,37 @@ settle_ms = 2500
 # this with the device's location); the ones under [variables] are the fallback.
 [sources.weather]
 client_variables = ["latitude", "longitude"]
-url = "https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,weather_code&timezone=auto&forecast_days=3&temperature_unit={temperature_unit}&wind_speed_unit={wind_speed_unit}"
+url = "https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&current=temperature_2m,apparent_temperature,weather_code,wind_speed_10m,is_day&daily=temperature_2m_max,temperature_2m_min,sunrise,sunset,weather_code,precipitation_probability_max&hourly=temperature_2m,weather_code,precipitation_probability,wind_speed_10m&timezone=auto&forecast_days=7&temperature_unit={temperature_unit}&wind_speed_unit={wind_speed_unit}"
 refresh_seconds = 600
 
-# Air quality from Open-Meteo: US index and the main pollutants. Like the
-# weather, a dashboard may send the device's location.
+# Air quality from Open-Meteo: the US index, each pollutant and its own index,
+# now and hour by hour for five days. Like the weather, a dashboard may send
+# the device's location.
 [sources.air_quality]
 kind = "air_quality"
 label = "Air quality"
 client_variables = ["latitude", "longitude"]
-url = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude={latitude}&longitude={longitude}&current=us_aqi,pm2_5,pm10,ozone,nitrogen_dioxide&hourly=us_aqi&forecast_days=1&timezone=auto"
+url = "https://air-quality-api.open-meteo.com/v1/air-quality?latitude={latitude}&longitude={longitude}&current=us_aqi,pm2_5,pm10,ozone,nitrogen_dioxide,sulphur_dioxide,carbon_monoxide&hourly=us_aqi,us_aqi_pm2_5,us_aqi_pm10,us_aqi_ozone,us_aqi_nitrogen_dioxide,us_aqi_sulphur_dioxide,us_aqi_carbon_monoxide,pm2_5,pm10,ozone,nitrogen_dioxide,sulphur_dioxide,carbon_monoxide&forecast_days=5&timezone=auto"
 refresh_seconds = 900
+
+# The sun day by day from Open-Meteo: sunrise, sunset, hours of daylight and
+# of sunshine and the strongest UV, for the past week and sixteen days ahead.
+# The sun widget's full screen reads it; a dashboard may send the device's
+# location.
+[sources.sun_days]
+kind = "sun_days"
+label = "The sun, day by day"
+client_variables = ["latitude", "longitude"]
+url = "https://api.open-meteo.com/v1/forecast?latitude={latitude}&longitude={longitude}&daily=sunrise,sunset,daylight_duration,sunshine_duration,uv_index_max&timezone=auto&past_days=7&forecast_days=16"
+refresh_seconds = 3600
 
 # The most played songs on Apple Music in the US, top 50, from Apple's public
 # chart feed.
 [sources.top_songs]
 kind = "song_chart"
 label = "Apple Music top songs, US"
-url = "https://rss.applemarketingtools.com/api/v2/us/music/most-played/50/songs.json"
+# Apple moved the feed here; the old applemarketingtools.com address only redirects.
+url = "https://rss.marketingtools.apple.com/api/v2/us/music/most-played/50/songs.json"
 refresh_seconds = 3600
 
 # What people are searching for on CoinGecko right now, plus the whole crypto
@@ -339,15 +424,40 @@ async function run(client) {
   const t: any = await client.search.trending.get();
   const g: any = await client.global.get();
   return {
-    coins: t.coins.slice(0, 15).map((c: any) => ({ name: c.item.name, symbol: c.item.symbol, rank: c.item.market_cap_rank, price: c.item.data?.price, change: c.item.data?.price_change_percentage_24h?.usd, thumb: c.item.small })),
+    coins: t.coins.slice(0, 15).map((c: any) => ({ name: c.item.name, symbol: c.item.symbol, rank: c.item.market_cap_rank, price: c.item.data?.price, change: c.item.data?.price_change_percentage_24h?.usd, thumb: c.item.small, id: c.item.id, market_cap: c.item.data?.market_cap, volume: c.item.data?.total_volume, about: c.item.data?.content?.description })),
     market_cap_usd: g.data.total_market_cap.usd,
     market_cap_change_24h: g.data.market_cap_change_percentage_24h_usd,
     btc_dominance: g.data.market_cap_percentage.btc,
     eth_dominance: g.data.market_cap_percentage.eth,
-    active_coins: g.data.active_cryptocurrencies
+    active_coins: g.data.active_cryptocurrencies,
+    volume_usd: g.data.total_volume.usd,
+    markets: g.data.markets
   };
 }
 '''
+
+# The largest coins by market value, from CoinGecko's public API (no key; a
+# few requests a minute): price, the figures behind it and a week of hourly
+# prices each. The crypto market widget lists them when it fills the screen.
+[sources.crypto_markets]
+kind = "crypto_markets"
+label = "CoinGecko largest coins"
+url = "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&order=market_cap_desc&per_page=25&page=1&sparkline=true&price_change_percentage=1h,24h,7d,30d,1y"
+refresh_seconds = 300
+
+# The same figures for whichever coins carry a symbol: what a coin's page
+# reads. The widget sends the symbol.
+[sources.crypto_coin]
+client_variables = ["crypto_symbol"]
+url = "https://api.coingecko.com/api/v3/coins/markets?vs_currency=usd&symbols={crypto_symbol}&include_tokens=all&sparkline=true&price_change_percentage=1h,24h,7d,30d,1y"
+refresh_seconds = 600
+
+# One coin's price over a longer stretch, for the chart on its page. The
+# widget sends CoinGecko's id for the coin and how many days back.
+[sources.crypto_chart]
+client_variables = ["crypto_id", "crypto_days"]
+url = "https://api.coingecko.com/api/v3/coins/{crypto_id}/market_chart?vs_currency=usd&days={crypto_days}"
+refresh_seconds = 1800
 
 # Wikipedia's daily feed: in the news, most read, picture of the day, on this day.
 [sources.wikipedia]
@@ -364,6 +474,14 @@ client_variables = ["symbol"]
 url = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval=5m&range=1d"
 refresh_seconds = 60
 
+# The same quote over a longer stretch, for the chart the stock widget draws
+# when it fills the screen. The widget sends the symbol, the range and how far
+# apart the points are.
+[sources.stock_history]
+client_variables = ["symbol", "range", "interval"]
+url = "https://query1.finance.yahoo.com/v8/finance/chart/{symbol}?interval={interval}&range={range}"
+refresh_seconds = 900
+
 # Exchange rates from Frankfurter (European Central Bank reference rates,
 # updated each working day), every day since the start of the year. The
 # exchange-rate widget sends its own pair; [variables] holds the fallback.
@@ -374,9 +492,19 @@ client_variables = ["fx_base", "fx_quote"]
 url = "https://api.frankfurter.dev/v1/{year}-01-01..?base={fx_base}&symbols={fx_quote}"
 refresh_seconds = 3600
 
-[sources.hacker_news]
-url = "https://hn.algolia.com/api/v1/search?tags=front_page&hitsPerPage=10"
-refresh_seconds = 300
+# One pair's rate each working day from a date the widget sends, for the
+# longer stretches of its chart (Frankfurter thins these to weekly points).
+[sources.exchange_history]
+client_variables = ["fx_base", "fx_quote", "fx_year", "fx_month", "fx_day"]
+url = "https://api.frankfurter.dev/v1/{fx_year}-{fx_month}-{fx_day}..?base={fx_base}&symbols={fx_quote}"
+refresh_seconds = 21600
+
+# Every currency the bank quotes against one base, from a date the widget
+# sends: the list of other rates on the exchange-rate widget's full screen.
+[sources.exchange_board]
+client_variables = ["fx_base", "fx_year", "fx_month", "fx_day"]
+url = "https://api.frankfurter.dev/v1/{fx_year}-{fx_month}-{fx_day}..?base={fx_base}"
+refresh_seconds = 3600
 
 # Aircraft within 25 nautical miles, from ADSB.lol (open ADS-B data, no key):
 # callsign, type, altitude, speed, distance and bearing. Like the weather, a
@@ -386,8 +514,20 @@ refresh_seconds = 300
 kind = "aircraft"
 label = "Planes overhead"
 client_variables = ["latitude", "longitude"]
-url = "https://api.adsb.lol/v2/point/{latitude}/{longitude}/25"
+# adsb.fi open data (no key, at most one request a second). ADSB.lol, used
+# before, began answering 429 in November 2026.
+url = "https://opendata.adsb.fi/api/v2/lat/{latitude}/lon/{longitude}/dist/25"
 refresh_seconds = 10
+
+# Where a flight usually goes, for the page a tap on a plane opens: the
+# airline, and the airports its flight number runs between, from adsbdb.com
+# (no key). The plane widgets send the callsign, and only for airline flights.
+# It is a timetable, not a tracker: a plane off its usual run is still shown
+# its usual one, and a callsign adsbdb does not know answers 404.
+[sources.aircraft_route]
+client_variables = ["callsign"]
+url = "https://api.adsbdb.com/v0/callsign/{callsign}"
+refresh_seconds = 21600
 
 # Sleeper fantasy football (public read-only API, no key; keep under 1000
 # requests a minute). The widgets go one step at a time: the season and week,
@@ -423,7 +563,7 @@ refresh_seconds = 60
 kind = "sleeper_state"
 label = "Sleeper: NFL week"
 url = "https://api.sleeper.app/v1/state/nfl"
-refresh_seconds = 3600
+refresh_seconds = 600
 
 [sources.sleeper_user]
 kind = "sleeper_user"
@@ -444,7 +584,7 @@ kind = "sleeper_rosters"
 label = "Sleeper: teams"
 client_variables = ["league"]
 url = "https://api.sleeper.app/v1/league/{league}/rosters"
-refresh_seconds = 300
+refresh_seconds = 60
 
 [sources.sleeper_owners]
 kind = "sleeper_owners"
@@ -465,7 +605,7 @@ kind = "sleeper_player"
 label = "Sleeper: player"
 client_variables = ["player"]
 url = "https://api.sleeper.com/players/nfl/{player}"
-refresh_seconds = 21600
+refresh_seconds = 3600
 
 # Weeks already played, for the season chart and power rankings: they no
 # longer change, so they are checked rarely.
@@ -482,7 +622,16 @@ kind = "sleeper_projection"
 label = "Sleeper: player projection"
 client_variables = ["player", "season"]
 url = "https://api.sleeper.com/projections/nfl/player/{player}?season_type=regular&season={season}&grouping=week"
-refresh_seconds = 3600
+refresh_seconds = 900
+
+# One player's real stats for every week of a season so far (about 10 KB):
+# what a player's page charts against the projection.
+[sources.sleeper_stats]
+kind = "sleeper_stats"
+label = "Sleeper: player stats"
+client_variables = ["player", "season"]
+url = "https://api.sleeper.com/stats/nfl/player/{player}?season_type=regular&season={season}&grouping=week"
+refresh_seconds = 900
 
 # Adds, drops, waiver claims and trades in a league, one week at a time.
 [sources.sleeper_transactions]
@@ -490,7 +639,7 @@ kind = "sleeper_transactions"
 label = "Sleeper: league activity"
 client_variables = ["league", "week"]
 url = "https://api.sleeper.app/v1/league/{league}/transactions/{week}"
-refresh_seconds = 300
+refresh_seconds = 60
 
 # The players most added (or dropped, with direction = "drop") across all of
 # Sleeper in the last day.
@@ -499,14 +648,14 @@ kind = "sleeper_trending"
 label = "Sleeper: trending players"
 client_variables = ["direction"]
 url = "https://api.sleeper.app/v1/players/nfl/trending/{direction}?lookback_hours=24&limit=15"
-refresh_seconds = 1800
+refresh_seconds = 600
 
 [sources.sleeper_bracket]
 kind = "sleeper_bracket"
 label = "Sleeper: playoff bracket"
 client_variables = ["league"]
 url = "https://api.sleeper.app/v1/league/{league}/winners_bracket"
-refresh_seconds = 600
+refresh_seconds = 120
 
 [sources.earthquakes]
 url ="https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson"
@@ -520,9 +669,18 @@ refresh_seconds = 5
 url = "http://api.open-notify.org/astros.json"
 refresh_seconds = 21600
 
+# The next launches in full (not mode=list), so that the page for one can say
+# what is going up, to which orbit, from which pad and for whom.
 [sources.launches]
-url = "https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=8&mode=list"
+url = "https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=8"
 refresh_seconds = 900
+
+# Everyone in orbit now, from the same Launch Library: agency, nationality,
+# time in space and a line about each. Its free allowance is 15 requests an
+# hour for the two sources together, so this one is fetched rarely.
+[sources.astronauts]
+url = "https://ll.thespacedevs.com/2.3.0/astronauts/?in_space=true&limit=40&mode=list"
+refresh_seconds = 21600
 
 # Scores and betting lines (spread, moneyline, total) from ESPN's scoreboard.
 # Add a league by copying a block and changing the sport/league in the URL.
@@ -643,6 +801,175 @@ refresh_seconds = 21600
 
 # News feeds (RSS or Atom). Add any feed by copying a block.
 
+# Software and AI news, for the ticker and for headlines widgets.
+[sources.news_new_stack]
+type = "rss"
+kind = "feed"
+label = "The New Stack"
+url = "https://thenewstack.io/feed/"
+refresh_seconds = 900
+
+[sources.news_infoq]
+type = "rss"
+kind = "feed"
+label = "InfoQ"
+url = "https://feed.infoq.com/"
+refresh_seconds = 900
+
+[sources.news_ars_ai]
+type = "rss"
+kind = "feed"
+label = "Ars Technica: AI"
+url = "https://arstechnica.com/ai/feed/"
+refresh_seconds = 900
+
+[sources.news_technology_review_ai]
+type = "rss"
+kind = "feed"
+label = "MIT Technology Review: AI"
+url = "https://www.technologyreview.com/topic/artificial-intelligence/feed"
+refresh_seconds = 900
+
+[sources.news_github_blog]
+type = "rss"
+kind = "feed"
+label = "The GitHub Blog"
+url = "https://github.blog/feed/"
+refresh_seconds = 900
+
+[sources.news_stack_overflow]
+type = "rss"
+kind = "feed"
+label = "Stack Overflow Blog"
+url = "https://stackoverflow.blog/feed/"
+refresh_seconds = 900
+
+[sources.news_ars_technology]
+type = "rss"
+kind = "feed"
+label = "Ars Technica: Technology"
+url = "https://feeds.arstechnica.com/arstechnica/technology-lab"
+refresh_seconds = 900
+
+[sources.news_verge_ai]
+type = "rss"
+kind = "feed"
+label = "The Verge: AI"
+url = "https://www.theverge.com/rss/ai-artificial-intelligence/index.xml"
+refresh_seconds = 900
+
+[sources.news_techcrunch_ai]
+type = "rss"
+kind = "feed"
+label = "TechCrunch: AI"
+url = "https://techcrunch.com/category/artificial-intelligence/feed/"
+refresh_seconds = 900
+
+# The same subjects from the national press.
+[sources.news_nyt_technology]
+type = "rss"
+kind = "feed"
+label = "The New York Times: Technology"
+url = "https://rss.nytimes.com/services/xml/rss/nyt/Technology.xml"
+refresh_seconds = 900
+
+[sources.news_bbc_technology]
+type = "rss"
+kind = "feed"
+label = "BBC: Technology"
+url = "https://feeds.bbci.co.uk/news/technology/rss.xml"
+refresh_seconds = 900
+
+[sources.news_wsj_technology]
+type = "rss"
+kind = "feed"
+label = "The Wall Street Journal: Technology"
+url = "https://feeds.content.dowjones.io/public/rss/RSSWSJD"
+refresh_seconds = 900
+
+[sources.news_npr_technology]
+type = "rss"
+kind = "feed"
+label = "NPR: Technology"
+url = "https://feeds.npr.org/1019/rss.xml"
+refresh_seconds = 900
+
+[sources.news_guardian_ai]
+type = "rss"
+kind = "feed"
+label = "The Guardian: AI"
+url = "https://www.theguardian.com/technology/artificialintelligenceai/rss"
+refresh_seconds = 900
+
+[sources.news_wired_ai]
+type = "rss"
+kind = "feed"
+label = "Wired: AI"
+url = "https://www.wired.com/feed/tag/ai/latest/rss"
+refresh_seconds = 900
+
+[sources.news_nyt_army]
+type = "rss"
+kind = "feed"
+label = "The New York Times: the Army"
+url = "https://www.nytimes.com/svc/collections/v1/publish/https://www.nytimes.com/topic/organization/us-army/rss.xml"
+refresh_seconds = 900
+
+[sources.news_defense_news]
+type = "rss"
+kind = "feed"
+label = "Defense News: Land"
+url = "https://www.defensenews.com/arc/outboundfeeds/rss/category/land/?outputType=xml"
+refresh_seconds = 900
+
+[sources.news_breaking_defense]
+type = "rss"
+kind = "feed"
+label = "Breaking Defense"
+url = "https://breakingdefense.com/feed/"
+refresh_seconds = 900
+
+# What people are saying: a community link site and Bluesky's public feeds
+# (no key). Reddit serves nothing to a program without an app it must approve,
+# and X (Twitter) has no free way in at all.
+[sources.news_lobsters]
+type = "rss"
+kind = "feed"
+label = "Lobsters"
+url = "https://lobste.rs/rss"
+refresh_seconds = 900
+
+[sources.news_lobsters_ai]
+type = "rss"
+kind = "feed"
+label = "Lobsters: AI"
+url = "https://lobste.rs/t/ai.rss"
+refresh_seconds = 900
+
+[sources.social_x_tech]
+type = "bluesky"
+kind = "feed"
+label = "X, via Techmeme"
+# X itself has no free way in. This account relays, on Bluesky, what people in
+# technology are posting on X about the day's stories.
+actor = "xchatter.techmeme.com"
+trim = ["This tweet appeared under this Techmeme headline:", "[embedded post]"]
+refresh_seconds = 600
+
+[sources.social_bluesky_ai]
+type = "bluesky"
+kind = "feed"
+label = "Bluesky: Critical AI"
+feed = "at://did:plc:rwvx7nvhwavvyi75m43lup6z/app.bsky.feed.generator/criticalai"
+refresh_seconds = 600
+
+[sources.social_bluesky_military]
+type = "bluesky"
+kind = "feed"
+label = "Bluesky: military tech"
+feed = "at://did:plc:bbzukjjyfcnwxfoghfvuuiq4/app.bsky.feed.generator/aaanslcretpcg"
+refresh_seconds = 600
+
 [sources.news_army_times]
 type = "rss"
 kind = "feed"
@@ -699,12 +1026,164 @@ label = "Wowhead on YouTube"
 url = "https://www.youtube.com/feeds/videos.xml?channel_id=UC8hLeDz9mD4dUrkvXjH9rjw"
 refresh_seconds = 1800
 
-[sources.news_reddit_wow]
+# Fortnite. Player counts come from Epic's own public Fortnite Data API (no
+# key; ten-minute and hourly buckets, a week back). Shop, news and the newest
+# cosmetics come from fortnite-api.com, a community API that needs no key for
+# these. Player stats by name need a fortnite-api.com key, not set up yet.
+
+[sources.fortnite_players]
+kind = "fortnite_ccu"
+label = "Fortnite players, last hour"
+url = "https://api.fortnite.com/ecosystem/v1/metrics/minute"
+refresh_seconds = 120
+
+[sources.fortnite_players_day]
+kind = "fortnite_ccu"
+label = "Fortnite players, last day"
+url = "https://api.fortnite.com/ecosystem/v1/metrics/hour"
+refresh_seconds = 900
+
+[sources.fortnite_br]
+kind = "fortnite_island"
+label = "Fortnite Battle Royale, last day"
+url = "https://api.fortnite.com/ecosystem/v1/islands/battle-royale/metrics/hour"
+refresh_seconds = 900
+
+[sources.fortnite_news]
+kind = "fortnite_news"
+label = "Fortnite news"
+url = "https://fortnite-api.com/v2/news/br"
+refresh_seconds = 1800
+
+[sources.fortnite_shop]
+kind = "fortnite_shop"
+label = "Fortnite item shop"
+url = "https://fortnite-api.com/v2/shop"
+refresh_seconds = 3600
+
+[sources.fortnite_new]
+kind = "fortnite_cosmetics"
+label = "Fortnite new cosmetics"
+url = "https://fortnite-api.com/v2/cosmetics/new"
+refresh_seconds = 3600
+
+[sources.fortnite_map]
+kind = "fortnite_map"
+label = "Fortnite map"
+url = "https://fortnite-api.com/v1/map"
+refresh_seconds = 21600
+
+[sources.epic_status]
+kind = "statuspage"
+label = "Epic Games server status"
+url = "https://status.epicgames.com/api/v2/summary.json"
+refresh_seconds = 300
+
+[sources.videos_fortnite]
 type = "rss"
 kind = "feed"
-label = "r/wow"
-url = "https://www.reddit.com/r/wow/.rss"
-refresh_seconds = 600
+label = "Fortnite on YouTube"
+url = "https://www.youtube.com/feeds/videos.xml?channel_id=UClG8odDC8TS6Zpqk9CGVQiQ"
+refresh_seconds = 1800
+
+# Boats on Pittsburgh's three rivers, live from AIS Stream (aisstream.io; a
+# free key, aisstream_api_key in config.local.toml). One source for all three,
+# because an account may hold only three connections; the river widgets sort
+# each boat onto its river. The boxes follow the Allegheny from the Point to
+# East Brady, the Monongahela to the West Virginia line, and the Ohio to East
+# Liverpool. Mostly towboats and the bigger pleasure and passenger boats:
+# small craft rarely carry AIS.
+[sources.river_boats]
+type = "ais_stream"
+kind = "vessels"
+label = "Boats on Pittsburgh's rivers"
+boxes = [
+  [[40.441, -80.012], [40.500, -79.900]],
+  [[40.480, -79.900], [40.630, -79.700]],
+  [[40.600, -79.720], [40.830, -79.500]],
+  [[40.800, -79.640], [41.000, -79.440]],
+  [[39.700, -80.030], [40.445, -79.820]],
+  [[40.440, -80.620], [40.710, -80.005]],
+]
+keep_minutes = 30
+refresh_seconds = 10
+
+# Pittsburgh traffic, from PennDOT's 511PA site, which needs no key. The
+# overhead signs round Pittsburgh show live drive times ("I-376 11 MI 12
+# MIN"); their names have " -- " in them, which signs elsewhere in the state
+# do not. Incidents are statewide, kept to the counties round Pittsburgh.
+# Positions come from the site's map layers, joined by id in the widgets.
+[sources.traffic_signs]
+label = "Pittsburgh travel-time signs"
+kind = "json"
+url = "https://www.511pa.com/List/GetData/MessageSigns?query=%7B%22columns%22%3A%5B%5D%2C%22search%22%3A%7B%22value%22%3A%22%20--%20%22%7D%2C%22start%22%3A0%2C%22length%22%3A100%7D&lang=en-US"
+select = '''data[?contains(message, 'MIN') || contains(message2, 'MIN')].{id: DT_RowId, name: name, road: roadwayName, direction: direction, message: message, message2: message2, message3: message3, updated: lastUpdated}'''
+refresh_seconds = 120
+
+[sources.traffic_sign_places]
+label = "Pittsburgh sign positions"
+kind = "json"
+url = "https://www.511pa.com/map/mapIcons/MessageSigns"
+select = '''item2[?location[0] > `40.0` && location[0] < `41.0` && location[1] > `-80.6` && location[1] < `-79.4`].[itemId, location[0], location[1]]'''
+refresh_seconds = 86400
+
+[sources.traffic_incident_list]
+label = "Pittsburgh-area incidents"
+kind = "json"
+url = "https://www.511pa.com/List/GetData/Incidents?query=%7B%22columns%22%3A%5B%5D%2C%22start%22%3A0%2C%22length%22%3A100%7D&lang=en-US"
+select = '''data[?contains(`["Allegheny", "Beaver", "Butler", "Washington", "Westmoreland", "Armstrong"]`, county)].{id: DT_RowId, type: type, road: roadwayName, description: description, county: county, direction: direction, started: startDate, ends: endDate, updated: lastUpdated, closed: isFullClosure, lanes: laneDescription, detour: detourDescription}'''
+refresh_seconds = 60
+
+[sources.traffic_incident_major]
+label = "Incident positions, major roads"
+kind = "json"
+url = "https://www.511pa.com/map/mapIcons/MajorRouteIncident"
+select = "item2[].[itemId, location[0], location[1]]"
+refresh_seconds = 60
+
+[sources.traffic_incident_other]
+label = "Incident positions, other roads"
+kind = "json"
+url = "https://www.511pa.com/map/mapIcons/OtherRouteIncident"
+select = "item2[].[itemId, location[0], location[1]]"
+refresh_seconds = 60
+
+# The drive between home (home_latitude and home_longitude) and work
+# (work_latitude and work_longitude), both ways, from TomTom's Routing API:
+# how long it takes right now with traffic, how long with clear roads, the
+# stretches of it that are jammed (as places along the line), and one other way. The places and tomtom_api_key are set in config.local.toml.
+# The free key allows 2,500 requests a day; two sources every five minutes
+# use under 600. The commute source lays these over the traffic above, so
+# widgets can keep to what is on the way.
+[sources.commute_to_work]
+label = "The drive to work"
+kind = "json"
+url = "https://api.tomtom.com/routing/1/calculateRoute/{home_latitude},{home_longitude}:{work_latitude},{work_longitude}/json?key={tomtom_api_key}&traffic=true&maxAlternatives=1&computeTravelTimeFor=all&instructionsType=text&routeRepresentation=polyline&travelMode=car&sectionType=traffic"
+select = '''{from: [routes[0].legs[0].points[0].longitude, routes[0].legs[0].points[0].latitude], to: [routes[0].legs[-1].points[-1].longitude, routes[0].legs[-1].points[-1].latitude], routes: routes[].{miles: summary.lengthInMeters, seconds: summary.travelTimeInSeconds, clear_seconds: summary.noTrafficTravelTimeInSeconds, delay_seconds: summary.trafficDelayInSeconds, line: legs[].points[].[longitude, latitude], steps: guidance.instructions[].[street, roadNumbers[0], routeOffsetInMeters], jams: sections[?sectionType == 'TRAFFIC' && simpleCategory == 'JAM'].[startPointIndex, endPointIndex, magnitudeOfDelay, delayInSeconds]}}'''
+refresh_seconds = 300
+
+[sources.commute_to_home]
+label = "The drive home"
+kind = "json"
+url = "https://api.tomtom.com/routing/1/calculateRoute/{work_latitude},{work_longitude}:{home_latitude},{home_longitude}/json?key={tomtom_api_key}&traffic=true&maxAlternatives=1&computeTravelTimeFor=all&instructionsType=text&routeRepresentation=polyline&travelMode=car&sectionType=traffic"
+select = '''{from: [routes[0].legs[0].points[0].longitude, routes[0].legs[0].points[0].latitude], to: [routes[0].legs[-1].points[-1].longitude, routes[0].legs[-1].points[-1].latitude], routes: routes[].{miles: summary.lengthInMeters, seconds: summary.travelTimeInSeconds, clear_seconds: summary.noTrafficTravelTimeInSeconds, delay_seconds: summary.trafficDelayInSeconds, line: legs[].points[].[longitude, latitude], steps: guidance.instructions[].[street, roadNumbers[0], routeOffsetInMeters], jams: sections[?sectionType == 'TRAFFIC' && simpleCategory == 'JAM'].[startPointIndex, endPointIndex, magnitudeOfDelay, delayInSeconds]}}'''
+refresh_seconds = 300
+
+[sources.commute]
+type = "combine"
+kind = "pgh_traffic"
+label = "My commute, with Pittsburgh traffic"
+sources = ["traffic_signs", "traffic_sign_places", "traffic_incident_list", "traffic_incident_major", "traffic_incident_other", "commute_to_work", "commute_to_home"]
+select = "{signs: traffic_signs, sign_places: traffic_sign_places, incidents: traffic_incident_list, incident_places: [traffic_incident_major, traffic_incident_other][], to_work: commute_to_work, to_home: commute_to_home}"
+refresh_seconds = 60
+
+[sources.traffic]
+type = "combine"
+kind = "pgh_traffic"
+label = "Pittsburgh traffic (511PA)"
+sources = ["traffic_signs", "traffic_sign_places", "traffic_incident_list", "traffic_incident_major", "traffic_incident_other"]
+select = "{signs: traffic_signs, sign_places: traffic_sign_places, incidents: traffic_incident_list, incident_places: [traffic_incident_major, traffic_incident_other][]}"
+refresh_seconds = 60
 
 # Calendars. Two kinds of source:
 #   calendar_bridge  live, through the Apps Script in
@@ -725,16 +1204,18 @@ days_ahead = 30
 # Email. Read-only, through the Apps Script in tools/google-mail-bridge.gs
 # (mail_bridge_url in config.local.toml). `query` is a Gmail search, exactly as
 # typed into Gmail's search box, and decides what counts as important: here,
-# mail from the last week that Gmail marks important or that you have starred,
-# leaving out promotions, social and forum mail and automatic updates. Only
+# the newest mail, of any age, that Gmail marks important or that you have
+# starred, leaving out promotions, social and forum mail and automatic updates. Only
 # the sender, subject and Gmail's short preview of each are fetched.
+# The search leaves out sign-in and verification codes: Gmail marks them
+# important, and they are no use an hour later.
 [sources.mail]
 type = "mail_bridge"
 kind = "mail"
 label = "Important email"
 url = "{mail_bridge_url}"
-query = "in:inbox newer_than:7d (is:important OR is:starred) -category:promotions -category:social -category:forums -category:updates"
-max_messages = 15
+query = "in:inbox (is:important OR is:starred) -category:promotions -category:social -category:forums -category:updates -subject:(\"login code\" OR \"verification code\" OR \"security code\" OR \"sign-in code\" OR \"one-time\" OR passcode OR verification OR \"verify your\")"
+max_messages = 20
 refresh_seconds = 300
 
 [sources.holidays]
@@ -757,3 +1238,200 @@ repos = []
 scan_dirs = []
 scan_depth = 3
 refresh_seconds = 30
+
+# The computer this server runs on: processor, memory, disks, network and the
+# busiest programs. `services` are checked on this computer only.
+[sources.computer]
+type = "computer"
+kind = "computer"
+label = "This computer"
+services = [{ name = "Speech to text", port = 8011 }]
+refresh_seconds = 5
+
+# Whether the services a developer leans on are up, each from the service's
+# own status page (kind "service_status"). Three kinds of page are read, and
+# `select` turns each into the same shape: {name, url, state, words, parts,
+# troubled, incidents, planned}. `page` is where to send a person to read more
+# when the reply does not say.
+
+[sources.status_claude]
+kind = "service_status"
+label = "Claude"
+url = "https://status.claude.com/api/v2/summary.json"
+select = '''{name: page.name, url: page.url, state: status.indicator, words: status.description, parts: components[?!group_id].{name: name, state: status}, troubled: components[?status != 'operational'][:12].{name: name, state: status}, incidents: incidents[].{name: name, impact: impact, state: status, started: created_at, link: shortlink, updates: incident_updates[:5].{words: body, at: created_at, state: status}}, planned: scheduled_maintenances[:5].{name: name, state: status, starts: scheduled_for, ends: scheduled_until}}'''
+refresh_seconds = 120
+
+[sources.status_openai]
+kind = "service_status"
+label = "OpenAI"
+url = "https://status.openai.com/api/v2/summary.json"
+select = '''{name: page.name, url: page.url, state: status.indicator, words: status.description, parts: components[?!group_id].{name: name, state: status}, troubled: components[?status != 'operational'][:12].{name: name, state: status}, incidents: incidents[].{name: name, impact: impact, state: status, started: created_at, link: shortlink, updates: incident_updates[:5].{words: body, at: created_at, state: status}}, planned: scheduled_maintenances[:5].{name: name, state: status, starts: scheduled_for, ends: scheduled_until}}'''
+refresh_seconds = 120
+
+[sources.status_google_cloud]
+kind = "service_status"
+label = "Google Cloud"
+url = "https://status.cloud.google.com/incidents.json"
+select = '''{name: 'Google Cloud', url: 'https://status.cloud.google.com', incidents: [?!end].{name: external_desc, impact: severity, started: begin, parts: affected_products[:8].title}}'''
+refresh_seconds = 120
+
+[sources.status_mistral]
+kind = "service_status"
+label = "Mistral"
+url = "https://status.mistral.ai/api/v2/summary.json"
+select = '''{name: page.name, url: page.url, state: status.indicator, words: status.description, parts: components[?!group_id].{name: name, state: status}, troubled: components[?status != 'operational'][:12].{name: name, state: status}, incidents: incidents[].{name: name, impact: impact, state: status, started: created_at, link: shortlink, updates: incident_updates[:5].{words: body, at: created_at, state: status}}, planned: scheduled_maintenances[:5].{name: name, state: status, starts: scheduled_for, ends: scheduled_until}}'''
+refresh_seconds = 120
+
+[sources.status_hugging_face]
+kind = "service_status"
+label = "Hugging Face"
+url = "https://status.huggingface.co/index.json"
+page = "https://status.huggingface.co"
+select = '''{name: data.attributes.company_name, state: data.attributes.aggregate_state, parts: included[?type == 'status_page_resource'].{name: attributes.public_name, state: attributes.status, uptime: attributes.availability, days: attributes.status_history[-45:].status}, incidents: included[?type == 'status_report' && attributes.aggregate_state != 'resolved'].{name: attributes.title, state: attributes.aggregate_state, started: attributes.starts_at}}'''
+refresh_seconds = 120
+
+[sources.status_together]
+kind = "service_status"
+label = "Together AI"
+url = "https://status.together.ai/index.json"
+page = "https://status.together.ai"
+select = '''{name: data.attributes.company_name, state: data.attributes.aggregate_state, parts: included[?type == 'status_page_resource'].{name: attributes.public_name, state: attributes.status, uptime: attributes.availability, days: attributes.status_history[-45:].status}, incidents: included[?type == 'status_report' && attributes.aggregate_state != 'resolved'].{name: attributes.title, state: attributes.aggregate_state, started: attributes.starts_at}}'''
+refresh_seconds = 120
+
+[sources.status_groq]
+kind = "service_status"
+label = "Groq"
+url = "https://groqstatus.com/api/v2/summary.json"
+select = '''{name: page.name, url: page.url, state: status.indicator, words: status.description, parts: components[?!group_id].{name: name, state: status}, troubled: components[?status != 'operational'][:12].{name: name, state: status}, incidents: incidents[].{name: name, impact: impact, state: status, started: created_at, link: shortlink, updates: incident_updates[:5].{words: body, at: created_at, state: status}}, planned: scheduled_maintenances[:5].{name: name, state: status, starts: scheduled_for, ends: scheduled_until}}'''
+refresh_seconds = 120
+
+[sources.status_cohere]
+kind = "service_status"
+label = "Cohere"
+url = "https://status.cohere.com/api/v2/summary.json"
+select = '''{name: page.name, url: page.url, state: status.indicator, words: status.description, parts: components[?!group_id].{name: name, state: status}, troubled: components[?status != 'operational'][:12].{name: name, state: status}, incidents: incidents[].{name: name, impact: impact, state: status, started: created_at, link: shortlink, updates: incident_updates[:5].{words: body, at: created_at, state: status}}, planned: scheduled_maintenances[:5].{name: name, state: status, starts: scheduled_for, ends: scheduled_until}}'''
+refresh_seconds = 120
+
+[sources.status_perplexity]
+kind = "service_status"
+label = "Perplexity"
+url = "https://status.perplexity.com/api/v2/summary.json"
+select = '''{name: page.name, url: page.url, state: status.indicator, words: status.description, parts: components[?!group_id].{name: name, state: status}, troubled: components[?status != 'operational'][:12].{name: name, state: status}, incidents: incidents[].{name: name, impact: impact, state: status, started: created_at, link: shortlink, updates: incident_updates[:5].{words: body, at: created_at, state: status}}, planned: scheduled_maintenances[:5].{name: name, state: status, starts: scheduled_for, ends: scheduled_until}}'''
+refresh_seconds = 120
+
+[sources.status_fireworks]
+kind = "service_status"
+label = "Fireworks AI"
+url = "https://status.fireworks.ai/api/v2/summary.json"
+select = '''{name: page.name, url: page.url, state: status.indicator, words: status.description, parts: components[?!group_id].{name: name, state: status}, troubled: components[?status != 'operational'][:12].{name: name, state: status}, incidents: incidents[].{name: name, impact: impact, state: status, started: created_at, link: shortlink, updates: incident_updates[:5].{words: body, at: created_at, state: status}}, planned: scheduled_maintenances[:5].{name: name, state: status, starts: scheduled_for, ends: scheduled_until}}'''
+refresh_seconds = 120
+
+[sources.status_cerebras]
+kind = "service_status"
+label = "Cerebras"
+url = "https://status.cerebras.ai/api/v2/summary.json"
+select = '''{name: page.name, url: page.url, state: status.indicator, words: status.description, parts: components[?!group_id].{name: name, state: status}, troubled: components[?status != 'operational'][:12].{name: name, state: status}, incidents: incidents[].{name: name, impact: impact, state: status, started: created_at, link: shortlink, updates: incident_updates[:5].{words: body, at: created_at, state: status}}, planned: scheduled_maintenances[:5].{name: name, state: status, starts: scheduled_for, ends: scheduled_until}}'''
+refresh_seconds = 120
+
+[sources.status_elevenlabs]
+kind = "service_status"
+label = "ElevenLabs"
+url = "https://status.elevenlabs.io/api/v2/summary.json"
+select = '''{name: page.name, url: page.url, state: status.indicator, words: status.description, parts: components[?!group_id].{name: name, state: status}, troubled: components[?status != 'operational'][:12].{name: name, state: status}, incidents: incidents[].{name: name, impact: impact, state: status, started: created_at, link: shortlink, updates: incident_updates[:5].{words: body, at: created_at, state: status}}, planned: scheduled_maintenances[:5].{name: name, state: status, starts: scheduled_for, ends: scheduled_until}}'''
+refresh_seconds = 120
+
+[sources.status_github]
+kind = "service_status"
+label = "GitHub"
+url = "https://www.githubstatus.com/api/v2/summary.json"
+select = '''{name: page.name, url: page.url, state: status.indicator, words: status.description, parts: components[?!group_id].{name: name, state: status}, troubled: components[?status != 'operational'][:12].{name: name, state: status}, incidents: incidents[].{name: name, impact: impact, state: status, started: created_at, link: shortlink, updates: incident_updates[:5].{words: body, at: created_at, state: status}}, planned: scheduled_maintenances[:5].{name: name, state: status, starts: scheduled_for, ends: scheduled_until}}'''
+refresh_seconds = 120
+
+[sources.status_cursor]
+kind = "service_status"
+label = "Cursor"
+url = "https://status.cursor.com/api/v2/summary.json"
+select = '''{name: page.name, url: page.url, state: status.indicator, words: status.description, parts: components[?!group_id].{name: name, state: status}, troubled: components[?status != 'operational'][:12].{name: name, state: status}, incidents: incidents[].{name: name, impact: impact, state: status, started: created_at, link: shortlink, updates: incident_updates[:5].{words: body, at: created_at, state: status}}, planned: scheduled_maintenances[:5].{name: name, state: status, starts: scheduled_for, ends: scheduled_until}}'''
+refresh_seconds = 120
+
+[sources.status_cloudflare]
+kind = "service_status"
+label = "Cloudflare"
+url = "https://www.cloudflarestatus.com/api/v2/summary.json"
+select = '''{name: page.name, url: page.url, state: status.indicator, words: status.description, parts: components[?!group_id].{name: name, state: status}, troubled: components[?status != 'operational'][:12].{name: name, state: status}, incidents: incidents[].{name: name, impact: impact, state: status, started: created_at, link: shortlink, updates: incident_updates[:5].{words: body, at: created_at, state: status}}, planned: scheduled_maintenances[:5].{name: name, state: status, starts: scheduled_for, ends: scheduled_until}}'''
+refresh_seconds = 120
+
+[sources.status_vercel]
+kind = "service_status"
+label = "Vercel"
+url = "https://www.vercel-status.com/api/v2/summary.json"
+select = '''{name: page.name, url: page.url, state: status.indicator, words: status.description, parts: components[?!group_id].{name: name, state: status}, troubled: components[?status != 'operational'][:12].{name: name, state: status}, incidents: incidents[].{name: name, impact: impact, state: status, started: created_at, link: shortlink, updates: incident_updates[:5].{words: body, at: created_at, state: status}}, planned: scheduled_maintenances[:5].{name: name, state: status, starts: scheduled_for, ends: scheduled_until}}'''
+refresh_seconds = 120
+
+[sources.status_npm]
+kind = "service_status"
+label = "npm"
+url = "https://status.npmjs.org/api/v2/summary.json"
+select = '''{name: page.name, url: page.url, state: status.indicator, words: status.description, parts: components[?!group_id].{name: name, state: status}, troubled: components[?status != 'operational'][:12].{name: name, state: status}, incidents: incidents[].{name: name, impact: impact, state: status, started: created_at, link: shortlink, updates: incident_updates[:5].{words: body, at: created_at, state: status}}, planned: scheduled_maintenances[:5].{name: name, state: status, starts: scheduled_for, ends: scheduled_until}}'''
+refresh_seconds = 120
+
+[sources.status_pypi]
+kind = "service_status"
+label = "PyPI"
+url = "https://status.python.org/api/v2/summary.json"
+select = '''{name: page.name, url: page.url, state: status.indicator, words: status.description, parts: components[?!group_id].{name: name, state: status}, troubled: components[?status != 'operational'][:12].{name: name, state: status}, incidents: incidents[].{name: name, impact: impact, state: status, started: created_at, link: shortlink, updates: incident_updates[:5].{words: body, at: created_at, state: status}}, planned: scheduled_maintenances[:5].{name: name, state: status, starts: scheduled_for, ends: scheduled_until}}'''
+refresh_seconds = 120
+
+[sources.status_docker]
+kind = "service_status"
+label = "Docker"
+url = "https://www.dockerstatus.com/api/v2/summary.json"
+select = '''{name: page.name, url: page.url, state: status.indicator, words: status.description, parts: components[?!group_id].{name: name, state: status}, troubled: components[?status != 'operational'][:12].{name: name, state: status}, incidents: incidents[].{name: name, impact: impact, state: status, started: created_at, link: shortlink, updates: incident_updates[:5].{words: body, at: created_at, state: status}}, planned: scheduled_maintenances[:5].{name: name, state: status, starts: scheduled_for, ends: scheduled_until}}'''
+refresh_seconds = 120
+
+[sources.status_tailscale]
+kind = "service_status"
+label = "Tailscale"
+url = "https://status.tailscale.com/api/v2/summary.json"
+select = '''{name: page.name, url: page.url, state: status.indicator, words: status.description, parts: components[?!group_id].{name: name, state: status}, troubled: components[?status != 'operational'][:12].{name: name, state: status}, incidents: incidents[].{name: name, impact: impact, state: status, started: created_at, link: shortlink, updates: incident_updates[:5].{words: body, at: created_at, state: status}}, planned: scheduled_maintenances[:5].{name: name, state: status, starts: scheduled_for, ends: scheduled_until}}'''
+refresh_seconds = 120
+
+# Pokemon Champions ranked doubles, from championsbattledata.com: the game's
+# own battle data, collected daily. Free, no key, no fixed limit; they ask for
+# their name beside the data and that it is not hammered. The widgets are in
+# client/widgets/champions.js.
+
+# Every Pokemon in order of use. The widget sends a season ("Current", or one
+# from `seasons`, such as the one before, to see who has moved).
+[sources.champions_ranks]
+kind = "champions_ranks"
+label = "Pokemon Champions doubles ranking"
+client_variables = ["champions_season"]
+url = "https://championsbattledata.com/api/rankings?format=Doubles&season={champions_season}"
+select = "{season: season, seasons: seasons, ranks: rankings[].{position: position, name: name, id: showdownId}}"
+refresh_seconds = 3600
+
+# What players run on one Pokemon: moves, items, abilities, natures, stat
+# points and teammates, each most used first. The widget sends its name.
+[sources.champions_pokemon]
+client_variables = ["champions_name"]
+url = "https://championsbattledata.com/api/battle/Doubles/{champions_name}"
+select = "{name: pokemon, rows: rows[].{kind: category, name: name, share: percentage_value, up: stat_up, down: stat_down, points: [hp_points, attack_points, defense_points, sp_atk_points, sp_def_points, speed_points]}}"
+refresh_seconds = 3600
+
+# One Pokemon's types and base stats, a row for each of its forms.
+[sources.champions_forms]
+client_variables = ["champions_name"]
+url = "https://championsbattledata.com/api/metadata/{champions_name}"
+select = "{name: pokemon, forms: rows[].{name: saved_name, form: form, types: types, abilities: abilities, stats: [hp, atk, def, spa, spd, spe]}}"
+refresh_seconds = 86400
+
+# One Pokemon's rank on each day this data has been collected, season by
+# season, for the chart on its page. The reply is large (a few megabytes
+# before it is cut down), so it is asked for only when a page is opened and
+# kept for hours.
+[sources.champions_history]
+client_variables = ["champions_name"]
+url = "https://championsbattledata.com/api/pokemon/{champions_name}?format=Doubles"
+select = "{name: name, seasons: values(summary.dailyBattleSummary)[].{days: keys(@), ranks: values(@)[].Doubles.position}}"
+refresh_seconds = 21600

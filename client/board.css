@@ -11,6 +11,21 @@
   padding: 1rem;
 }
 
+/* A layout split over tabs: their titles along the top, and the grid under
+   them. */
+#tabs {
+  display: flex;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 3.2rem;
+  padding: 0.8rem 1rem 0;
+}
+
+.tabbed #grid {
+  height: calc(100% - 3.2rem);
+  padding-top: 0.6rem;
+}
+
 button {
   color: inherit;
   font: inherit;
@@ -106,6 +121,13 @@ button {
 .list-row:first-child {
   border-top: 0;
   padding-top: 0;
+}
+
+/* The row for whatever is picked on this dashboard (see pick() in board.js). */
+.list-row.picked {
+  box-shadow: inset 3px 0 0 var(--accent);
+  padding-left: 0.7rem;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
 }
 
 button.list-row {
@@ -316,6 +338,107 @@ button.list-row:active {
   background: var(--surface);
 }
 
+/* The dashboards in their order, each dragged by its handle. */
+.order-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  width: 100%;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.order-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding-right: 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--mantle);
+  transition: transform 0.14s ease-out;
+}
+
+.order-row.here {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+}
+
+.order-row.dragging {
+  position: relative;
+  z-index: 1;
+  border-color: var(--accent);
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--crust) 60%, transparent);
+  transition: none;
+}
+
+.order-handle {
+  display: grid;
+  place-items: center;
+  width: 2.8rem;
+  height: 2.6rem;
+  color: var(--muted);
+  cursor: grab;
+  touch-action: none;
+}
+
+.order-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* The list of alerts: each with what it is for and how loudly it is raised. */
+.alert-board {
+  color: var(--accent);
+  font-size: 0.8rem;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.alert-row {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 0.4rem 0.8rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--mantle);
+}
+
+@media (max-width: 520px) {
+  .alert-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.alert-words {
+  display: grid;
+  gap: 0.15rem;
+  min-width: 0;
+}
+
+.alert-problem {
+  color: var(--red);
+  font-size: 0.8rem;
+}
+
+.alert-buttons {
+  display: flex;
+  grid-column: 1 / -1;
+  gap: 0.5rem;
+}
+
+.button.quiet {
+  padding: 0.25rem 0.7rem;
+  border-color: transparent;
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
 #sheet.wide .sheet-panel {
   width: min(100%, 52rem);
 }
@@ -503,6 +626,10 @@ button.list-row:active {
     height: auto;
   }
 
+  .tabbed #grid {
+    height: auto;
+  }
+
   .widget {
     flex: none;
     height: calc(var(--rows) * 5.5rem);
@@ -553,7 +680,10 @@ button.list-row:active {
 
 /* ---- Look and motion ---- */
 
-/* A slow-drifting glow behind the widgets, in two of the flavour's colours. */
+/* A glow behind the widgets, in two of the flavour's colours. It holds still:
+   it used to drift, and on the tablet that one endless animation of a layer
+   larger than the screen cost more than everything else put together (stalls
+   of a quarter of a second, several a second, with a dozen dashboards open). */
 body {
   --glow-a: color-mix(in srgb, var(--mauve) 20%, transparent);
   --glow-b: color-mix(in srgb, var(--blue) 18%, transparent);
@@ -567,13 +697,7 @@ body::before {
   background:
     radial-gradient(38% 42% at 24% 28%, var(--glow-a), transparent 70%),
     radial-gradient(42% 46% at 78% 72%, var(--glow-b), transparent 70%);
-  animation: drift 36s ease-in-out infinite alternate;
   pointer-events: none;
-}
-
-@keyframes drift {
-  from { transform: translate(-4%, -3%) rotate(0deg) scale(1); }
-  to { transform: translate(5%, 4%) rotate(14deg) scale(1.12); }
 }
 
 .widget {
@@ -690,11 +814,14 @@ button.list-row:active,
   font-size: 0.9rem;
 }
 
-/* When a widget's data was last refreshed: small, in the bottom margin. */
+/* When a widget's data was last refreshed: small, on a line of its own
+   under the widget's content, with a gap above it so that a row cut off by
+   the bottom of the content is not read as running into it. It reaches into
+   the widget's bottom margin, so it costs the content little height. */
 .widget-stamp {
-  position: absolute;
-  right: 1.1rem;
-  bottom: 0.2rem;
+  flex: none;
+  align-self: flex-end;
+  margin: 0.35rem 0 -0.55rem;
   color: var(--muted);
   font-size: 0.62rem;
   opacity: 0.75;
@@ -725,6 +852,12 @@ button.list-row:active,
 .kit-number {
   font-variant-numeric: tabular-nums;
   transition: color 0.9s ease-out;
+  /* The rolling number keeps half a letter's width of room either side of
+     itself, for a digit that comes or goes to fade through. At the right
+     edge of a widget that room stuck out past it, and the whole widget
+     could be slid sideways by that much. Cut off at the sides, where it
+     only costs that fade; digits still roll and fade up and down. */
+  overflow-x: clip;
 }
 
 .kit-number.kit-up {
@@ -761,10 +894,54 @@ button.list-row:active,
 
 /* A chart fills whatever box the widget gives it. */
 .kit-chart {
+  position: relative;
   flex: 1;
   width: 100%;
   min-height: 0;
   overflow: hidden;
+}
+
+/* The line a finger moves across a chart, and what it reads there. */
+.kit-chart .u-hz .u-cursor-x {
+  border-right: 1px solid var(--muted);
+}
+
+.kit-chart-reading {
+  position: absolute;
+  top: 0.4rem;
+  z-index: 2;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: color-mix(in srgb, var(--crust) 92%, transparent);
+  font-size: 0.9rem;
+  line-height: 1.5;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.kit-chart-when {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.kit-chart-value {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.kit-chart-value strong {
+  margin-left: auto;
+  padding-left: 1rem;
+  font-weight: 600;
+}
+
+.kit-chart-mark {
+  flex: none;
+  width: 0.6rem;
+  height: 0.6rem;
+  border-radius: 50%;
 }
 
 /* Before a widget has drawn anything: a soft shimmer where its content will
@@ -809,23 +986,6 @@ button.list-row:active,
   opacity: 0.6;
 }
 
-/* A widget growing to fill the screen, or shrinking back. */
-::view-transition-group(resizing-widget) {
-  animation-duration: 0.28s;
-  animation-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-
-::view-transition-old(resizing-widget),
-::view-transition-new(resizing-widget) {
-  height: 100%;
-  object-fit: cover;
-}
-
-::view-transition-old(root),
-::view-transition-new(root) {
-  animation-duration: 0.2s;
-}
-
 @media (prefers-reduced-motion: reduce) {
   .widget-body:empty::before,
   .widget.noticed {
@@ -835,4 +995,144 @@ button.list-row:active,
   .kit-number {
     transition: none;
   }
+}
+
+/* A page of detail over a maximised widget: Back, a title, and the detail. */
+
+.widget-detail {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  padding: 1.1rem 1.6rem 1.4rem;
+  border-radius: inherit;
+  background: var(--surface);
+  animation: detail-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+@keyframes detail-in {
+  from { opacity: 0; transform: translateX(1.2rem); }
+}
+
+.detail-header {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin: 0 3rem 1rem 0;
+}
+
+.detail-header h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 1.25rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.detail-content {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  font-size: 1rem;
+  line-height: 1.45;
+}
+
+.detail-content > * + * {
+  margin-top: 1rem;
+}
+
+/* A row of choices, one picked. */
+
+.choice {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.2rem;
+  padding: 0.2rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.choice-option {
+  /* Tall enough for a fingertip. */
+  min-height: 36px;
+  padding: 0.35rem 0.9rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  color: var(--muted);
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+.choice-option[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+  font-weight: 600;
+}
+
+/* Facts side by side, a small label over each value. */
+
+.facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.9rem 1.2rem;
+}
+
+.fact-label {
+  color: var(--muted);
+  font-size: 0.78rem;
+}
+
+.fact-value {
+  font-size: 1.15rem;
+  font-weight: 500;
+}
+
+/* On a drawing only: how much of what is showing answers a tap. */
+
+.rehearsal-note {
+  position: fixed;
+  left: 50%;
+  bottom: 0.3rem;
+  z-index: 20;
+  padding: 0.2rem 0.8rem;
+  border-radius: 999px;
+  background: var(--crust);
+  color: var(--muted);
+  font-size: 0.75rem;
+  transform: translateX(-50%);
+}
+
+.choice {
+  align-self: flex-start;
+  width: fit-content;
+  max-width: 100%;
+}
+
+/* A map from the kit: it fills whatever box the widget gives it. */
+.kit-map {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  border-radius: 0.8rem;
+  background: var(--base);
+}
+
+/* The credit the map's makers ask for, kept small and in the flavour's colours. */
+.kit-map .maplibregl-ctrl.maplibregl-ctrl-attrib {
+  background: color-mix(in srgb, var(--text) 55%, transparent);
+  opacity: 0.6;
+  color: var(--base);
+  font: 0.6rem Inter, system-ui, sans-serif;
+}
+
+.kit-map .maplibregl-ctrl-attrib a {
+  color: inherit;
 }

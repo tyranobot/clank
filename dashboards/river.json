@@ -1,0 +1,28 @@
+{
+  "title": "Rivers",
+  "flavor": "mocha",
+  "widgets": [
+    {
+      "id": "map",
+      "type": "river-map",
+      "x": 0,
+      "y": 0,
+      "w": 7,
+      "h": 8,
+      "settings": { "river": "all", "source": "river_boats", "labels": true },
+      "portraitOrder": 1,
+      "portraitRows": 5
+    },
+    {
+      "id": "boats",
+      "type": "river-boats",
+      "x": 7,
+      "y": 0,
+      "w": 5,
+      "h": 8,
+      "settings": { "river": "all", "source": "river_boats", "count": 12 },
+      "portraitOrder": 2,
+      "portraitRows": 4
+    }
+  ]
+}

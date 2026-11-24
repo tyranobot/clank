@@ -1,0 +1,107 @@
+/* The panel Clank's Android app lays over another app (a game): one tab of a
+   dashboard, with a line at the top for what Clank is doing and saying. */
+
+html,
+body {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  -webkit-tap-highlight-color: transparent;
+  display: flex;
+  flex-direction: column;
+  background: var(--base);
+  color: var(--text);
+  font-family: Inter, system-ui, sans-serif;
+}
+
+header {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.5rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+}
+
+#said {
+  flex: 1;
+  min-width: 0;
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+
+#said.busy {
+  color: var(--muted);
+}
+
+/* Which dashboard the panel shows: a button that opens a list drawn in the
+   page. Not a <select>, whose list Android shows in a window of its own:
+   over another app that window counted as this app coming to the front, and
+   the panel was taken away while a person was choosing. */
+#which {
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+#which::after {
+  content: "";
+  display: inline-block;
+  margin-left: 0.5rem;
+  border: 0.3rem solid transparent;
+  border-top-color: currentColor;
+  border-bottom: 0;
+  vertical-align: middle;
+}
+
+#choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(8.5rem, 1fr));
+  gap: 0.4rem;
+  padding: 0.6rem 0.7rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--mantle);
+}
+
+/* Shut until the button is tapped: without this the grid above would show
+   it even while it is marked hidden. */
+#choices[hidden] {
+  display: none;
+}
+
+#choices button {
+  padding: 0.6rem 0.7rem;
+  border: 1px solid var(--line);
+  border-radius: 0.7rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.9rem;
+  text-align: left;
+}
+
+#choices button[aria-current="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+header button {
+  flex: none;
+  padding: 0.45rem 0.9rem;
+  border: 1px solid var(--line);
+  border-radius: 2rem;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.85rem;
+}
+
+iframe {
+  flex: 1;
+  width: 100%;
+  border: 0;
+}

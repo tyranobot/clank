@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Clank, over another app</title>
+    <link rel="stylesheet" href="/client/type.css" />
+    <link rel="stylesheet" href="/client/palette.css" />
+    <link rel="stylesheet" href="/client/overlay.css" />
+  </head>
+  <body>
+    <header>
+      <button id="which" type="button" hidden aria-haspopup="true" aria-expanded="false"></button>
+      <div id="said">Clank</div>
+      <button id="again" type="button" hidden>Scout again</button>
+      <button id="close" type="button">Close</button>
+    </header>
+    <div id="choices" hidden></div>
+    <iframe id="board" title="The dashboard"></iframe>
+    <script src="/client/overlay.js"></script>
+  </body>
+</html>

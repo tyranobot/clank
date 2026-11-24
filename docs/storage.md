@@ -9,17 +9,26 @@ The short version: **nothing Clank writes may grow without a limit that is writt
 | What | Where | Size now | What bounds it |
 |---|---|---|---|
 | Live source data | Memory only | A few MB | One copy per source; never written to disk. A new fetch replaces the old one |
+| Boats heard on an AIS Stream source | Memory only | Small | At most 500 per source (`MAX_VESSELS` in `providers/ais_stream.py`), each dropped after `keep_minutes` of silence; the connection closes when nobody has read it for three minutes |
 | Copies fetched with a display's own values (a location, a stock symbol) | Memory only | Small | The most recent 100 that no display is watching; `MAX_VALUE_SLOTS` in `sources.py` |
 | Sources marked `persist` (APIs that charge) | `.cache/<source>.json` | Under 1 MB | One file per source, overwritten |
 | Server and speech-to-text logs | `.cache/logs/*.log` | Under 1 MB | Routine requests are not logged at all. A log over 10 MB is cut to its newest 1 MB, daily |
 | Wake phrase debug recordings | `.cache/logs/wake-*.wav` | None unless debugging | One 1 MB file per display, overwritten, and deleted after 2 days |
 | Save points for undo | `.cache/savepoints/` | 2 MB | The newest 30; `KEEP` in `savepoints.py` |
+| The load of this computer, for the Computer dashboard's charts | Memory only | Small | The last 60 samples and 240 half-minute averages (two hours); `RECENT_SAMPLES` and `HISTORY_POINTS` in `providers/computer.py` |
+| What drawings found wrong, and how dashboards run on each display | Memory only | Small | The latest for 60 dashboards, 30 findings of 300 characters each, and for 80 pairs of display and dashboard; `CHECKS_KEPT` and `PACE_KEPT` in `server.py` |
+| The order of the dashboards | `dashboards/.order.json` | Under 1 KB | Only the names of dashboards that exist, once each; `write_order` in `dashboards.py` |
+| Whether alerts are paused | `dashboards/.alerts.json` | Under 100 bytes | One fixed key; `pause` in `alerts.py`. A layout holds at most 12 alerts (`MAX_ALERTS`), inside its own size limit |
+| Alerts raised, and what each rule last saw | Memory only | Small | The last 30 raised, open ones dropped after 12 hours, 500 remembered items per rule; `RECENT_KEPT`, `OPEN_SECONDS` and `KNOWN_KEPT` in `alerts.py` |
 | Trashed dashboards | `dashboards/.trash/` | A few KB | Deleted for good after 30 days |
 | The conversation in progress | `.cache/voice-session.json` | A few KB | At most 40 exchanges of 4,000 characters; emptied when the conversation ends, half an hour after its last exchange |
 | The Spotify sign-in | `.cache/spotify-account.json` | Under 1 KB | One file, overwritten when the token is renewed |
 | Alarms | `.cache/alarms.json` | A few KB | At most 50; finished ones are removed |
 | The headless browser's profiles | `.cache/screen-browser/`, `preview-browser/` | 12 MB | Emptied when either passes 200 MB |
 | Screen picture, screen report, server status, preview | Beside the config | 2 MB | One file each, overwritten |
+| Pictures from Clank's last watch of the game on the tablet | `game-look-<n>.jpg` beside the config | About 6 MB | At most 24 of 2 MB each, and the last watch's are deleted as the next begins; `PICTURES_KEPT` and `PICTURE_BYTES` in `tablet_tools.py` |
+| What a dashboard's widgets keep, and what a person has put in them | `dashboards/<name>.local.json`, not tracked | A few KB | One file per layout, overwritten; at most 512 KB (`MAX_LAYOUT_BYTES` in `dashboards.py`), and each widget caps what it adds. Goes to the trash with its dashboard |
+| Pokemon Champions battles recorded on the battle widget | Its `battles` setting, in the dashboard's companion file | A few KB | The newest 200 (`BATTLES_KEPT` in `client/widgets/champions.js`), each a date, a result, a team's name and up to fourteen names; the layout file has its own size limit |
 | Clank's notes | `clank-notes.md` | A few KB | He is shown only the first 4,000 characters, so there is no use in it growing |
 | Voice and wake models | `.cache/kokoro/`, `.cache/wake/`, `models/` | 360 MB | Fixed |
 | Libraries and fonts for the display | `client/vendor/` | 1.4 MB (2,400 small icon files) | Fixed; tracked in the repository |

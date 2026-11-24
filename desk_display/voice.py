@@ -67,8 +67,13 @@ ACTIVITIES = {
     "mcp__workshop__delete_dashboard": "Removing a dashboard",
     "mcp__workshop__list_save_points": "Finding an earlier version",
     "mcp__workshop__restore_save_point": "Putting it back as it was",
+    "mcp__workshop__display_ready": "Checking it is on screen",
+    "mcp__workshop__probe_page": "Reading a web page",
+    "mcp__workshop__order_dashboards": "Putting the dashboards in order",
+    "mcp__workshop__try_alert": "Trying an alert",
+    "mcp__workshop__mcp_servers": "Checking which services I know",
     "mcp__workshop__mcp_list_tools": "Looking over a data service",
-    "mcp__workshop__mcp_call_tool": "Trying a data service",
+    "mcp__workshop__mcp_call_tool": "Asking a data service",
     "mcp__calendar__list_events": "Checking your calendar",
     "mcp__calendar__create_event": "Adding to your calendar",
     "mcp__calendar__update_event": "Changing your calendar",
@@ -91,6 +96,21 @@ ACTIVITIES = {
     "mcp__tablet__list_apps": "Looking at the tablet's apps",
     "mcp__tablet__open_app": "Opening an app",
     "mcp__tablet__open_link": "Opening a link",
+    "mcp__tablet__link_apps": "Checking which app takes a link",
+    "mcp__tablet__search_app": "Searching in an app",
+    "mcp__tablet__look_in_app": "Looking at the app",
+    "mcp__tablet__come_back": "Coming back to the display",
+    "mcp__tablet__tap_in_app": "Pressing something in the app",
+    "mcp__tablet__type_in_app": "Typing in the app",
+    "mcp__tablet__scroll_in_app": "Scrolling the app",
+    "mcp__tablet__back_in_app": "Going back in the app",
+    "mcp__tablet__watch_game": "Watching the game",
+    "mcp__tablet__open_game": "Opening the game",
+    "mcp__tablet__battle_opponent": "Putting the opponent on the dashboard",
+    "mcp__tablet__battle_plan": "Putting the plan on the dashboard",
+    "mcp__tablet__look_at_game": "Looking at the game",
+    "mcp__tablet__press_in_game": "Pressing in the game",
+    "mcp__tablet__slide_in_game": "Scrolling in the game",
 }
 # Files whose names mean more said another way.
 FILE_NAMES = {
@@ -292,7 +312,9 @@ class VoiceAssistant:
                 }
         return servers
 
-    def with_context(self, text: str, dashboard: str | None, typed: bool = False) -> str:
+    def with_context(
+        self, text: str, dashboard: str | None, typed: bool = False, quiet: bool = False
+    ) -> str:
         """What was said, preceded by what Claude should know about this moment.
 
         This goes in the message rather than the system prompt because a resumed
@@ -307,6 +329,11 @@ class VoiceAssistant:
                 " This request was typed, not spoken, and your reply will be shown on"
                 " screen and not said aloud; the person cannot talk or listen just now."
             )
+        elif quiet:
+            context += (
+                " The person has turned your voice off on this display: your reply will"
+                " be read on screen, not heard."
+            )
         # A new conversation starts with the notes kept from earlier ones.
         notes = self.read_notes() if self.session_id is None else ""
         if notes:
@@ -315,14 +342,14 @@ class VoiceAssistant:
         return f"[{context}]\n\n{text}"
 
     async def ask(
-        self, text: str, dashboard: str | None, typed: bool = False
+        self, text: str, dashboard: str | None, typed: bool = False, quiet: bool = False
     ) -> AsyncIterator[tuple[str, str]]:
         """Claude's reply to `text`, as it happens: ("text", a piece of the
         reply as it is written) and ("activity", what he has started doing,
         in a few words) each time he uses a tool."""
         settings = self.settings
         command = [
-            "claude", "-p", self.with_context(text, dashboard, typed),
+            "claude", "-p", self.with_context(text, dashboard, typed, quiet),
             "--model", settings.brain_model,
             "--append-system-prompt", settings.system_prompt,
             "--strict-mcp-config",
@@ -414,6 +441,7 @@ class VoiceAssistant:
         dashboard: str | None = None,
         must_hear: re.Pattern | None = None,
         typed: str | None = None,
+        quiet: bool = False,
     ) -> AsyncIterator[dict]:
         """The events of `turn`, with a "working" event whenever it has been quiet
         for a while. Closing this stream stops the turn, Claude included, so
@@ -422,7 +450,7 @@ class VoiceAssistant:
 
         async def run() -> None:
             try:
-                async for event in self.turn(recording, dashboard, must_hear, typed):
+                async for event in self.turn(recording, dashboard, must_hear, typed, quiet):
                     events.put_nowait(event)
             finally:
                 events.put_nowait(None)
@@ -447,6 +475,7 @@ class VoiceAssistant:
         dashboard: str | None = None,
         must_hear: re.Pattern | None = None,
         typed: str | None = None,
+        quiet: bool = False,
     ) -> AsyncIterator[dict]:
         """Events for one exchange: transcript, text deltas, audio per sentence, done.
 
@@ -454,7 +483,9 @@ class VoiceAssistant:
         `must_hear`, words that do not match it end the turn with a single
         "nothing" event and Claude is never asked. With `typed`, those words
         are the request, the recording is ignored, and the reply is not
-        spoken: no audio events are sent.
+        spoken: no audio events are sent. With `quiet` (the display has his
+        voice turned off) the request is still heard, and the reply is not
+        spoken either.
         """
         async with self.lock:
             try:
@@ -475,21 +506,22 @@ class VoiceAssistant:
                 pending = ""
                 reply = ""
                 steps = 0
-                async for kind, delta in self.ask(heard, dashboard, typed is not None):
+                silent = typed is not None or quiet
+                async for kind, delta in self.ask(heard, dashboard, typed is not None, quiet):
                     if kind == "activity":
                         steps += 1
                         yield {"type": "activity", "text": delta, "step": steps}
                         continue
                     reply += delta
                     yield {"type": "text", "delta": delta}
-                    if typed is not None:
+                    if silent:
                         continue
                     sentences, pending = split_sentences(pending + delta)
                     for sentence in sentences:
                         event = await self.speech_event(sentence)
                         if event:
                             yield event
-                event = await self.speech_event(pending)
+                event = None if silent else await self.speech_event(pending)
                 if event:
                     yield event
                 self.last_turn_at = time.time()

@@ -16,6 +16,7 @@ const HOLD_SLOP_PX = 12;
 // How often a dashboard checks whether what it shows has changed, and how much
 // of each widget's text it reports.
 const SCREEN_REPORT_MS = 3000;
+const FIRST_REPORT_MS = 1200;
 const SCREEN_REPORT_TEXT = 400;
 // How many rows a list widget may show once it fills the screen.
 const MAXIMIZED_COUNT = 50;
@@ -34,6 +35,13 @@ const FLAVORS = [
   ["latte", "Latte (light)"],
 ];
 
+// Which version of the dashboards' files this page was built from (the server
+// puts it on this script's address), so the server can tell Clank whether a
+// display has taken his latest change.
+const codeVersion = new URL(document.currentScript.src).searchParams.get("c") ?? "";
+// When this page last took a layout from the server.
+let layoutTakenAt = 0;
+
 const byId = (id) => document.getElementById(id);
 const boardName = new URLSearchParams(location.search).get("name");
 const boardUrl = `/api/dashboards/${encodeURIComponent(boardName)}`;
@@ -49,6 +57,143 @@ let saveTimer = null;
 let toastTimer = null;
 let sourcesPromise = null;
 
+// ---- Tabs, values and what is picked ----
+//
+// A layout may split its widgets over tabs: `tabs` lists their titles and
+// each widget names its own with `tab` (none means the first). A tab may be
+// { title, when } to open by itself when something is so (see followMoment).
+//
+// A layout may also carry `values`, such as { "team": "PIT" }. "{team}" in any
+// widget's settings is filled with it, so one layout serves any team, and a
+// widget reads it with picked("team"). pick() changes what is picked while the
+// dashboard is open, for every widget that reads it; nothing is saved.
+let currentTab = 0;
+// When a person last chose a tab by hand, which the moment does not overrule
+// for a while.
+let tabChosenAt = 0;
+const HAND_PICK_HOLDS_MS = 10 * 60000;
+const FOLLOW_EVERY_MS = 60000;
+const MAX_PICK_LENGTH = 200;
+const PLACEHOLDER = /\{([a-z][a-z0-9_]*)\}/g;
+const picks = new Map(); // topic -> what is picked, over the layout's own value
+
+function tabList() {
+  const tabs = Array.isArray(layout.tabs) ? layout.tabs : [];
+  return tabs.map((tab) => (typeof tab === "string" ? { title: tab } : tab)).filter((tab) => tab?.title);
+}
+
+function tabOf(widget) {
+  return Math.max(tabList().findIndex((tab) => tab.title === widget.tab), 0);
+}
+
+// The widgets of the tab in view: all of them where there are no tabs.
+function shownWidgets() {
+  return tabList().length > 1 ? layout.widgets.filter((widget) => tabOf(widget) === currentTab) : layout.widgets;
+}
+
+function valueOf(topic) {
+  return picks.has(topic) ? picks.get(topic) : layout.values?.[topic] ?? null;
+}
+
+// Fill "{name}" in text with the layout's value of that name. Only names the
+// layout declares are filled, so braces that mean something else are left be.
+function fillValues(text, instance) {
+  if (typeof text !== "string" || !layout.values) return text;
+  return text.replace(PLACEHOLDER, (whole, name) => {
+    if (!(name in layout.values)) return whole;
+    instance?.fills.add(name);
+    return String(valueOf(name) ?? "");
+  });
+}
+
+function setPick(topic, value) {
+  const next = value === null || value === undefined ? null : String(value).slice(0, MAX_PICK_LENGTH);
+  if (next === null) picks.delete(topic);
+  else picks.set(topic, next);
+  for (const instance of [...instances.values()]) {
+    // A widget whose settings were filled with it starts again; one that
+    // only reads it is drawn again.
+    if (instance.fills.has(topic)) remount(instance.widget);
+    else if (instance.topics.has(topic)) instance.tasks.forEach((entry) => entry.run());
+  }
+}
+
+// Swipe to another dashboard, or arrive at this one, with a widget filling
+// the screen, a tab open or things picked.
+function goTo(name, options = {}) {
+  const message = { type: "show", name, widget: options.widget, tab: options.tab, values: options.values };
+  if (!name || name === boardName) return arrive(message);
+  if (window.parent === window) return toast("Other dashboards are only there on the display itself.");
+  window.parent.postMessage(message, location.origin);
+}
+
+function arrive({ widget, tab, values }) {
+  if (values && typeof values === "object") {
+    for (const [topic, value] of Object.entries(values)) if (valueOf(topic) !== String(value)) setPick(topic, value);
+  }
+  if (tab !== undefined && tab !== null) showTab(tab, true);
+  if (typeof widget === "string" && !editing && maximizedId !== widget) {
+    if (maximizedId !== null) restoreWidget();
+    maximizeWidget(widget);
+  }
+}
+
+function showTab(which, byPerson = false) {
+  const tabs = tabList();
+  const at = typeof which === "number" ? which : tabs.findIndex((tab) => tab.title === which);
+  if (at < 0 || at >= tabs.length) return;
+  if (byPerson) tabChosenAt = Date.now();
+  if (at === currentTab) return;
+  maximizedId = null;
+  currentTab = at;
+  applyLayout(layout);
+}
+
+function drawTabs() {
+  const tabs = tabList();
+  const shown = tabs.length > 1;
+  byId("tabs").hidden = !shown;
+  document.body.classList.toggle("tabbed", shown);
+  currentTab = shown ? Math.min(currentTab, tabs.length - 1) : 0;
+  if (shown) byId("tabs").replaceChildren(choice(tabs.map((tab, at) => [at, tab.title]), currentTab, (at) => showTab(at, true)));
+}
+
+// Whether a tab's `when` is so: { source, path, is | above | below }. `path`
+// is a dotted way into the source's data ("events.0.status.type.state"). With
+// none of is, above or below, it is so when there is anything there at all.
+function holds(when, data) {
+  let value = data;
+  for (const key of String(when.path ?? "").split(".").filter(Boolean)) value = value?.[key];
+  if ("is" in when) return String(value) === String(when.is);
+  if ("above" in when) return Number(value) > when.above;
+  if ("below" in when) return Number(value) < when.below;
+  return value !== undefined && value !== null && value !== false && value !== "" && !(Array.isArray(value) && !value.length);
+}
+
+// Open the first tab whose `when` is so (game day, a storm warning), and go
+// back to the first tab with no `when` once none is. It acts only when the
+// answer changes, and never within a while of a person choosing a tab.
+let momentTab = null;
+
+async function followMoment() {
+  const tabs = tabList();
+  if (editing || !tabs.some((tab) => tab.when?.source)) return;
+  let chosen = Math.max(tabs.findIndex((tab) => !tab.when), 0);
+  for (const [at, tab] of tabs.entries()) {
+    if (!tab.when?.source) continue;
+    const entry = await heldSource(tab.when.source, tab.when.values).catch(() => null);
+    if (entry && holds(tab.when, entry.data)) {
+      chosen = at;
+      break;
+    }
+  }
+  if (chosen === momentTab) return;
+  momentTab = chosen;
+  if (Date.now() - tabChosenAt >= HAND_PICK_HOLDS_MS) showTab(chosen);
+}
+
+setInterval(() => isOnScreen() && followMoment(), FOLLOW_EVERY_MS);
+
 // Add a widget type. `definition` has:
 //   name, description         shown in the "Add widget" picker
 //   accent                    optional colour for the widget's highlights
@@ -59,6 +204,11 @@ let sourcesPromise = null;
 //                             textarea, number, toggle, select (options), datetime,
 //                             source (kind), sources (kind, pick several) and
 //                             hidden (state the widget keeps; no form field).
+//                             A hidden field, and any field with
+//                             personal: true (what a person puts in that is
+//                             theirs: a team, a league), is saved in the
+//                             dashboard's companion file, <name>.local.json,
+//                             which git does not track, and not in the layout.
 //   styles                    optional CSS text for the widget
 //   render(context)           draws into context.body. The context also offers:
 //       settings              current settings with defaults filled in
@@ -70,15 +220,41 @@ let sourcesPromise = null;
 //       refresh(seconds, fn)  run fn now and on a timer, paused while off screen
 //       every(ms, fn)         run fn now and on a timer that never pauses
 //       save(patch)           persist changes to this widget's settings
-//       expand(title, build)  open a detail sheet; build(content, close)
+//       detail(title, build, options)   open a page of detail over the widget
+//                             while it fills the screen, with a Back button:
+//                             what a tap on a row, a game or a day leads to.
+//                             build(content, close) fills it and may be async
+//                             and may open a further page. With { live: true }
+//                             build runs again each time the widget redraws,
+//                             so read the data inside build with load()
+//       expand(title, build)  the same as detail(); kept for older widgets
+//       ask(text)             hand Clank a request, as if it had been typed:
+//                             for a button that needs him ("Put this game on")
+//       open(url)             open a web link outside the display
+//       picked(topic)         what is picked on this dashboard under a name of
+//                             your choosing ("boat", "team"), or null. Read it
+//                             inside refresh(): the widget is drawn again
+//                             whenever it changes
+//       pick(topic, value)    pick something for every widget here that reads
+//                             that topic (the map marks it, the list scrolls to
+//                             it); null puts it back
+//       go(dashboard, { widget, tab, values })   swipe to another dashboard
+//                             (null for this one), optionally with one widget
+//                             filling the screen, a tab open, and things
+//                             picked there
+//       here(type)            the id of a widget of that type on this
+//                             dashboard, or null: whether there is a map here
+//                             to show something on
 //       setTitle(text)        change the heading (unless the user set their own)
 //       sources(kind)         promise of the configured sources of that kind
 //       action(source, name, params)   run a source action on the server
 //       toast(text)           show a short message
+// Anyone may also call listRow, actionButton, choice and facts, below.
 //       number(key, value, options)   a number that rolls to its new value
 //       chart(key, data)      a time chart that updates in place
+//       map(key, options)     a real map, with lines and marks laid on it
 //       notice()              a brief glow round the widget: something happened
-//                             (those three are the kit: see client/kit.js, which
+//                             (those four are the kit: see client/kit.js, which
 //                             also gives every widget icon() and sparkline())
 function registerWidget(type, definition) {
   widgetTypes.set(type, { title: "", size: [4, 3], settings: [], ...definition, type });
@@ -96,9 +272,15 @@ function listRow({ figure, main, aside, onTap, clamp = true }) {
     row.type = "button";
     row.addEventListener("click", onTap);
   }
-  if (figure !== undefined) row.append(element("span", "figure", figure));
-  row.append(element("span", clamp ? "grow clamp" : "grow", main));
-  if (aside !== undefined) row.append(element("span", "aside", aside));
+  // Each part may be text or a node (an icon beside a word, a rolling number).
+  const part = (className, value) => {
+    const node = element("span", className);
+    node.append(value);
+    return node;
+  };
+  if (figure !== undefined) row.append(part("figure", figure));
+  row.append(part(clamp ? "grow clamp" : "grow", main));
+  if (aside !== undefined) row.append(part("aside", aside));
   return row;
 }
 
@@ -109,8 +291,37 @@ function actionButton(label, onTap, className = "button") {
   return button;
 }
 
+// A row of choices of which one is picked: a chart's range, which list to
+// show. `options` is [[value, label], ...]; onPick is given the value.
+function choice(options, current, onPick) {
+  const row = element("div", "choice");
+  for (const [value, label] of options) {
+    const button = actionButton(label, () => onPick(value), "choice-option");
+    button.setAttribute("aria-pressed", String(value === current));
+    row.append(button);
+  }
+  return row;
+}
+
+// Facts side by side, each a small label over its value: the top of a page of
+// detail. `pairs` is [[label, value], ...]; a value may be text or a node, and
+// a pair with no value is left out.
+function facts(pairs) {
+  const grid = element("div", "facts");
+  for (const [label, value] of pairs) {
+    if (value === undefined || value === null || value === "") continue;
+    const fact = element("div", "fact");
+    const shown = element("div", "fact-value");
+    shown.append(value);
+    fact.append(element("div", "fact-label", label), shown);
+    grid.append(fact);
+  }
+  return grid;
+}
+
 // Line icons drawn as SVG paths on a 24 x 24 grid.
 const ICON_PATHS = {
+  back: "M15 5l-7 7 7 7",
   settings: "M4 7h9 M17 7h3 M4 17h3 M11 17h9 M15 4.5v5 M9 14.5v5",
   close: "M6 6l12 12 M18 6L6 18",
   move: "M12 4v16 M8 8l4-4 4 4 M8 16l4 4 4-4",
@@ -182,6 +393,7 @@ async function heldSource(name, values) {
 }
 
 function redrawUsersOf(name) {
+  if (tabList().some((tab) => tab.when?.source === name)) followMoment();
   for (const instance of instances.values()) {
     if (!instance.sources.has(name)) continue;
     for (const entry of instance.tasks) {
@@ -266,6 +478,50 @@ function openSheet(title, build, wide = false) {
   build(content, closeSheet);
 }
 
+// ---- Pages of detail ----
+//
+// A widget filling the screen can open a page over itself for one of its
+// items: a game, a day, a row. Pages stack, and Back takes the top one away.
+// A small widget cannot be tapped into, so there the page is a sheet.
+
+function openDetail(instance, title, build, { live = false } = {}) {
+  if (instance.widget.id !== maximizedId) return openSheet(title, build, true);
+  const page = element("div", "widget-detail");
+  const content = element("div", "detail-content");
+  const entry = { title, content, build, live };
+  entry.close = () => {
+    page.remove();
+    instance.details = instance.details.filter((other) => other !== entry);
+  };
+  const header = element("div", "detail-header");
+  header.append(iconButton("back", "Back", entry.close), element("h2", "", title));
+  page.append(header, content);
+  instance.details.push(entry);
+  instance.node.append(page);
+  fillDetail(entry, content);
+}
+
+// Run a page's build into `target`, showing in words whatever goes wrong.
+function fillDetail(entry, target) {
+  return Promise.resolve()
+    .then(() => entry.build(target, entry.close))
+    .catch((error) => target.replaceChildren(message(error.message)));
+}
+
+// The widget has new data: build its live pages again, off screen, and swap
+// the result in without losing the place.
+function refillDetails(instance) {
+  for (const entry of instance.details) {
+    if (!entry.live) continue;
+    const fresh = element("div");
+    fillDetail(entry, fresh).then(() => {
+      const place = entry.content.scrollTop;
+      entry.content.replaceChildren(...fresh.childNodes);
+      entry.content.scrollTop = place;
+    });
+  }
+}
+
 byId("sheet-close").addEventListener("click", closeSheet);
 byId("sheet").addEventListener("click", (event) => {
   if (event.target === byId("sheet")) closeSheet();
@@ -273,12 +529,27 @@ byId("sheet").addEventListener("click", (event) => {
 
 // ---- Saving and loading ----
 
+// Which settings are a widget's own to keep, by the widget's id: the ones
+// its type lists as hidden (state the widget keeps) or marks personal (what
+// a person has put in: their team, their league). The server saves those in
+// the dashboard's companion file, which is not shared, and the rest in the
+// layout.
+function personalSettings() {
+  const own = {};
+  for (const widget of layout.widgets) {
+    const fields = widgetTypes.get(widget.type)?.settings ?? [];
+    const keys = fields.filter((field) => field.type === "hidden" || field.personal).map((field) => field.key);
+    if (keys.length) own[widget.id] = keys;
+  }
+  return own;
+}
+
 async function saveLayout() {
   saveTimer = null;
   const response = await fetch(boardUrl, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(layout),
+    body: JSON.stringify({ ...layout, personal: personalSettings() }),
   });
   if (!response.ok) toast("Could not save changes");
 }
@@ -299,12 +570,16 @@ async function reloadLayout() {
   if (saveTimer !== null || gestureActive) return;
   const remote = await fetchLayout();
   if (JSON.stringify(remote) !== JSON.stringify(layout)) applyLayout(remote);
+  // Said soon, so that Clank learns his change to the layout has arrived.
+  setTimeout(reportScreen, FIRST_REPORT_MS);
 }
 
 window.addEventListener("message", (event) => {
   if (event.origin !== location.origin) return;
   if (event.data?.type === "layout-changed") reloadLayout();
   if (event.data?.type === "source") sourceRefreshed(event.data);
+  // Another dashboard, or Clank, sent the display here with something in mind.
+  if (event.data?.type === "arrive") arrive(event.data);
   // Clank asked for a widget to fill the screen, or for none to.
   if (event.data?.type === "maximize" && !editing) {
     if (maximizedId !== null && maximizedId !== event.data.id) restoreWidget();
@@ -337,7 +612,7 @@ function place(instance) {
 
 function showTitle(instance, fallback) {
   const { title, showTitle: visible = true } = instance.widget.settings;
-  const text = title || fallback || "";
+  const text = fillValues(title, instance) || fallback || "";
   instance.title.textContent = text;
   instance.title.hidden = !visible || !text;
 }
@@ -347,10 +622,15 @@ const stampDay = new Intl.DateTimeFormat([], { month: "short", day: "numeric", h
 
 // Show when a widget's data was last fetched. With several sources it is the
 // oldest of them, so the time never flatters data that has gone stale.
+// The stamp shows the newest fetch among a widget's sources: one that changes
+// rarely (an account, a league list) is not old just because it was fetched
+// long ago. If any source is overdue for its own period, the oldest is shown.
 function showRefreshed(instance) {
-  const oldest = new Date(Math.min(...instance.refreshed.values()) * 1000);
-  const today = oldest.toDateString() === new Date().toDateString();
-  instance.stamp.textContent = `Refreshed ${(today ? stampTime : stampDay).format(oldest)}`;
+  const times = [...instance.refreshed.values()];
+  const overdue = refreshPeriods && [...instance.refreshed].some(([name, fetchedAt]) => isOverdue(name, fetchedAt));
+  const when = new Date((overdue ? Math.min(...times) : Math.max(...times)) * 1000);
+  const today = when.toDateString() === new Date().toDateString();
+  instance.stamp.textContent = `Refreshed ${(today ? stampTime : stampDay).format(when)}`;
   instance.stamp.hidden = false;
   markStale(instance);
 }
@@ -362,13 +642,18 @@ const STALE_PERIODS = 3;
 const STALE_AT_LEAST_SECONDS = 180;
 let refreshPeriods = null; // source name -> its refresh_seconds
 
-async function markStale(instance) {
-  refreshPeriods ??= new Map((await loadSources()).map((source) => [source.name, source.refresh_seconds]));
+function isOverdue(name, fetchedAt) {
   const now = Date.now() / 1000;
-  const stale = [...instance.refreshed].some(
-    ([name, fetchedAt]) => now - fetchedAt > Math.max(STALE_PERIODS * (refreshPeriods.get(name) ?? 0), STALE_AT_LEAST_SECONDS)
-  );
+  return now - fetchedAt > Math.max(STALE_PERIODS * (refreshPeriods.get(name) ?? 0), STALE_AT_LEAST_SECONDS);
+}
+
+async function markStale(instance) {
+  const first = !refreshPeriods;
+  refreshPeriods ??= new Map((await loadSources()).map((source) => [source.name, source.refresh_seconds]));
+  const stale = [...instance.refreshed].some(([name, fetchedAt]) => isOverdue(name, fetchedAt));
   instance.node.classList.toggle("stale", stale);
+  // The periods were not known when the stamp was first written.
+  if (first && stale) showRefreshed(instance);
 }
 
 setInterval(() => {
@@ -378,6 +663,9 @@ setInterval(() => {
 function createContext(instance, definition) {
   const { body } = instance;
   const settings = settingsWithDefaults(definition, instance.widget);
+  for (const [key, value] of Object.entries(settings)) {
+    settings[key] = Array.isArray(value) ? value.map((item) => fillValues(item, instance)) : fillValues(value, instance);
+  }
   const maximized = instance.widget.id === maximizedId;
   // A list that fills the screen has room for far more than its usual count.
   if (maximized && "count" in settings) settings.count = MAXIMIZED_COUNT;
@@ -405,7 +693,7 @@ function createContext(instance, definition) {
       entry.run = () => {
         entry.missed = false;
         entry.lastRun = Date.now();
-        guarded(task)();
+        guarded(task)().then(() => refillDetails(instance));
       };
       instance.tasks.push(entry);
       entry.run();
@@ -424,15 +712,42 @@ function createContext(instance, definition) {
       instance.signature = signatureOf(instance.widget);
       scheduleSave();
     },
-    expand: (title, build, wide = true) => openSheet(title, build, wide),
+    detail: (title, build, options) => openDetail(instance, title, build, options),
+    expand: (title, build) => openDetail(instance, title, build),
+    ask: askClank,
+    open: openOutside,
+    picked(topic) {
+      instance.topics.add(topic);
+      return valueOf(topic);
+    },
+    pick: setPick,
+    go: goTo,
+    here: (type) => layout.widgets.find((widget) => widget.type === type)?.id ?? null,
     setTitle: (text) => showTitle(instance, text),
     sources: (kind) => loadSources().then((sources) => sources.filter((source) => source.kind === kind)),
     action: runSourceAction,
     toast,
     number: instance.kit.number,
     chart: instance.kit.chart,
+    map: instance.kit.map,
     notice: instance.kit.notice,
   };
+}
+
+// Hand Clank a request as if it had been typed. The shell around the
+// dashboards sends it; a dashboard opened by itself has nobody to ask.
+function askClank(text) {
+  if (window.parent === window) return toast("Clank is only there on the display itself.");
+  window.parent.postMessage({ type: "ask", text: String(text).slice(0, 2000) }, location.origin);
+}
+
+// Open a web link outside the display: in the tablet's own apps where the
+// display runs inside Clank's Android app, otherwise in a new tab.
+function openOutside(url) {
+  if (!/^https?:\/\//.test(url)) return;
+  const shell = window.parent.ClankShell ?? window.ClankShell;
+  if (shell) shell.openLink(url);
+  else window.open(url, "_blank", "noopener");
 }
 
 function unmount(id) {
@@ -471,9 +786,15 @@ function mount(widget) {
     sources: new Set(),
     intervals: [],
     tasks: [],
+    // What is picked that this widget reads, and that its settings were
+    // filled with.
+    topics: new Set(),
+    fills: new Set(),
     signature: signatureOf(widget),
     // What the kit remembers between drawings: rolling numbers, charts.
     kit: widgetKit(node),
+    // The pages of detail open over the widget, the top one last.
+    details: [],
   };
   tools.append(
     grip,
@@ -508,7 +829,7 @@ function mount(widget) {
   const chosen = widget.settings?.accent;
   const accent = ACCENTS.includes(chosen) ? `var(--${chosen})` : definition?.accent;
   if (accent) node.style.setProperty("--accent", accent);
-  node.style.setProperty("--index", layout.widgets.indexOf(widget));
+  node.style.setProperty("--index", shownWidgets().indexOf(widget));
   instances.set(widget.id, instance);
   place(instance);
   grid.append(node);
@@ -525,39 +846,29 @@ function mount(widget) {
 }
 
 // Filling the screen with a widget, and putting it back, redraws it at its new
-// size. Where the browser can, the widget grows or shrinks from one to the
-// other instead of cutting between them.
-function resize(widget, change) {
-  const moving = !matchMedia("(prefers-reduced-motion: reduce)").matches && document.startViewTransition;
-  if (!moving) return change();
-  const name = (id) => instances.get(id)?.node.style.setProperty("view-transition-name", "resizing-widget");
-  name(widget.id);
-  const transition = document.startViewTransition(() => {
-    change();
-    name(widget.id);
-  });
-  transition.finished.finally(() => instances.get(widget.id)?.node.style.removeProperty("view-transition-name"));
-}
-
+// size, and the stylesheet eases it in. (The browser's view transitions made
+// it grow from one to the other, but on the tablet they drew fewer than half
+// the frames, with stalls of a quarter of a second.)
 function maximizeWidget(id) {
   const widget = layout.widgets.find((other) => other.id === id);
   if (!widget) return;
-  resize(widget, () => {
-    maximizedId = id;
-    remount(widget);
-  });
+  maximizedId = id;
+  // A widget on another tab brings its tab with it.
+  if (tabList().length > 1 && tabOf(widget) !== currentTab) {
+    currentTab = tabOf(widget);
+    return applyLayout(layout);
+  }
+  remount(widget);
 }
 
 function restoreWidget() {
   const widget = layout.widgets.find((other) => other.id === maximizedId);
-  if (!widget) {
-    maximizedId = null;
-    return;
-  }
-  resize(widget, () => {
-    maximizedId = null;
-    remount(widget);
-  });
+  maximizedId = null;
+  if (!widget) return;
+  remount(widget);
+  // Back in its place at once, not after the wait its turn has when a whole
+  // dashboard first appears.
+  instances.get(widget.id)?.node.style.setProperty("--index", 0);
 }
 
 function remount(widget) {
@@ -566,15 +877,17 @@ function remount(widget) {
 }
 
 function applyLayout(next) {
+  if (next !== layout) layoutTakenAt = Date.now();
   layout = next;
   document.title = layout.title || boardName;
   document.documentElement.dataset.flavor = layout.flavor ?? "mocha";
-  const ids = new Set(layout.widgets.map((widget) => widget.id));
+  drawTabs();
+  for (const widget of layout.widgets) widget.settings ??= {};
+  const ids = new Set(shownWidgets().map((widget) => widget.id));
   for (const id of [...instances.keys()]) {
     if (!ids.has(id)) unmount(id);
   }
-  for (const widget of layout.widgets) {
-    widget.settings ??= {};
+  for (const widget of shownWidgets()) {
     const instance = instances.get(widget.id);
     if (instance && instance.signature === signatureOf(widget)) {
       instance.widget = widget;
@@ -611,7 +924,7 @@ function setEditing(next) {
 }
 
 function collides(box, ignoredId) {
-  return layout.widgets.some(
+  return shownWidgets().some(
     (other) =>
       other.id !== ignoredId &&
       box.x < other.x + other.w &&
@@ -747,7 +1060,7 @@ function gridGesture(event, instance, mode) {
   const size = node.getBoundingClientRect();
   let target = start;
   const startBoxes = new Map(
-    layout.widgets.map((other) => [other.id, { x: other.x, y: other.y, w: other.w, h: other.h }])
+    shownWidgets().map((other) => [other.id, { x: other.x, y: other.y, w: other.w, h: other.h }])
   );
   const outline = element("div", "drop-target");
   placeBox(outline, target);
@@ -904,6 +1217,7 @@ function addWidget(definition) {
     return;
   }
   const widget = { id: crypto.randomUUID().slice(0, 8), type: definition.type, ...spot, settings: {} };
+  if (tabList().length > 1) widget.tab = tabList()[currentTab].title;
   layout.widgets.push(widget);
   mount(widget);
   scheduleSave();
@@ -1018,6 +1332,19 @@ function buildField(field, value, commit, sources) {
   return row;
 }
 
+// Move a widget to another tab, into the first gap there that takes it.
+function moveToTab(widget, title) {
+  const here = currentTab;
+  currentTab = tabList().findIndex((tab) => tab.title === title);
+  const spot = collides(widget, widget.id) ? findFreeSpot(widget.w, widget.h) : widget;
+  currentTab = here;
+  if (!spot) return toast(`No room for it on ${title}`);
+  Object.assign(widget, { x: spot.x, y: spot.y, tab: title });
+  closeSheet();
+  applyLayout(layout);
+  scheduleSave();
+}
+
 async function openSettings(instance) {
   const definition = widgetTypes.get(instance.widget.type);
   if (!definition) return;
@@ -1035,6 +1362,10 @@ async function openSettings(instance) {
     ...definition.settings.filter((field) => field.type !== "hidden"),
   ];
   openSheet(`${definition.name} settings`, (content) => {
+    if (tabList().length > 1) {
+      const options = tabList().map((tab) => [tab.title, tab.title]);
+      content.append(buildField({ key: "tab", label: "On tab", type: "select", options }, tabList()[currentTab].title, (title) => moveToTab(instance.widget, title)));
+    }
     const values = settingsWithDefaults({ settings: fields }, instance.widget);
     for (const field of fields) {
       const commit = (value) => {
@@ -1082,6 +1413,223 @@ async function deleteDashboard() {
   if (!response.ok) toast("Could not delete the dashboard");
 }
 
+// Every dashboard in the order it has along the display, each with a handle
+// to drag it to another place. Letting go saves the order, and every display
+// follows at once.
+const ORDER_EDGE_PX = 48;
+
+function dashboardOrder() {
+  const wrap = element("div", "field stacked");
+  const list = element("div", "order-list");
+  wrap.append(element("span", "", "Order of the dashboards"), list);
+  let dashboards = [];
+
+  const save = async () => {
+    const response = await fetch("/api/order", {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ order: dashboards.map((dashboard) => dashboard.name) }),
+    }).catch(() => null);
+    if (!response?.ok) toast("Could not save the order");
+  };
+
+  const drag = (row, start) => {
+    const rows = [...list.children];
+    const from = rows.indexOf(row);
+    const pitch = rows.length > 1 ? rows[1].offsetTop - rows[0].offsetTop : row.offsetHeight;
+    const scroller = byId("sheet-content");
+    const startScroll = scroller.scrollTop;
+    const handle = start.currentTarget;
+    let to = from;
+    let pointerY = start.clientY;
+    handle.setPointerCapture(start.pointerId);
+    row.classList.add("dragging");
+    const place = () => {
+      const moved = pointerY - start.clientY + scroller.scrollTop - startScroll;
+      to = Math.max(0, Math.min(rows.length - 1, Math.round(from + moved / pitch)));
+      row.style.transform = `translateY(${moved}px)`;
+      rows.forEach((other, at) => {
+        if (other === row) return;
+        const shift = at > from && at <= to ? -pitch : at < from && at >= to ? pitch : 0;
+        other.style.transform = shift ? `translateY(${shift}px)` : "";
+      });
+    };
+    // Held near the top or bottom of a list too long to see whole, it scrolls.
+    const creep = setInterval(() => {
+      const box = scroller.getBoundingClientRect();
+      const before = scroller.scrollTop;
+      if (pointerY < box.top + ORDER_EDGE_PX) scroller.scrollTop -= 8;
+      if (pointerY > box.bottom - ORDER_EDGE_PX) scroller.scrollTop += 8;
+      if (scroller.scrollTop !== before) place();
+    }, 16);
+    const move = (event) => {
+      pointerY = event.clientY;
+      place();
+    };
+    const end = () => {
+      clearInterval(creep);
+      handle.removeEventListener("pointermove", move);
+      handle.removeEventListener("pointerup", end);
+      handle.removeEventListener("pointercancel", end);
+      if (to !== from) {
+        dashboards.splice(to, 0, dashboards.splice(from, 1)[0]);
+        save();
+      }
+      draw();
+    };
+    handle.addEventListener("pointermove", move);
+    handle.addEventListener("pointerup", end);
+    handle.addEventListener("pointercancel", end);
+  };
+
+  const draw = () => {
+    list.replaceChildren(
+      ...dashboards.map((dashboard) => {
+        const row = element("div", dashboard.name === boardName ? "order-row here" : "order-row");
+        const handle = element("span", "order-handle");
+        handle.append(icon("grip-vertical"));
+        handle.addEventListener("pointerdown", (event) => {
+          event.preventDefault();
+          drag(row, event);
+        });
+        row.append(handle, element("span", "order-name", dashboard.title));
+        if (dashboard.name === boardName) row.append(element("span", "muted aside", "This one"));
+        return row;
+      })
+    );
+  };
+
+  fetch("/api/dashboards")
+    .then((response) => response.json())
+    .then((reply) => {
+      dashboards = reply.dashboards;
+      draw();
+    })
+    .catch(() => list.replaceChildren(element("span", "muted", "Could not list the dashboards")));
+  return wrap;
+}
+
+// ---- Alerts ----
+//
+// Every dashboard's alerts in one list (see desk_display/alerts.py): what
+// each is for, and how loudly it is raised, which is the one thing set here.
+// Writing a new one is Clank's work: a person asks him for it in words.
+const ALERT_LEVELS = [
+  ["off", "Off"],
+  ["mark", "Mark"],
+  ["banner", "Banner"],
+  ["switch", "Switch"],
+];
+const ALERT_MEANS = [
+  ["Mark", "a ring on the dashboard's dot until you look"],
+  ["Banner", "a line across the top as well; tap it to go there"],
+  ["Switch", "the display goes there by itself when nobody is using it, then comes back"],
+];
+
+function clockTime(seconds) {
+  return new Date(seconds * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function openAlerts() {
+  openSheet("Alerts", (content) => {
+    const send = (path, method, body) =>
+      fetch(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body ?? {}) })
+        .then((response) => (response.ok ? response.json() : Promise.reject(new Error())))
+        .catch(() => toast("Could not change that"));
+
+    const draw = (state) => {
+      if (!state?.alerts) return;
+      content.replaceChildren();
+      const lead = element("div", "field stacked");
+      lead.append(element("span", "muted", "Things the dashboards tell you about while the display sits idle. To add one, ask Clank: \"tell me when the disk is nearly full\"."));
+      content.append(lead);
+
+      const all = element("div", "field");
+      all.append(
+        element("span", "", "All alerts"),
+        choice([[false, "On"], [true, "Paused"]], state.paused, (paused) => send("/api/alerts", "PUT", { paused }).then(draw))
+      );
+      content.append(all);
+
+      // This dashboard's own first, then the rest as they come.
+      const boards = [...new Set(state.alerts.map((alert) => alert.dashboard))];
+      boards.sort((a, b) => (b === boardName) - (a === boardName));
+      for (const board of boards) {
+        const mine = state.alerts.filter((alert) => alert.dashboard === board);
+        const group = element("div", "field stacked");
+        group.append(element("span", "alert-board", mine[0].dashboard_title));
+        for (const alert of mine) {
+          const path = `/api/alerts/${encodeURIComponent(board)}/${encodeURIComponent(alert.id)}`;
+          const row = element("div", "alert-row");
+          const words = element("div", "alert-words");
+          words.append(element("span", "", alert.title));
+          if (alert.problem) words.append(element("span", "alert-problem", `Not watching: ${alert.problem}`));
+          const buttons = element("div", "alert-buttons");
+          let armed = false;
+          const remove = actionButton("Remove", () => {
+            if (armed) return send(path, "DELETE").then(draw);
+            armed = true;
+            remove.textContent = "Tap again";
+          }, "button quiet");
+          buttons.append(
+            actionButton("Show me", () => send(`${path}/try`, "POST", { show: true }).then(() => closeSheet()), "button quiet"),
+            remove
+          );
+          row.append(words, choice(ALERT_LEVELS, alert.do, (level) => send(path, "PUT", { do: level }).then(draw)), buttons);
+          group.append(row);
+        }
+        content.append(group);
+      }
+      if (!state.alerts.length) {
+        const none = element("div", "field");
+        none.append(element("span", "muted", "No dashboard has an alert yet."));
+        content.append(none);
+      }
+
+      const means = element("div", "field stacked");
+      for (const [level, meaning] of ALERT_MEANS) {
+        const line = element("span", "muted");
+        line.append(element("strong", "", level), `: ${meaning}`);
+        means.append(line);
+      }
+      content.append(means);
+
+      if (state.recent.length) {
+        const lately = element("div", "field stacked");
+        lately.append(element("span", "alert-board", "Raised lately"));
+        for (const alert of state.recent.slice(0, 8)) {
+          lately.append(element("span", "muted", `${clockTime(alert.at)}  ${alert.dashboard_title}: ${alert.text}`));
+        }
+        content.append(lately);
+      }
+    };
+
+    fetch("/api/alerts", { cache: "no-store" })
+      .then((response) => response.json())
+      .then(draw)
+      .catch(() => content.replaceChildren(message("Could not list the alerts")));
+  });
+}
+
+// The tabs as typed: titles with commas between. A title in the same place as
+// before is a rename, and takes its widgets with it. A tab that still has
+// widgets cannot be dropped.
+function renameTabs(text) {
+  const titles = [...new Set(text.split(",").map((title) => title.trim()).filter(Boolean))];
+  const before = tabList();
+  const orphans = layout.widgets.filter((widget) => before.length > 1 && tabOf(widget) >= Math.max(titles.length, 1));
+  if (orphans.length) return toast("Move or remove the widgets on a tab before dropping it");
+  const places = layout.widgets.map((widget) => tabOf(widget));
+  layout.widgets.forEach((widget, at) => {
+    if (titles.length > 1) widget.tab = titles[places[at]];
+    else delete widget.tab;
+  });
+  if (titles.length > 1) layout.tabs = titles.map((title, at) => (before[at]?.when ? { title, when: before[at].when } : title));
+  else delete layout.tabs;
+  applyLayout(layout);
+  scheduleSave();
+}
+
 function openBoardSettings() {
   openSheet("Dashboard", (content) => {
     const titleField = { key: "title", label: "Name of this dashboard", type: "text" };
@@ -1108,6 +1656,16 @@ function openBoardSettings() {
     input.placeholder = "New dashboard name";
     creator.append(input, actionButton("Create", () => createDashboard(input.value)));
     content.append(creator);
+
+    content.append(
+      buildField(
+        { key: "tabs", label: "Tabs", type: "text", placeholder: "None", hint: "Titles with commas between; widgets go on the tab in view" },
+        tabList().map((tab) => tab.title).join(", "),
+        renameTabs
+      )
+    );
+
+    content.append(dashboardOrder());
 
     const remover = element("div", "field");
     remover.append(element("span", "muted", "Deleting moves the file to dashboards/.trash"));
@@ -1164,6 +1722,7 @@ for (const type of ["pointerup", "pointercancel", "scroll"]) {
 byId("edit-done").addEventListener("click", () => setEditing(false));
 byId("add-widget").addEventListener("click", openWidgetPicker);
 byId("board-settings").addEventListener("click", openBoardSettings);
+byId("board-alerts").addEventListener("click", openAlerts);
 
 // ---- Start ----
 
@@ -1180,11 +1739,134 @@ function loadScript(url) {
 async function start() {
   const { scripts } = await fetch("/api/widgets").then((response) => response.json());
   await Promise.all(scripts.map(loadScript));
-  applyLayout(await fetchLayout());
+  const next = await fetchLayout();
+  // A drawing may ask for one widget filling the screen (?widget=<id>), and
+  // for things in it to be pressed first (&tap=2 or &tap=2,0: the third
+  // thing that answers a tap, then the first on the page that opens).
+  const wanted = new URLSearchParams(location.search);
+  if (next.widgets.some((widget) => widget.id === wanted.get("widget"))) maximizedId = wanted.get("widget");
+  layout = next;
+  // A drawing may also ask for a tab (&tab=Season) and for values (&team=PIT).
+  for (const [topic, value] of wanted) if (next.values && topic in next.values) picks.set(topic, value);
+  if (wanted.has("tab")) currentTab = Math.max(tabList().findIndex((tab) => tab.title === wanted.get("tab")), 0);
+  const asked = next.widgets.find((widget) => widget.id === maximizedId);
+  if (asked && tabList().length > 1) currentTab = tabOf(asked);
+  applyLayout(next);
+  if (!wanted.has("tab") && !maximizedId) followMoment();
+  // A drawing of the whole dashboard is checked once it has settled; one of
+  // a widget, after whatever was to be pressed has been.
+  if (snapshotMs && !maximizedId) setTimeout(inspect, snapshotMs * 0.8);
+  if (snapshotMs && maximizedId) rehearse((wanted.get("tap") ?? "").split(",").filter(Boolean).map(Number));
+}
+
+// What in a maximised widget answers a tap: on its top page of detail if one
+// is open, otherwise in its body.
+function tappable(instance) {
+  const page = instance.details.at(-1);
+  const within = page?.content ?? instance.body;
+  const nodes = [...within.querySelectorAll("button, a[href], [role=button]")].filter((node) => node.offsetParent && !node.disabled);
+  // Marks on a map are drawn, not built, so they are counted after the rest.
+  return page ? nodes : [...nodes, ...instance.kit.mapTaps().map((press) => ({ click: press }))];
+}
+
+// ---- Checking a drawing ----
+//
+// A picture shows what a dashboard looks like; this says what is wrong with
+// it that a picture can hide or a reader can miss. It runs when the server
+// draws a dashboard for Clank, and what it finds comes back with the picture.
+const SMALL_TEXT_PX = 11;
+const SMALL_TARGET_PX = 36;
+const INSPECTED_NODES = 600;
+
+// What a person has put in that is still in the layout's own file, which is
+// shared, when it belongs in the companion file that is not: for the checks
+// a drawing makes, so that whoever built the dashboard is told.
+async function misplaced() {
+  const shared = await fetch(`${boardUrl}?shared=1`, { cache: "no-store" }).then((response) => (response.ok ? response.json() : null)).catch(() => null);
+  const own = personalSettings();
+  const found = [];
+  for (const widget of shared?.widgets ?? []) {
+    const filled = (own[widget.id] ?? []).filter((key) => {
+      const value = widget.settings?.[key];
+      return value !== undefined && value !== null && value !== "" && !(Array.isArray(value) && !value.length);
+    });
+    if (filled.length) {
+      found.push(`Widget '${widget.id}' (${widget.type}) has ${filled.join(", ")} in dashboards/${boardName}.json, which is shared: what a person puts in belongs in dashboards/${boardName}.local.json, under widgets, '${widget.id}'. Move ${filled.length === 1 ? "it" : "them"} there`);
+    }
+  }
+  return found;
+}
+
+async function inspect() {
+  const findings = await misplaced();
+  for (const widget of shownWidgets()) {
+    const instance = instances.get(widget.id);
+    if (!instance || (maximizedId && widget.id !== maximizedId)) continue;
+    const name = `Widget '${widget.id}' (${widget.type})`;
+    const body = instance.details.at(-1)?.content ?? instance.body;
+    if (!body.childElementCount && !body.textContent.trim()) {
+      findings.push(`${name} has drawn nothing: its data has not come, or its script stopped`);
+      continue;
+    }
+    const only = body.children.length === 1 && body.firstElementChild.classList.contains("message");
+    if (only) findings.push(`${name} shows only a message: "${body.textContent.trim().slice(0, 160)}"`);
+    if (body.scrollWidth - body.clientWidth > 4) findings.push(`${name} is ${body.scrollWidth - body.clientWidth} px wider than its space`);
+    const below = body.scrollHeight - body.clientHeight;
+    if (!maximizedId && below > 8) {
+      findings.push(`${name}: ${Math.round((100 * below) / body.scrollHeight)}% of it is below the bottom of its tile, reached by scrolling`);
+    }
+    let smallest = Infinity;
+    let cut = 0;
+    for (const node of [...body.querySelectorAll("*")].slice(0, INSPECTED_NODES)) {
+      const text = [...node.childNodes].some((child) => child.nodeType === Node.TEXT_NODE && child.textContent.trim());
+      if (!text || !node.offsetParent) continue;
+      const style = getComputedStyle(node);
+      smallest = Math.min(smallest, parseFloat(style.fontSize));
+      const clipped = node.scrollWidth - node.clientWidth > 2 && style.overflowX !== "visible";
+      if (clipped && style.textOverflow !== "ellipsis") cut += 1;
+    }
+    if (smallest < SMALL_TEXT_PX) findings.push(`${name} has text as small as ${Math.round(smallest)} px, too small to read across a desk`);
+    if (cut) findings.push(`${name} has ${cut} piece${cut === 1 ? "" : "s"} of text cut off at the side with no "…"`);
+    if (maximizedId) {
+      const small = tappable(instance).filter((node) => node.getBoundingClientRect).filter((node) => {
+        const box = node.getBoundingClientRect();
+        return box.width < SMALL_TARGET_PX || box.height < SMALL_TARGET_PX;
+      }).length;
+      if (small) findings.push(`${name} has ${small} thing${small === 1 ? "" : "s"} to tap smaller than a fingertip (${SMALL_TARGET_PX} px)`);
+      if (!tappable(instance).length && !instance.details.length) findings.push(`${name}: nothing on it answers a tap`);
+    }
+  }
+  return fetch(`/api/checks/${encodeURIComponent(boardName)}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ findings }),
+  }).catch(() => {});
+}
+
+// For a drawing: press what was asked for, then say along the bottom how much
+// of what is showing answers a tap, so that a widget with nothing behind it
+// is caught by whoever reads the picture.
+async function rehearse(taps) {
+  const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+  const step = snapshotMs / (taps.length + 2);
+  for (const index of taps) {
+    await pause(step);
+    tappable(instances.get(maximizedId))[index]?.click();
+  }
+  await pause(step);
+  inspect();
+  const count = tappable(instances.get(maximizedId)).length;
+  // A page of detail may fairly be the end of the line.
+  if (!count && instances.get(maximizedId).details.length) return;
+  const words = count ? `${count} thing${count === 1 ? "" : "s"} here answer${count === 1 ? "s" : ""} a tap` : "Nothing here answers a tap";
+  document.body.append(element("div", "rehearsal-note", `Drawing only: ${words}.`));
 }
 
 window.addEventListener("keydown", (event) => {
-  if (event.key === "Escape" && byId("sheet").hidden) restoreWidget();
+  if (event.key !== "Escape" || !byId("sheet").hidden) return;
+  const open = instances.get(maximizedId)?.details ?? [];
+  if (open.length) open.at(-1).close();
+  else restoreWidget();
 });
 
 // ---- Telling the server what is on screen ----
@@ -1195,15 +1877,25 @@ window.addEventListener("keydown", (event) => {
 function describeScreen() {
   return {
     title: layout.title,
+    code: codeVersion,
+    layout_taken_at: layoutTakenAt,
     width: window.innerWidth,
     height: window.innerHeight,
+    ...(tabList().length > 1 ? { tab: tabList()[currentTab].title, tabs: tabList().map((tab) => tab.title) } : {}),
     stacked: getComputedStyle(grid).display !== "grid",
     editing,
     maximized: maximizedId,
-    widgets: layout.widgets.map((widget) => {
+    widgets: shownWidgets().map((widget) => {
       const instance = instances.get(widget.id);
       const { x, y, w, h } = widget;
-      const text = (instance?.body.innerText ?? "").replace(/\s+/g, " ").trim();
+      // A widget marks what is not to be reported (the whole of an email,
+      // say) with data-unreported; Clank is told about the rest.
+      // With a page of detail open, that page is what the person is reading.
+      const page = instance?.details.at(-1);
+      const shown = page?.content ?? instance?.body;
+      let said = shown?.innerText ?? "";
+      for (const kept of shown?.querySelectorAll("[data-unreported]") ?? []) said = said.replace(kept.innerText, " ");
+      const text = said.replace(/\s+/g, " ").trim();
       return {
         id: widget.id,
         type: widget.type,
@@ -1212,6 +1904,7 @@ function describeScreen() {
         w,
         h,
         heading: instance?.title.hidden ? "" : instance?.title.textContent,
+        ...(page ? { detail: page.title } : {}),
         text: text.slice(0, SCREEN_REPORT_TEXT),
       };
     }),
@@ -1220,7 +1913,7 @@ function describeScreen() {
 
 let lastScreenReport = "";
 
-setInterval(() => {
+function reportScreen() {
   if (snapshotMs || !isOnScreen() || document.visibilityState !== "visible") return;
   const report = JSON.stringify(describeScreen());
   if (report === lastScreenReport) return;
@@ -1230,6 +1923,17 @@ setInterval(() => {
     headers: { "Content-Type": "application/json" },
     body: report,
   }).catch(() => {});
-}, SCREEN_REPORT_MS);
+}
+
+setInterval(reportScreen, SCREEN_REPORT_MS);
+// Soon after loading too, so that Clank learns quickly that a change he made
+// has arrived.
+setTimeout(reportScreen, FIRST_REPORT_MS);
+
+// What the shell needs to put this dashboard back as it was after loading it
+// again for new code: the widget filling the screen and the tab in view.
+window.clankBoard = {
+  where: () => ({ widget: maximizedId, tab: tabList().length > 1 ? tabList()[currentTab].title : null }),
+};
 
 start().catch((error) => grid.replaceChildren(message(error.message)));

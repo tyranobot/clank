@@ -15,6 +15,7 @@ from desk_display.sources import FetchContext, Provider, Source
 
 DEFAULT_MAX_ITEMS = 20
 MAX_SUMMARY_LENGTH = 700
+MAX_TITLE_FROM_SUMMARY = 200
 TAG_PATTERN = re.compile(r"<[^>]+>")
 SPACE_PATTERN = re.compile(r"\s+")
 
@@ -39,11 +40,13 @@ def parse_feed(text: str, max_items: int) -> dict:
     items = []
     for entry in parsed.entries[:max_items]:
         moment = entry.get("published_parsed") or entry.get("updated_parsed")
+        summary = plain_text(entry.get("summary", ""))
         items.append(
             {
-                "title": plain_text(entry.get("title", "")),
+                # A post on a social site has no title; its own words stand in.
+                "title": plain_text(entry.get("title", "")) or summary[:MAX_TITLE_FROM_SUMMARY],
                 "link": entry.get("link", ""),
-                "summary": plain_text(entry.get("summary", ""))[:MAX_SUMMARY_LENGTH],
+                "summary": summary[:MAX_SUMMARY_LENGTH],
                 # Seconds since the epoch, or None when the feed gives no date.
                 "published": calendar.timegm(moment) if moment else None,
                 "image": find_image(entry),

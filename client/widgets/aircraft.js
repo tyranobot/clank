@@ -1,14 +1,15 @@
 "use strict";
-// Aircraft overhead, from the `aircraft` source (ADSB.lol, kind "aircraft"):
-// a radar scope, the nearest plane, and a list sorted by distance. Each is
+// Aircraft overhead, from the `aircraft` source (adsb.fi or ADSB.lol, kind "aircraft"):
+// a map, the nearest plane, and a list sorted by distance. Each is
 // centred on the device's own location when it will give one, and on the place
-// in the config otherwise.
+// in the config otherwise. With any of them filling the screen, a tap on a
+// plane opens that plane's page: what it is, whose it is, where its flight
+// usually runs (the `aircraft_route` source), and its height, speed and
+// heading, which stay live while the page is open.
 {
-  const SVG = "http://www.w3.org/2000/svg";
   const RANGE_NM = 25;
-  // One turn of the radar sweep, and how wide the sweep's wedge is in degrees.
-  const SWEEP_MS = 6000;
-  const SWEEP_WIDTH = 45;
+  // Below this a plane is drawn as low: coming in, going out or just passing.
+  const LOW_FT = 10000;
 
   const TYPE_NAMES = {
     B737: "Boeing 737", B738: "Boeing 737-800", B739: "Boeing 737-900", B38M: "Boeing 737 MAX 8",
@@ -23,15 +24,25 @@
     P28A: "Piper Cherokee", GLF4: "Gulfstream IV", GLF5: "Gulfstream V", CL30: "Challenger 300",
   };
 
-  function svgNode(tag, attrs = {}) {
-    const node = document.createElementNS(SVG, tag);
-    for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
-    return node;
-  }
+  // What kind of aircraft a plane says it is (its ADS-B emitter category).
+  const CATEGORIES = {
+    A1: "Light aircraft", A2: "Small aircraft", A3: "Airliner", A4: "Large airliner", A5: "Heavy airliner",
+    A6: "High-performance jet", A7: "Helicopter", B1: "Glider", B2: "Balloon or airship", B4: "Ultralight",
+    B6: "Drone", C1: "Emergency vehicle", C2: "Service vehicle",
+  };
+
+  // Transponder codes that mean something by themselves.
+  const SQUAWKS = { 1200: "flying by sight", 7500: "hijack", 7600: "radio failure", 7700: "emergency" };
+
+  // Airline flights whose callsign the route source did not know, so that a
+  // live page does not ask for them again each time it is redrawn.
+  const routeless = new Set();
 
   function planes(data) {
-    if (!data || !Array.isArray(data.ac)) throw new Error("No aircraft data yet");
-    return data.ac
+    // ADSB.lol calls the list "ac"; adsb.fi calls it "aircraft".
+    const list = data?.ac ?? data?.aircraft;
+    if (!Array.isArray(list)) throw new Error("No aircraft data yet");
+    return list
       .filter((plane) => typeof plane.dst === "number")
       .map((plane) => ({
         ...plane,
@@ -43,182 +54,169 @@
       .sort((a, b) => a.dst - b.dst);
   }
 
-  const typeName = (plane) => TYPE_NAMES[plane.t] || plane.t || "Unknown type";
+  // Registry names arrive in capitals ("UNITED AIRLINES INC"); long words are
+  // lowered, short ones (LLC, INC, UPS) are left as they came.
+  const tidy = (text) => String(text).replace(/[A-Z]{4,}/g, (word) => word[0] + word.slice(1).toLowerCase());
+  const typeName = (plane) => TYPE_NAMES[plane.t] || (plane.desc ? tidy(plane.desc) : plane.t) || "Unknown type";
+  const operatorName = (plane) => (plane.ownOp ? tidy(plane.ownOp) : "");
   const altitudeText = (plane) =>
     plane.onGround ? "On the ground" : plane.altitude === null ? "Altitude unknown" : `${plane.altitude.toLocaleString()} ft`;
+  const shortAltitude = (plane) => (plane.onGround ? "ground" : plane.altitude === null ? "" : `${(plane.altitude / 1000).toFixed(1)}k ft`);
   const compass = (degrees) => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round(degrees / 45) % 8];
   const distanceText = (plane) => `${plane.dst.toFixed(1)} nm ${compass(plane.dir ?? 0)}`;
+  const climbRate = (plane) => plane.baro_rate ?? plane.geom_rate ?? 0;
   const climbText = (plane) => {
-    const rate = plane.baro_rate ?? plane.geom_rate ?? 0;
     if (plane.onGround) return "";
-    if (rate > 300) return "climbing";
-    if (rate < -300) return "descending";
+    if (climbRate(plane) > 300) return "climbing";
+    if (climbRate(plane) < -300) return "descending";
     return "level";
   };
 
-  function detail(plane) {
-    const wrap = element("div", "plane-detail");
-    const rows = [
-      ["Aircraft", typeName(plane)],
-      ["Registration", plane.r || "Unknown"],
-      ["Altitude", `${altitudeText(plane)}${climbText(plane) ? ", " + climbText(plane) : ""}`],
-      ["Ground speed", plane.gs ? `${Math.round(plane.gs)} knots` : "Unknown"],
-      ["Heading", plane.heading === null ? "Unknown" : `${Math.round(plane.heading)} degrees, ${compass(plane.heading)}`],
-      ["From here", distanceText(plane)],
-      ["Squawk", plane.squawk || "None"],
-    ];
-    for (const [label, value] of rows) {
-      wrap.append(listRow({ main: label, aside: value }));
-    }
-    return wrap;
+  // The planes of a widget, read afresh: every widget and every page uses this.
+  async function nearby(load, settings) {
+    return planes(await load(settings.source || "aircraft", await placeFor(settings)));
   }
 
-  registerWidget("plane-radar", {
-    name: "Plane radar",
-    description: "Aircraft around you on a radar scope. Tap a plane for details.",
-    accent: "var(--green)",
-    title: "Overhead",
-    size: [7, 8],
-    settings: [
-      { key: "source", label: "Aircraft from", type: "source", kind: "aircraft", default: "aircraft" },
-      PLACE_SETTING,
-      { key: "labels", label: "Show callsigns", type: "toggle", default: true },
-    ],
-    styles: `
-      .plane-radar { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
-      .plane-radar svg { width: 100%; height: 100%; overflow: visible; }
-      .plane-radar .ring { fill: none; stroke: var(--line); stroke-width: 0.4; }
-      .plane-radar .axis { stroke: var(--line); stroke-width: 0.3; stroke-dasharray: 1 1.5; }
-      .plane-radar .ring-label { fill: var(--muted); font-size: 3px; }
-      .plane-radar .home { fill: var(--accent); }
-      .plane-radar .cardinal { fill: var(--muted); font-size: 4px; font-weight: 600; text-anchor: middle; dominant-baseline: middle; }
-      .plane-radar .sweep { fill: var(--accent); opacity: 0.08; transform-origin: 50px 50px; animation: plane-sweep 6s linear infinite; }
-      .plane-radar g[data-direct] { cursor: pointer; }
-      .plane-radar .plane { fill: var(--accent); cursor: pointer; }
-      .plane-radar .plane.ground { fill: var(--muted); }
-      .plane-radar .plane.low { fill: var(--peach); }
-      .plane-radar .callsign { fill: var(--text); font-size: 3px; }
-      .plane-radar .alt { fill: var(--muted); font-size: 2.5px; }
-      @keyframes plane-sweep { to { transform: rotate(360deg); } }
-    `,
-    // Like a real scope, a plane's blip moves only when the sweep passes over
-    // it: new data is held until the sweep's leading edge reaches the plane's
-    // bearing, and a plane that has left fades out the same way. The sweep
-    // runs on the wall clock, so it keeps its place when the widget is redrawn.
-    render({ body, settings, refresh, every, load, expand, setTitle }) {
-      // Where the leading edge of the sweep points, in degrees counted up
-      // without wrapping, at a given moment.
-      const edgeAt = (ms) => (ms / SWEEP_MS) * 360 + SWEEP_WIDTH;
-      const svg = scope();
-      const layer = svgNode("g");
-      svg.append(layer);
-      const wrap = element("div", "plane-radar");
-      wrap.append(svg);
+  // Where this flight number usually runs, or null. Only airline callsigns
+  // (three letters, then the flight number) are asked about.
+  async function routeOf(plane, load) {
+    const callsign = (plane.flight || "").trim();
+    if (!/^[A-Z]{3}\d[A-Z0-9]{0,4}$/.test(callsign) || routeless.has(callsign)) return null;
+    try {
+      const route = (await load("aircraft_route", { callsign })).response?.flightroute;
+      if (route?.origin && route?.destination) return route;
+    } catch {
+      // Not a flight the route source knows; the page does without.
+    }
+    routeless.add(callsign);
+    return null;
+  }
 
-      let latest = new Map(); // hex -> plane, from the newest data
-      const shown = new Map(); // hex -> { plane, group }, what the scope shows
-      let lastEdge = edgeAt(Date.now());
+  const airportCode = (airport) => airport.iata_code || airport.icao_code || "";
+  const routeText = (route) => `${airportCode(route.origin)} to ${airportCode(route.destination)}`;
 
-      // Draw a plane's blip where the newest data puts it, and make it glow.
-      const paint = (plane) => {
-        const old = shown.get(plane.hex);
-        const group = blip(plane);
-        if (old) old.group.replaceWith(group);
-        else layer.append(group);
-        shown.set(plane.hex, { plane, group });
-        group.addEventListener("click", (event) => {
-          event.stopPropagation();
-          const current = shown.get(plane.hex)?.plane ?? plane;
-          expand(current.callsign, (content) => content.append(detail(current)));
-        });
-        group.querySelector(".plane").animate([{ opacity: 1 }, { opacity: 0.45 }], {
-          duration: SWEEP_MS * 0.9,
-          easing: "ease-out",
-          fill: "forwards",
-        });
-      };
+  // Styles for the page of one plane, shared by the three widgets.
+  const PAGE_STYLES = `
+    .plane-page-head { display: flex; align-items: center; gap: 1rem; }
+    .plane-page-arrow { flex: none; display: grid; place-items: center; width: 3.4rem; height: 3.4rem; border: 1px solid var(--line); border-radius: 50%; color: var(--accent); font-size: 1.6rem; }
+    .plane-page-type { font-size: 1.3rem; font-weight: 500; }
+    .plane-page-route { display: flex; align-items: center; gap: 1rem; padding: 0.9rem 1.1rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--bg); }
+    .plane-page-airport { flex: 1; min-width: 0; }
+    .plane-page-airport:last-child { text-align: right; }
+    .plane-page-code { font-size: 2rem; font-weight: 300; line-height: 1.1; }
+    .plane-page-route .icon { flex: none; color: var(--accent); font-size: 1.4rem; }
+    .plane-page-alert { color: var(--red); font-weight: 600; }
+  `;
 
-      refresh(30, async () => {
-        const list = planes(await load(settings.source || "aircraft", await placeFor(settings)));
-        setTitle(`Overhead: ${list.length} ${list.length === 1 ? "plane" : "planes"}`);
-        latest = new Map(list.map((plane) => [plane.hex, plane]));
-        // The first time, show everything at once rather than an empty scope.
-        if (!body.contains(wrap)) {
-          list.forEach(paint);
-          body.replaceChildren(wrap);
-        }
-      });
+  // One plane in full. The page is opened live, so it finds the plane again
+  // by its address each time the widget has new data, and its figures roll.
+  function planePage(hex, { load, settings, number, ask, open, go, here }) {
+    return async (content, close) => {
+      const plane = (await nearby(load, settings)).find((other) => other.hex === hex);
+      if (!plane) throw new Error("That plane has flown out of range.");
 
-      // Each moment, update the planes whose bearing the sweep has just crossed.
-      every(100, () => {
-        const edge = edgeAt(Date.now());
-        const crossed = (bearing) => Math.floor((edge - bearing) / 360) > Math.floor((lastEdge - bearing) / 360);
-        for (const plane of latest.values()) {
-          if (crossed(plane.dir ?? 0)) paint(plane);
-        }
-        for (const [hex, { plane, group }] of shown) {
-          if (!latest.has(hex) && crossed(plane.dir ?? 0)) {
-            group.remove();
-            shown.delete(hex);
-          }
-        }
-        lastEdge = edge;
-      });
+      const head = element("div", "plane-page-head");
+      const arrow = element("div", "plane-page-arrow");
+      const glyph = icon("plane");
+      // The icon is drawn pointing north-east; turn it to the plane's heading.
+      glyph.style.transform = `rotate(${(plane.heading ?? 45) - 45}deg)`;
+      arrow.append(glyph);
+      const what = element("div");
+      what.append(
+        element("div", "plane-page-type", typeName(plane)),
+        element("div", "muted", [operatorName(plane), CATEGORIES[plane.category]].filter(Boolean).join(" · "))
+      );
+      head.append(arrow, what);
+      content.append(head);
 
-      // The fixed parts of the scope: sweep, range rings, axes, compass points.
-      function scope() {
-        const svg = svgNode("svg", { viewBox: "-4 -4 108 108" });
-        const sweep = svgNode("path", { class: "sweep", d: "M50 50 L50 4 A46 46 0 0 1 82.5 17.5 Z" });
-        // Start the animation part-way round, so it matches the wall clock.
-        sweep.style.animationDelay = `-${Date.now() % SWEEP_MS}ms`;
-        svg.append(sweep);
-        for (const fraction of [1, 2 / 3, 1 / 3]) {
-          svg.append(svgNode("circle", { class: "ring", cx: 50, cy: 50, r: 46 * fraction }));
-          const label = svgNode("text", { class: "ring-label", x: 51, y: 50 - 46 * fraction + 3.5 });
-          label.textContent = `${Math.round(RANGE_NM * fraction)} nm`;
-          svg.append(label);
-        }
-        svg.append(svgNode("line", { class: "axis", x1: 50, y1: 4, x2: 50, y2: 96 }));
-        svg.append(svgNode("line", { class: "axis", x1: 4, y1: 50, x2: 96, y2: 50 }));
-        for (const [text, x, y] of [["N", 50, 0], ["E", 100, 50], ["S", 50, 100], ["W", 0, 50]]) {
-          const node = svgNode("text", { class: "cardinal", x, y });
-          node.textContent = text;
-          svg.append(node);
-        }
-        svg.append(svgNode("circle", { class: "home", cx: 50, cy: 50, r: 1.2 }));
-        return svg;
+      const meaning = SQUAWKS[plane.squawk];
+      if (meaning && plane.squawk !== "1200") content.append(element("p", "plane-page-alert", `Squawking ${plane.squawk}: ${meaning}`));
+
+      const route = await routeOf(plane, load);
+      if (route) {
+        const strip = element("div", "plane-page-route");
+        const airport = (place) => {
+          const side = element("div", "plane-page-airport");
+          side.append(element("div", "plane-page-code", airportCode(place)), element("div", "muted", place.municipality || place.name || ""));
+          return side;
+        };
+        strip.append(airport(route.origin), icon("plane"), airport(route.destination));
+        content.append(
+          strip,
+          element("p", "muted", `${route.airline?.name ?? "This airline"} ${route.callsign_iata ?? route.callsign} usually flies this route. It is the timetable, not a tracker.`)
+        );
       }
 
-      // One plane: an arrow along its heading, with its callsign and height.
-      function blip(plane) {
-        const radius = Math.min(plane.dst / RANGE_NM, 1) * 46;
-        const angle = ((plane.dir ?? 0) * Math.PI) / 180;
-        const x = 50 + radius * Math.sin(angle);
-        const y = 50 - radius * Math.cos(angle);
-        const group = svgNode("g", { transform: `translate(${x.toFixed(2)} ${y.toFixed(2)})`, "data-direct": "" });
-        const kind = plane.onGround ? "ground" : plane.altitude !== null && plane.altitude < 10000 ? "low" : "";
-        const glyph = svgNode("path", {
-          class: `plane ${kind}`,
-          d: "M0 -2.6 L1.7 2 L0 1.1 L-1.7 2 Z",
-          transform: `rotate(${plane.heading ?? 0})`,
-        });
-        group.append(glyph);
-        if (settings.labels) {
-          const flipLeft = x > 78;
-          const name = svgNode("text", { class: "callsign", x: flipLeft ? -3 : 3, y: -0.3, "text-anchor": flipLeft ? "end" : "start" });
-          name.textContent = plane.callsign;
-          const alt = svgNode("text", { class: "alt", x: flipLeft ? -3 : 3, y: 2.6, "text-anchor": flipLeft ? "end" : "start" });
-          alt.textContent = plane.onGround ? "ground" : plane.altitude === null ? "" : `${Math.round(plane.altitude / 100)}`.padStart(3, "0");
-          group.append(name, alt);
-        }
-        return group;
+      const rate = Math.round(climbRate(plane) / 50) * 50;
+      const height = plane.onGround || plane.altitude === null ? altitudeText(plane) : number(`page:${hex}:altitude`, Math.round(plane.altitude / 25) * 25, { suffix: " ft" });
+      content.append(
+        facts([
+          ["Altitude", height],
+          ["Climb", plane.onGround ? undefined : Math.abs(rate) < 100 ? "Level" : `${rate > 0 ? "+" : "−"}${Math.abs(rate).toLocaleString()} ft/min`],
+          ["Ground speed", plane.gs ? number(`page:${hex}:speed`, Math.round(plane.gs), { suffix: " kt" }) : undefined],
+          ["Heading", plane.heading === null ? undefined : `${Math.round(plane.heading)}° ${compass(plane.heading)}`],
+          ["From here", distanceText(plane)],
+          ["Squawk", plane.squawk ? `${plane.squawk}${meaning ? `, ${meaning}` : ""}` : undefined],
+        ])
+      );
+
+      // What the plane broadcasts is letters and digits; anything else is
+      // dropped before it goes into a link or a request to Clank.
+      const plain = (text) => String(text ?? "").replace(/[^A-Za-z0-9 -]/g, "").trim();
+      const flight = plain(plane.flight || plane.r);
+      const buttons = element("div", "button-row");
+      if (flight) buttons.append(actionButton("Flight page", () => open(`https://www.flightaware.com/live/flight/${encodeURIComponent(flight.replace(/ /g, ""))}`), "button primary"));
+      // Where there is a map on this dashboard, the plane can be found on it.
+      if (here("plane-map")) {
+        buttons.append(
+          actionButton("Show on the map", () => {
+            close();
+            go(null, { widget: here("plane-map"), values: { plane: hex } });
+          })
+        );
       }
-    },
-  });
+      buttons.append(
+        actionButton("Live map", () => open(`https://globe.adsbexchange.com/?icao=${encodeURIComponent(plain(hex))}`)),
+        actionButton("Ask Clank about it", () =>
+          ask(`Tell me about the plane overhead: ${flight ? `flight ${flight}, ` : ""}a ${plain(typeName(plane))}${plane.r ? ` registered ${plain(plane.r)}` : ""}. Where has it come from and where is it going?`)
+        )
+      );
+      content.append(buttons);
+
+      const rows = [
+        ["Callsign", plane.callsign],
+        ["Registration", plane.r],
+        ["Model", plane.desc ? tidy(plane.desc) : plane.t],
+        ["Operator", operatorName(plane)],
+        ["Built", plane.year],
+        ["Autopilot set to", typeof plane.nav_altitude_mcp === "number" && !plane.onGround ? `${(Math.round(plane.nav_altitude_mcp / 100) * 100).toLocaleString()} ft` : ""],
+        ["Wind up there", typeof plane.ws === "number" ? `${Math.round(plane.ws)} kt from ${compass(plane.wd ?? 0)}` : ""],
+        ["Outside air", typeof plane.oat === "number" ? `${Math.round(plane.oat)} °C` : ""],
+        ["Position", typeof plane.lat === "number" ? `${plane.lat.toFixed(3)}, ${plane.lon.toFixed(3)}` : ""],
+        ["Last heard", typeof plane.seen === "number" ? (plane.seen < 2 ? "Just now" : `${Math.round(plane.seen)} seconds ago`) : ""],
+      ];
+      const list = element("div");
+      list.append(...rows.filter(([, value]) => value).map(([label, value]) => listRow({ main: label, aside: String(value) })));
+      content.append(list);
+    };
+  }
+
+  // A row for one plane in a full-screen list: what it is and whose, with its
+  // height and whether it is climbing.
+  function planeRow(plane, onTap) {
+    const main = element("span");
+    main.append(element("strong", "", plane.callsign), `  ${[typeName(plane), operatorName(plane)].filter(Boolean).join(" · ")}`);
+    const aside = element("span");
+    const climb = climbText(plane);
+    if (climb === "climbing") aside.append(icon("trending-up"), " ");
+    if (climb === "descending") aside.append(icon("trending-down"), " ");
+    aside.append(shortAltitude(plane));
+    return listRow({ figure: plane.dst.toFixed(0), main, aside, onTap });
+  }
 
   registerWidget("plane-nearest", {
     name: "Nearest plane",
-    description: "The aircraft closest to you right now.",
+    description: "The aircraft closest to you right now. Fill the screen for its route and the next few.",
     accent: "var(--sky)",
     title: "Nearest",
     size: [5, 3],
@@ -228,17 +226,26 @@
       .plane-nearest-call { font-size: min(32cqh, 13cqw); font-weight: 300; line-height: 1; color: var(--accent); }
       .plane-nearest-type { font-size: max(0.9rem, min(14cqh, 6cqw)); }
       .plane-nearest-meta { font-size: max(0.85rem, min(11cqh, 5cqw)); color: var(--muted); }
-    `,
-    render({ body, settings, refresh, load, number, notice }) {
+      .plane-nearest.full { justify-content: flex-start; gap: 1.1rem; overflow-y: auto; scrollbar-width: none; }
+      .plane-nearest-hero { display: flex; flex-direction: column; gap: 0.3rem; padding: 1.1rem 1.3rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--bg); color: inherit; font: inherit; text-align: left; cursor: pointer; }
+      .plane-nearest-hero:active { transform: scale(0.99); }
+      .plane-nearest.full .plane-nearest-call { font-size: min(11cqh, 9cqw); }
+      .plane-nearest.full .plane-nearest-type { font-size: 1.3rem; }
+      .plane-nearest.full .plane-nearest-meta { font-size: 1rem; }
+      .plane-nearest-next { color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+    ` + PAGE_STYLES,
+    render(context) {
+      const { body, settings, refresh, load, number, notice, detail, maximized } = context;
       // Which plane was nearest when last drawn, to tell when another takes its place.
       let lastNearest = null;
+      const openPlane = (plane) => detail(plane.callsign, planePage(plane.hex, context), { live: true });
       refresh(30, async () => {
-        const nearest = planes(await load(settings.source || "aircraft", await placeFor(settings))).find((plane) => !plane.onGround);
+        const flying = (await nearby(load, settings)).filter((plane) => !plane.onGround);
+        const [nearest, ...others] = flying;
         if (!nearest) {
           body.replaceChildren(message("No planes in the air nearby"));
           return;
         }
-        const wrap = element("div", "plane-nearest");
         // Height and speed roll as the plane climbs, descends and turns (the kit's numbers).
         const meta = element("div", "plane-nearest-meta");
         if (nearest.altitude === null) meta.append(altitudeText(nearest));
@@ -247,7 +254,32 @@
         meta.append(`  ·  ${distanceText(nearest)}`);
         const call = element("div", "plane-nearest-call");
         call.append(icon("plane"), ` ${nearest.callsign}`);
-        wrap.append(call, element("div", "plane-nearest-type", typeName(nearest)), meta);
+        const type = element("div", "plane-nearest-type", typeName(nearest));
+        const wrap = element("div", maximized ? "plane-nearest full" : "plane-nearest");
+        if (!maximized) {
+          wrap.append(call, type, meta);
+        } else {
+          // Filling the screen: the plane itself opens its page, with whose it
+          // is, where it is going and what it is doing; then the next nearest.
+          const hero = actionButton("", () => openPlane(nearest), "plane-nearest-hero");
+          hero.append(call, type, meta);
+          const route = await routeOf(nearest, load);
+          wrap.append(
+            hero,
+            facts([
+              ["Operator", operatorName(nearest)],
+              ["Usual route", route ? routeText(route) : undefined],
+              ["Doing", climbText(nearest).replace(/^./, (letter) => letter.toUpperCase())],
+              ["Heading", nearest.heading === null ? undefined : `${Math.round(nearest.heading)}° ${compass(nearest.heading)}`],
+              ["Registration", nearest.r],
+            ])
+          );
+          if (others.length) {
+            const rows = element("div");
+            rows.append(...others.slice(0, 6).map((plane) => planeRow(plane, () => openPlane(plane))));
+            wrap.append(element("div", "plane-nearest-next", "Next nearest, in nautical miles"), rows);
+          }
+        }
         body.replaceChildren(wrap);
         // A different plane overhead is the thing worth a glance.
         if (lastNearest !== null && lastNearest !== nearest.callsign) notice();
@@ -258,7 +290,7 @@
 
   registerWidget("plane-list", {
     name: "Planes nearby",
-    description: "Every aircraft nearby, nearest first. Tap one for details.",
+    description: "Every aircraft nearby, nearest first. Fill the screen to sort them and tap one for its page.",
     accent: "var(--blue)",
     title: "Nearby",
     size: [5, 5],
@@ -267,23 +299,180 @@
       PLACE_SETTING,
       { key: "count", label: "Rows", type: "number", default: 8 },
     ],
-    render({ body, settings, refresh, load, expand, maximized }) {
-      refresh(30, async () => {
-        const list = planes(await load(settings.source || "aircraft", await placeFor(settings))).slice(0, maximized ? 50 : settings.count);
-        if (!list.length) {
-          body.replaceChildren(message("No aircraft within range"));
-          return;
+    styles: `
+      .plane-list { display: flex; flex-direction: column; gap: 0.8rem; }
+    ` + PAGE_STYLES,
+    render(context) {
+      const { body, settings, refresh, load, detail, maximized, picked } = context;
+      // How a full-screen list is ordered, and the planes it last read.
+      let order = "near";
+      let all = [];
+      const ORDERS = {
+        near: (a, b) => a.dst - b.dst,
+        high: (a, b) => (b.altitude ?? -1) - (a.altitude ?? -1),
+        fast: (a, b) => (b.gs ?? 0) - (a.gs ?? 0),
+      };
+      const openPlane = (plane) => detail(plane.callsign, planePage(plane.hex, context), { live: true });
+      const draw = () => {
+        if (!all.length) return body.replaceChildren(message("No aircraft within range"));
+        // The plane picked anywhere on this dashboard is marked out here too.
+        const chosen = picked("plane");
+        if (!maximized) {
+          return body.replaceChildren(
+            ...all.slice(0, settings.count).map((plane) => {
+              const row = listRow({ figure: `${plane.dst.toFixed(0)}`, main: `${plane.callsign}  ${typeName(plane)}`, aside: shortAltitude(plane), onTap: () => openPlane(plane) });
+              row.classList.toggle("picked", plane.hex === chosen);
+              return row;
+            })
+          );
         }
-        body.replaceChildren(
-          ...list.map((plane) =>
-            listRow({
-              figure: `${plane.dst.toFixed(0)}`,
-              main: `${plane.callsign}  ${typeName(plane)}`,
-              aside: plane.onGround ? "ground" : plane.altitude === null ? "" : `${(plane.altitude / 1000).toFixed(1)}k ft`,
-              onTap: () => expand(plane.callsign, (content) => content.append(detail(plane))),
-            }),
-          ),
+        // Filling the screen: a choice of order, and whose each plane is.
+        const wrap = element("div", "plane-list");
+        const rows = element("div");
+        rows.append(
+          ...[...all].sort(ORDERS[order]).map((plane) => {
+            const row = planeRow(plane, () => openPlane(plane));
+            row.classList.toggle("picked", plane.hex === chosen);
+            return row;
+          })
         );
+        const pick = choice([["near", "Nearest"], ["high", "Highest"], ["fast", "Fastest"]], order, (value) => {
+          order = value;
+          draw();
+        });
+        wrap.append(pick, rows);
+        body.replaceChildren(wrap);
+      };
+      refresh(30, async () => {
+        all = await nearby(load, settings);
+        draw();
+      });
+    },
+  });
+
+  // Where the planes are counted from. The device says, when it will; if not,
+  // it is worked back from a plane, which reports where it is and how far and
+  // which way that is from here.
+  function homeOf(place, list) {
+    if (Number.isFinite(place.latitude) && Number.isFinite(place.longitude)) return { lat: place.latitude, lon: place.longitude };
+    const plane = list.find((one) => Number.isFinite(one.lat) && Number.isFinite(one.lon) && Number.isFinite(one.dir));
+    if (!plane) return null;
+    const miles = plane.dst * 1.15078;
+    const angle = (plane.dir * Math.PI) / 180;
+    return {
+      lat: plane.lat - (Math.cos(angle) * miles) / 69,
+      lon: plane.lon - (Math.sin(angle) * miles) / (69 * Math.cos((plane.lat * Math.PI) / 180)),
+    };
+  }
+
+  registerWidget("plane-map", {
+    name: "Plane map",
+    description: "Aircraft around you on a real map, each pointing the way it is flying. Fill the screen to move the map, and tap a plane for its page.",
+    accent: "var(--green)",
+    title: "Overhead",
+    size: [7, 8],
+    settings: [
+      { key: "source", label: "Aircraft from", type: "source", kind: "aircraft", default: "aircraft" },
+      PLACE_SETTING,
+      { key: "labels", label: "Show callsigns", type: "toggle", default: true },
+    ],
+    styles: `
+      .plane-map { display: flex; gap: 1.4rem; width: 100%; height: 100%; }
+      .plane-map-box { flex: 1; min-width: 0; min-height: 0; }
+      .plane-map-side { flex: none; display: flex; flex-direction: column; gap: 1rem; width: min(24rem, 38%); min-height: 0; overflow-y: auto; scrollbar-width: none; }
+      .plane-map-key { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; color: var(--muted); font-size: 0.85rem; }
+      .plane-map-key .high { color: var(--accent); }
+      .plane-map-key .low { color: var(--peach); }
+      @media (orientation: portrait) {
+        .plane-map.full { flex-direction: column; }
+        .plane-map.full .plane-map-side { width: auto; max-height: 42%; }
+      }
+    ` + PAGE_STYLES,
+    // The map stays put between updates and only the planes on it move. The
+    // rings are 10 and 25 nautical miles out. Filling the screen, the map can
+    // be dragged and pinched, each plane answers a tap, and a panel of the
+    // figures and the full list sits beside it.
+    render(context) {
+      const { body, settings, refresh, load, detail, setTitle, maximized, map, picked, pick } = context;
+      const wrap = element("div", maximized ? "plane-map full" : "plane-map");
+      const box = element("div", "plane-map-box");
+      const side = element("div", "plane-map-side");
+      wrap.append(box);
+      if (maximized) wrap.append(side);
+      const openPlane = (plane) => detail(plane.callsign, planePage(plane.hex, context), { live: true });
+      // The map's marks are drawn from the page's palette, not this widget's,
+      // so high planes are named by the widget's own accent to match the key.
+      const high = settings.accent || "green";
+      const colourOf = (plane) => (plane.onGround ? "muted" : plane.altitude !== null && plane.altitude < LOW_FT ? "peach" : high);
+      let home = null;
+
+      refresh(30, async () => {
+        const [place, list] = [await placeFor(settings), await nearby(load, settings)];
+        setTitle(`Overhead: ${list.length} ${list.length === 1 ? "plane" : "planes"}`);
+        // Worked out from a plane, home lands a little differently each
+        // time; the first answer is kept so the map and its rings stay still.
+        home = Number.isFinite(place.latitude) ? homeOf(place, list) : (home ?? homeOf(place, list));
+        const reach = RANGE_NM * 1.15078;
+        // The plane picked anywhere on this dashboard is marked out, and the
+        // map goes to it.
+        const chosen = list.find((plane) => plane.hex === picked("plane") && Number.isFinite(plane.lat) && Number.isFinite(plane.lon));
+        const marks = list
+          .filter((plane) => Number.isFinite(plane.lat) && Number.isFinite(plane.lon))
+          .map((plane) => ({
+            id: plane.hex,
+            lat: plane.lat,
+            lon: plane.lon,
+            shape: "arrow",
+            heading: plane.heading ?? 0,
+            colour: plane === chosen ? "text" : colourOf(plane),
+            size: plane === chosen ? 1.6 : 1,
+            label: settings.labels || plane === chosen ? [plane.callsign, shortAltitude(plane)].filter(Boolean).join("\n") : "",
+            onTap: maximized ? () => openPlane(plane) : undefined,
+          }));
+        if (home) marks.push({ id: "home", lat: home.lat, lon: home.lon, shape: "dot", colour: "text", size: 0.7 });
+        const node = map("sky", {
+          bounds: home && [
+            [home.lat - reach / 69, home.lon - reach / (69 * Math.cos((home.lat * Math.PI) / 180))],
+            [home.lat + reach / 69, home.lon + reach / (69 * Math.cos((home.lat * Math.PI) / 180))],
+          ],
+          lines: home ? [10, RANGE_NM].map((nm) => ({ points: mapRing(home.lat, home.lon, nm * 1.15078), colour: "muted", width: 1, opacity: 0.5 })) : [],
+          marks,
+          look: chosen && [chosen.lat, chosen.lon, 10],
+          moves: maximized,
+        });
+        if (!box.contains(node)) box.append(node);
+        if (maximized) {
+          const flying = list.filter((plane) => !plane.onGround);
+          const top = (pick) => flying.filter((plane) => pick(plane) != null).sort((a, b) => pick(b) - pick(a))[0];
+          const highest = top((plane) => plane.altitude);
+          const fastest = top((plane) => plane.gs);
+          const key = element("div", "plane-map-key");
+          for (const [className, text] of [["high", `Above ${LOW_FT.toLocaleString()} ft`], ["low", "Below it"], ["", "On the ground"]]) {
+            const entry = element("span", className);
+            entry.append(icon("navigation"), ` ${text}`);
+            key.append(entry);
+          }
+          const rows = element("div");
+          rows.append(...list.map((plane) => planeRow(plane, () => openPlane(plane))));
+          if (chosen) {
+            const shown = element("div", "button-row");
+            shown.append(element("strong", "", `Showing ${chosen.callsign}`), actionButton("Show them all", () => pick("plane", null)));
+            side.replaceChildren(shown);
+          } else {
+            side.replaceChildren();
+          }
+          side.append(
+            facts([
+              ["In the air", String(flying.length)],
+              ["On the ground", String(list.length - flying.length)],
+              ["Highest", highest ? `${highest.callsign}, ${shortAltitude(highest)}` : undefined],
+              ["Fastest", fastest ? `${fastest.callsign}, ${Math.round(fastest.gs)} kt` : undefined],
+            ]),
+            key,
+            list.length ? rows : message(`Nothing within ${RANGE_NM} nautical miles`)
+          );
+        }
+        if (!body.contains(wrap)) body.replaceChildren(wrap);
       });
     },
   });

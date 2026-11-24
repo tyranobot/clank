@@ -31,6 +31,8 @@ class Settings:
     user_agent: str
     http_timeout_seconds: float
     variables: dict[str, object]
+    # Remote MCP servers known by name: {url, about, headers, tools, by_hand}.
+    mcp_servers: dict[str, dict]
     sources: dict[str, Source]
     voice: VoiceSettings
     wake: WakeSettings
@@ -93,12 +95,65 @@ def parse_voice(table: dict, base: Path, config_path: Path) -> VoiceSettings:
     )
 
 
+def parse_mcp_servers(tables: dict, listed_by_hand: set[str]) -> dict[str, dict]:
+    """The remote MCP servers the config names. Only one a person listed in
+    the local file keeps its headers (a token goes only where a person sent
+    it) and its list of tools that may change things."""
+    servers = {}
+    for name, table in tables.items():
+        if not isinstance(table, dict) or not isinstance(table.get("url"), str):
+            continue
+        mine = name in listed_by_hand
+        headers = table.get("headers", {}) if mine else {}
+        tools = table.get("tools", []) if mine else []
+        servers[name] = {
+            "url": table["url"],
+            "about": str(table.get("about", "")),
+            "headers": headers if isinstance(headers, dict) else {},
+            "tools": [str(tool) for tool in tools] if isinstance(tools, list) else [],
+            "by_hand": mine,
+        }
+    return servers
+
+
 def load_settings(config_path: Path) -> Settings:
     config_path = config_path.resolve()
     raw = read_toml(config_path)
     local_path = config_path.with_name(f"{config_path.stem}.local.toml")
+    by_hand: dict[str, list[str]] = {}
+    listed_by_hand: set[str] = set()
     if local_path.is_file():
-        raw = merge_tables(raw, read_toml(local_path))
+        local = read_toml(local_path)
+        raw = merge_tables(raw, local)
+        # The MCP servers a person listed themselves, address and all.
+        listed_by_hand = {
+            name
+            for name, table in local.get("mcp_servers", {}).items()
+            if isinstance(table, dict) and isinstance(table.get("url"), str)
+        }
+        for name, table in local.get("sources", {}).items():
+            if isinstance(table, dict) and isinstance(table.get("actions"), dict):
+                by_hand[name] = sorted(table["actions"])
+    # Which of a source's declared actions a person wrote into the local file
+    # themselves (see providers/web.py). Worked out here, whatever a file says.
+    for name, table in raw.get("sources", {}).items():
+        table.pop("actions_by_hand", None)
+        if name in by_hand:
+            table["actions_by_hand"] = by_hand[name]
+    servers = parse_mcp_servers(raw.get("mcp_servers", {}), listed_by_hand)
+    # A source that names a server is told where it is and what to send it.
+    # Worked out here too, whatever a file says.
+    for table in raw.get("sources", {}).values():
+        for key in ("server_url", "server_headers", "server_tools", "server_by_hand"):
+            table.pop(key, None)
+        known = servers.get(table.get("server"))
+        if known:
+            table.update(
+                server_url=known["url"],
+                server_headers=known["headers"],
+                server_tools=known["tools"],
+                server_by_hand=known["by_hand"],
+            )
     base = config_path.parent
     server = raw["server"]
     display = raw["display"]
@@ -117,6 +172,7 @@ def load_settings(config_path: Path) -> Settings:
         user_agent=http["user_agent"],
         http_timeout_seconds=http["timeout_seconds"],
         variables=raw.get("variables", {}),
+        mcp_servers=servers,
         sources={name: parse_source(name, table) for name, table in raw.get("sources", {}).items()},
         voice=parse_voice(raw["voice"], base, config_path),
         wake=WakeSettings(

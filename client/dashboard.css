@@ -27,6 +27,10 @@ body {
   -webkit-user-select: none;
   user-select: none;
   -webkit-touch-callout: none;
+  /* Android's browser lays a turquoise wash over whatever answers a tap,
+     which for anything inside a tile is the whole tile, since a tap on a
+     tile opens it. What can be pressed shows it in its own way here. */
+  -webkit-tap-highlight-color: transparent;
 }
 
 [hidden] {

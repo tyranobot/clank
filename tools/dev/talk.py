@@ -93,8 +93,12 @@ class Report:
         return False
 
 
-async def tapped(base: str, wav: bytes, dashboard: str, report: Report) -> None:
+async def tapped(
+    base: str, wav: bytes, dashboard: str, report: Report, quiet: bool = False
+) -> None:
     url = f"{base}/api/voice/turn?dashboard={dashboard}&width=800&height=1186"
+    # As a display sends it when Clank's voice has been turned off there.
+    url += "&quiet=1" if quiet else ""
     headers = {"Origin": base, "Content-Type": "audio/wav"}
     async with (
         httpx.AsyncClient(timeout=600) as client,
@@ -207,6 +211,11 @@ def main() -> None:
     parser.add_argument(
         "--typed", action="store_true", help="send it as typed text; nothing is spoken"
     )
+    parser.add_argument(
+        "--quiet",
+        action="store_true",
+        help="a tapped request from a display with Clank's voice turned off",
+    )
     parser.add_argument("--dashboard", default="home", help="the dashboard the display is showing")
     args = parser.parse_args()
     settings = load_settings(PROJECT / "config.toml")
@@ -219,7 +228,10 @@ def main() -> None:
         wav = speak(args.text, settings)
         with wave.open(io.BytesIO(wav)) as spoken:
             print(f"said ({spoken.getnframes() / spoken.getframerate():.1f} s): {args.text}")
-        asyncio.run((woken if args.wake else tapped)(base, wav, args.dashboard, report))
+        if args.wake:
+            asyncio.run(woken(base, wav, args.dashboard, report))
+        else:
+            asyncio.run(tapped(base, wav, args.dashboard, report, args.quiet))
     print(f"\nClank: {report.reply.strip() or '(nothing)'}")
     used = tools_used(settings, report.started - 1)
     print(

@@ -58,7 +58,13 @@ async def list_tools(url: str, headers: dict[str, str] | None = None) -> list[di
     async def work(client: Client) -> list[dict]:
         listing = await client.list_tools()
         return [
-            {"name": tool.name, "description": tool.description, "input": tool.input_schema}
+            {
+                "name": tool.name,
+                "description": tool.description,
+                "input": tool.input_schema,
+                # What the server says of the tool: that it only reads.
+                "reads_only": bool(getattr(tool.annotations, "read_only_hint", False)),
+            }
             for tool in listing.tools
         ]
 

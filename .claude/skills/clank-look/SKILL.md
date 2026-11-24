@@ -12,10 +12,13 @@ uv run python tools/dev/look.py home                 # wide, 1280 x 800
 uv run python tools/dev/look.py home --tablet        # upright, 800 x 1186, as the tablet shows it
 uv run python tools/dev/look.py --shell              # the whole display: dock, alarm screen, panels
 uv run python tools/dev/look.py lab --width 600 --height 400
+uv run python tools/dev/look.py sports --widget nfl             # one widget filling the screen
+uv run python tools/dev/look.py sports --widget nfl --tap 0     # and the page its first game opens
 ```
 
 ## What to check
 
+- **Depth.** Every widget must do something when tapped: draw it with `--widget` and read the line along the bottom, which says how many things on it answer a tap, then draw a page behind it with `--tap`. `docs/clank-playbook.md` has the rule under "Depth".
 - **Both shapes.** The tablet is used upright and on its side. Upright, widgets stack in one column; `portraitOrder` and `portraitRows` on a widget tune that.
 - **Small and large.** A widget may be two cells or the whole screen. Draw it in a test layout at both sizes if its text is sized by hand.
 - **The four flavours** if you touched colour: set `"flavor"` in the layout to `latte` (the light one) and look again. A literal colour shows up as unreadable text.
@@ -23,7 +26,7 @@ uv run python tools/dev/look.py lab --width 600 --height 400
 
 ## Things it cannot show
 
-- Anything that needs a touch, a tap to maximise, or edit mode. For a maximised widget, post to `/api/show` with `{"dashboard": ..., "widget": ...}` while a real display is open, or reason from the code.
+- Edit mode, scrolling, and anything that needs a touch other than the taps `--widget` and `--tap` make.
 - Sound.
 - The Android app's own behaviour.
 

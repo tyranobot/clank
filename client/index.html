@@ -33,6 +33,18 @@
     <div id="answer-log" aria-live="polite"></div>
   </aside>
 
+  <!-- Something a dashboard asked to be told about has happened: which
+       dashboard, and what. A tap goes there. -->
+  <div id="alert" role="status" hidden>
+    <button type="button" id="alert-go">
+      <span id="alert-where"></span>
+      <span id="alert-text"></span>
+    </button>
+    <button type="button" id="alert-close" aria-label="Dismiss">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12 M18 6L6 18"/></svg>
+    </button>
+  </div>
+
   <!-- After dark the display dims: a veil over everything but a ringing alarm. -->
   <div id="veil" hidden></div>
 
@@ -47,6 +59,9 @@
   </section>
 
   <!-- The strip under the dashboards: one dot per dashboard, then the talk button. -->
+  <!-- The name of the dashboard in view, shown while a finger is on the dots. -->
+  <div id="dots-label" hidden></div>
+
   <footer id="dock">
     <!-- Shown when the server's code or config has changed and it needs restarting. -->
     <button type="button" id="restart" hidden>Restart to apply changes</button>
@@ -61,6 +76,16 @@
     <button type="button" id="type" aria-label="Conversation with Clank" hidden>
       <svg viewBox="0 0 24 24" aria-hidden="true">
         <path d="M5 4h14a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-8l-5 4v-4H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z M8 9h8 M8 12.5h5"/>
+      </svg>
+    </button>
+    <!-- Clank's voice, on or off. Off, he still hears and answers, in writing
+         only; turning it off while he is talking stops him at once. -->
+    <button type="button" id="voice" aria-label="Clank's voice" aria-pressed="true" hidden>
+      <svg class="on" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M11 5L6 9H3v6h3l5 4z M15.5 8.5a5 5 0 0 1 0 7 M18.5 5.5a9 9 0 0 1 0 13"/>
+      </svg>
+      <svg class="off" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M11 5L6 9H3v6h3l5 4z M16 9.5l5 5 M21 9.5l-5 5"/>
       </svg>
     </button>
     <button type="button" id="talk" data-state="idle" aria-label="Talk to Clank" hidden>
