@@ -5,6 +5,7 @@ config.local.toml
 dashboards/.trash/
 dashboards/*.local.json
 dashboards/.order.json
+dashboards/.groups.json
 dashboards/.alerts.json
 .cache/
 clank-notes.md
@@ -12,5 +13,4 @@ server-status.json
 screen.png
 screen-state.json
 preview.png
-game-look-*.jpg
 .claude/settings.local.json

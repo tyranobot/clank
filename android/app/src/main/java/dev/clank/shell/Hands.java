@@ -3,23 +3,18 @@ package dev.clank.shell;
 import android.accessibilityservice.AccessibilityService;
 import android.accessibilityservice.AccessibilityServiceInfo;
 import android.accessibilityservice.GestureDescription;
-import android.annotation.TargetApi;
-import android.graphics.Bitmap;
 import android.annotation.SuppressLint;
 import android.graphics.Color;
 import android.graphics.Path;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
 import android.graphics.drawable.GradientDrawable;
-import android.hardware.HardwareBuffer;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
-import android.util.Base64;
 import android.util.DisplayMetrics;
-import android.view.Display;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.View;
@@ -48,8 +43,6 @@ import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 
 /**
@@ -68,20 +61,14 @@ import java.util.regex.Pattern;
  *   will not press what sends something out or throws something away:
  *   sharing, posting, sending, calling, ordering, booking, the trash.
  * - It never reads or fills a password field.
- * - In the apps in WATCHED (a game) it may take a picture of the screen and
- *   touch a point on it, to find its way through the menus. A game has no
- *   labels, so nothing here can tell a harmless button from one that spends:
- *   what Clank may press there is a rule he is given, not one this code can
- *   keep. What it does keep: a touch lands only while the game itself is in
- *   front, so never on the Play Store's sheet that real money goes through,
- *   and never in any other app. A picture is taken nowhere else.
- * - While one of those apps, or a video streaming app, is in front it shows
- *   a small button over it, which opens a panel of the display's own pages
- *   beside it: help for a battle without leaving the game, the scores and
- *   the fantasy matchup beside a live game. Both are gone the moment any
- *   other app is in front, and nothing is drawn over any other app. Over a
- *   streaming app the panel only shows the display's pages: no picture is
- *   taken there.
+ * - It takes no pictures of the screen and touches no point on it: a game,
+ *   which has no labels to judge a press by, is out of its reach. (From 23
+ *   to 26 November 2026 it could look at and touch Pokemon Champions; the
+ *   user had that taken away.)
+ * - While a video streaming app is in front it shows a small button over
+ *   it, which opens a panel of the display's own pages beside it: the scores
+ *   and the fantasy matchup beside a live game. Both are gone the moment any
+ *   other app is in front, and nothing is drawn over any other app.
  *
  * It does nothing until the person turns it on in Android's accessibility
  * settings (android/README.md says how).
@@ -121,17 +108,6 @@ public class Hands extends AccessibilityService {
             "com.google.android.videos",
             "com.google.android.apps.photos",
             "com.sec.android.gallery3d"));
-
-    /** Apps this may take a picture of and touch at a point: a game draws
-     *  its whole screen itself, so there are no labels to read or to judge a
-     *  press by. On 23 November 2026 the user agreed to Clank taking pictures
-     *  of Pokemon Champions, to read their team out of it, and then, told
-     *  that no code could guard the presses, to his touching its menus to
-     *  find the team by himself. The picture is of the whole screen, so it
-     *  also shows a notification that happens to be over the game at that
-     *  moment. Adding an app is a decision for a person. */
-    static final Set<String> WATCHED = new HashSet<>(Arrays.asList(
-            "jp.pokemon.pokemonchampions"));
 
     /** Every app this may read and tap. */
     static final Set<String> ALLOWED = new HashSet<>();
@@ -175,9 +151,7 @@ public class Hands extends AccessibilityService {
     protected void onServiceConnected() {
         // Android then sends events from these apps alone.
         AccessibilityServiceInfo info = getServiceInfo();
-        Set<String> heard = new HashSet<>(ALLOWED);
-        heard.addAll(WATCHED);
-        info.packageNames = heard.toArray(new String[0]);
+        info.packageNames = ALLOWED.toArray(new String[0]);
         setServiceInfo(info);
         running = this;
         main.post(tending);
@@ -275,9 +249,6 @@ public class Hands extends AccessibilityService {
             case "app_type": return type(item, ask.optString("text"));
             case "app_scroll": return scroll(ask.optString("direction"), item);
             case "app_back": return back();
-            case "app_picture": return new JSONObject(picture(ask.optBoolean("overlay")));
-            case "app_touch": return touch(ask.optDouble("x", -1), ask.optDouble("y", -1),
-                    ask.optDouble("to_x", -1), ask.optDouble("to_y", -1), ask.optBoolean("overlay"));
             default: return "refused";
         }
     }
@@ -332,13 +303,6 @@ public class Hands extends AccessibilityService {
         return seen.put("items", items).toString();
     }
 
-    /** The longest side of a picture sent to Clank, and how hard it is squeezed. */
-    private static final int PICTURE_SIDE = 1600;
-    private static final int PICTURE_QUALITY = 80;
-    private static final long PICTURE_WAIT_MS = 4000;
-    /** How long the button and panel are given to leave the screen. */
-    private static final long OVERLAY_SETTLE_MS = 250;
-
     /** The app whose window is in front. This service's own button and
      *  panel are not apps' windows, so they do not count. */
     private String appInFront() {
@@ -356,33 +320,24 @@ public class Hands extends AccessibilityService {
         }
         AccessibilityNodeInfo root = getRootInActiveWindow();
         String active = root == null ? "" : String.valueOf(root.getPackageName());
-        // With no app's window to read (a game or a film may give none for a
-        // moment), the active window can be this service's own panel, which
-        // a person has just touched. That says nothing about the app under it.
+        // With no app's window to read (a film may give none for a moment),
+        // the active window can be this service's own panel, which a person
+        // has just touched. That says nothing about the app under it.
         return active.equals(getPackageName()) ? "" : active;
     }
 
-    /** The app a picture or a touch would land in: the one in front, or,
-     *  when that cannot be told for a moment, the one the button is over. */
-    private String appBelow() {
-        String front = appInFront();
-        return front.isEmpty() ? under : front;
-    }
-
-    // ---- Over the game ----
+    // ---- Over a streaming app ----
     //
-    // A small round button that sits over a WATCHED app or a streaming app
-    // while it is in front, and a panel it opens and closes: a page from the
-    // display server. Over the game it shows the battle's dashboard and asks
-    // Clank to scout; over a stream it shows the sports dashboard, with the
-    // others a tap away. The user agreed to the first on 23 November 2026,
-    // and then to the second. Everything here runs on the main thread.
+    // A small round button that sits over a streaming app while it is in
+    // front, and a panel it opens and closes: a page from the display server,
+    // the sports dashboard with the others a tap away. The user agreed to it
+    // on 23 November 2026. A button over Pokemon Champions as well, opening
+    // the battle tab, was taken away at the user's asking on 26 November
+    // 2026. Everything here runs on the main thread.
 
-    /** The pages the panel shows, on the display server, and how much of the
-     *  screen's width it takes, from the right: over a game, and over a stream. */
-    private static final String GAME_PAGE = "client/overlay.html?dashboard=champions&tab=Battle";
+    /** The page the panel shows, on the display server, and how much of the
+     *  screen's width it takes, from the right. */
     private static final String STREAM_PAGE = "client/overlay.html?dashboard=sports&choose=1";
-    private static final float GAME_SHARE = 0.6f;
     private static final float STREAM_SHARE = 0.42f;
     private static final long TEND_EVERY_MS = 1500;
     /** The app the button is over now, or "" when it is not showing. */
@@ -397,7 +352,7 @@ public class Hands extends AccessibilityService {
     private WebView panel;
     private WindowManager.LayoutParams bubblePlace;
 
-    /** Show the button while the game is in front, and take it and the panel
+    /** Show the button while a streaming app is in front, and take it and the panel
      *  away as soon as it is not. */
     private final Runnable tending = new Runnable() {
         @Override
@@ -407,7 +362,7 @@ public class Hands extends AccessibilityService {
             }
             try {
                 String front = appInFront();
-                boolean wanted = WATCHED.contains(front) || STREAMING.contains(front);
+                boolean wanted = STREAMING.contains(front);
                 // Not knowing what is in front changes nothing.
                 boolean moved = !front.isEmpty() && !front.equals(under);
                 elsewhere = moved ? elsewhere + 1 : 0;
@@ -457,8 +412,8 @@ public class Hands extends AccessibilityService {
         round.setColor(Color.argb(200, 30, 30, 46));
         round.setStroke(dp(2), Color.argb(230, 203, 166, 247));
         button.setBackground(round);
-        // Fainter over a film or a match than over a game's menus.
-        button.setAlpha(STREAMING.contains(under) ? 0.45f : 1f);
+        // Faint, so as not to cover a film or a match.
+        button.setAlpha(0.45f);
         if (bubblePlace == null) {
             // At the right edge, where the panel opens. Its place is counted
             // from the right, so that it stays there if the screen turns.
@@ -541,11 +496,10 @@ public class Hands extends AccessibilityService {
         page.setWebViewClient(new WebViewClient());
         page.addJavascriptInterface(new PanelBridge(), "ClankOverlay");
         DisplayMetrics screen = getResources().getDisplayMetrics();
-        boolean stream = STREAMING.contains(under);
-        WindowManager.LayoutParams place = over(Math.round(screen.widthPixels * (stream ? STREAM_SHARE : GAME_SHARE)), WindowManager.LayoutParams.MATCH_PARENT);
+        WindowManager.LayoutParams place = over(Math.round(screen.widthPixels * STREAM_SHARE), WindowManager.LayoutParams.MATCH_PARENT);
         place.gravity = Gravity.TOP | Gravity.END;
         getSystemService(WindowManager.class).addView(page, place);
-        page.loadUrl(server() + (stream ? STREAM_PAGE : GAME_PAGE));
+        page.loadUrl(server() + STREAM_PAGE);
         panel = page;
         // The button moves to the panel's outer edge while it is open, so
         // that it is not hidden behind it and still closes it.
@@ -573,119 +527,6 @@ public class Hands extends AccessibilityService {
                 bubbleHome = -1;
             }
         }
-    }
-
-    /** Hide the button and panel, or put them back: so that a picture shows
-     *  the game alone, and a touch meant for the game lands on it. */
-    private void overlaysShown(boolean shown) {
-        main.post(() -> {
-            int how = shown ? View.VISIBLE : View.INVISIBLE;
-            if (bubble != null) {
-                bubble.setVisibility(how);
-            }
-            if (panel != null) {
-                panel.setVisibility(how);
-            }
-        });
-    }
-
-    /**
-     * A picture of the screen while an app in WATCHED is in front, as JSON:
-     * {"app": package, "picture": a JPEG in base64}. In any other app, or if
-     * another app came to the front while it was being taken:
-     * {"app": package, "refused": true}. Android allows about one a second;
-     * one asked for sooner comes back as {"app": package, "failed": true}.
-     */
-    @TargetApi(Build.VERSION_CODES.R)
-    String picture(boolean withOverlay) throws JSONException {
-        String app = appBelow();
-        JSONObject seen = new JSONObject().put("app", app);
-        if (!WATCHED.contains(app) || Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
-            return seen.put("refused", true).toString();
-        }
-        final String[] made = new String[1];
-        final CountDownLatch done = new CountDownLatch(1);
-        // The picture is of the game, without this service's own button and
-        // panel, unless they were asked for (to check how they look).
-        if (!withOverlay) {
-            overlaysShown(false);
-            SystemClock.sleep(OVERLAY_SETTLE_MS);
-        }
-        takeScreenshot(Display.DEFAULT_DISPLAY, getMainExecutor(), new TakeScreenshotCallback() {
-            @Override
-            public void onSuccess(ScreenshotResult shot) {
-                try (HardwareBuffer buffer = shot.getHardwareBuffer()) {
-                    Bitmap taken = Bitmap.wrapHardwareBuffer(buffer, shot.getColorSpace());
-                    Bitmap plain = taken == null ? null : taken.copy(Bitmap.Config.ARGB_8888, false);
-                    if (plain != null) {
-                        float shrink = Math.min(1f, PICTURE_SIDE / (float) Math.max(plain.getWidth(), plain.getHeight()));
-                        Bitmap sized = Bitmap.createScaledBitmap(plain,
-                                Math.round(plain.getWidth() * shrink), Math.round(plain.getHeight() * shrink), true);
-                        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
-                        sized.compress(Bitmap.CompressFormat.JPEG, PICTURE_QUALITY, bytes);
-                        made[0] = Base64.encodeToString(bytes.toByteArray(), Base64.NO_WRAP);
-                    }
-                } catch (RuntimeException failed) {
-                    // No picture this time.
-                } finally {
-                    done.countDown();
-                }
-            }
-
-            @Override
-            public void onFailure(int code) {
-                done.countDown();
-            }
-        });
-        try {
-            done.await(PICTURE_WAIT_MS, TimeUnit.MILLISECONDS);
-        } catch (InterruptedException stopped) {
-            Thread.currentThread().interrupt();
-        }
-        overlaysShown(true);
-        // What was in front when the picture was taken must still be the game.
-        String after = appBelow();
-        if (!WATCHED.contains(after)) {
-            return new JSONObject().put("app", after).put("refused", true).toString();
-        }
-        if (made[0] == null) {
-            return seen.put("failed", true).toString();
-        }
-        return seen.put("picture", made[0]).toString();
-    }
-
-    /**
-     * Touch a point on the screen while an app in WATCHED is in front, or
-     * slide from it to a second point. Each is a share of the screen from 0
-     * to 1, across and down, so it does not matter what size the picture was.
-     */
-    synchronized String touch(double x, double y, double toX, double toY, boolean onOverlay) {
-        if (!WATCHED.contains(appBelow())) {
-            return "outside";
-        }
-        if (!(x >= 0 && x <= 1 && y >= 0 && y <= 1)) {
-            return "refused";
-        }
-        DisplayMetrics screen = new DisplayMetrics();
-        getSystemService(android.view.WindowManager.class).getDefaultDisplay().getRealMetrics(screen);
-        Path path = new Path();
-        path.moveTo((float) (x * (screen.widthPixels - 1)), (float) (y * (screen.heightPixels - 1)));
-        boolean slide = toX >= 0 && toX <= 1 && toY >= 0 && toY <= 1;
-        if (slide) {
-            path.lineTo((float) (toX * (screen.widthPixels - 1)), (float) (toY * (screen.heightPixels - 1)));
-        }
-        // The touch is for the game, not for the button or panel over it,
-        // unless it was asked to land on them (to try them out).
-        if (!onOverlay) {
-            overlaysShown(false);
-            SystemClock.sleep(OVERLAY_SETTLE_MS);
-        }
-        boolean sent = gesture(path, slide ? 400 : 60);
-        if (!onOverlay) {
-            SystemClock.sleep(slide ? 600 : 250);
-            overlaysShown(true);
-        }
-        return sent ? "ok" : "gone";
     }
 
     private void list(AccessibilityNodeInfo node, JSONArray items, int depth) throws JSONException {

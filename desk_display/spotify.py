@@ -26,6 +26,7 @@ import re
 import secrets
 import time
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
 from urllib.parse import urlencode
 
@@ -37,7 +38,8 @@ ACCOUNTS_URL = "https://accounts.spotify.com"
 API_URL = "https://api.spotify.com/v1"
 SCOPES = (
     "user-read-playback-state user-modify-playback-state user-read-currently-playing "
-    "playlist-read-private playlist-read-collaborative user-read-recently-played"
+    "playlist-read-private playlist-read-collaborative user-read-recently-played "
+    "user-library-read"
 )
 # How many songs played lately are asked for; the same song twice is shown once.
 MAX_RECENT = 50
@@ -45,6 +47,13 @@ MAX_RECENT = 50
 SIGN_IN_SECONDS = 600
 # A token is renewed this long before Spotify would refuse it.
 RENEW_EARLY_SECONDS = 60
+# Spotify's own list of what was played lately leaves things out: podcast
+# episodes always, and at times whole stretches of listening. So this notes
+# what it finds playing, this often and whenever a display asks, and keeps
+# the newest few to fill the gaps.
+HEARD_EVERY_SECONDS = 30
+HEARD_KEPT = 50
+HEARD_FILE = "spotify-heard.json"
 # The list of devices changes rarely, so it is asked for less often than what
 # is playing. Anything this module does to playback asks again.
 DEVICES_SECONDS = 20
@@ -56,6 +65,13 @@ MAX_PLAYLISTS = 50
 MAX_RESULTS = 10
 PLAYABLE = re.compile(r"spotify:(track|album|artist|playlist|episode|show):[A-Za-z0-9]{1,64}")
 KINDS = ("track", "album", "artist", "playlist")
+# Liked Songs is not a playlist Spotify will find by search; asking for it by
+# any of these names, or with kind "liked", plays the person's own.
+LIKED = re.compile(
+    r"(my )?((liked|saved|favou?rite) (songs?|tracks?|music)|likes|liked|library)", re.IGNORECASE
+)
+# A Spotify account's id, as it may appear in the Liked Songs address.
+ACCOUNT_ID = re.compile(r"[A-Za-z0-9._-]{1,64}")
 REPEATS = ("off", "context", "track")
 
 
@@ -142,6 +158,17 @@ class Spotify:
             self.tokens = json.loads(token_path.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             self.tokens = {}
+        # What has been found playing, newest first (see HEARD_KEPT).
+        self.heard_path = token_path.with_name(HEARD_FILE)
+        try:
+            held = json.loads(self.heard_path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            held = []
+        self.heard: list[dict] = (
+            [song for song in held if isinstance(song, dict)][:HEARD_KEPT]
+            if isinstance(held, list)
+            else []
+        )
 
     # ---- Signing in ----
 
@@ -163,6 +190,38 @@ class Spotify:
         self.tokens = {}
         self.devices_held = None
         self.token_path.unlink(missing_ok=True)
+        self.heard = []
+        self.heard_path.unlink(missing_ok=True)
+
+    # ---- What was played ----
+
+    def note_heard(self, song: dict | None) -> None:
+        """Remember that this is playing now, unless it was the last thing
+        noted: the newest HEARD_KEPT, each once."""
+        if (
+            not song
+            or not song.get("uri")
+            or (self.heard and self.heard[0].get("uri") == song["uri"])
+        ):
+            return
+        at = datetime.now(UTC).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+        rest = [old for old in self.heard if old.get("uri") != song["uri"]]
+        self.heard = [{**song, "played_at": at}, *rest][:HEARD_KEPT]
+        try:
+            self.heard_path.parent.mkdir(parents=True, exist_ok=True)
+            self.heard_path.write_text(json.dumps(self.heard), encoding="utf-8")
+        except OSError:
+            pass
+
+    async def listen(self) -> None:
+        """Look at what is playing every so often, for as long as the server
+        runs, so that it is noted even while no display is showing it."""
+        while True:
+            try:
+                await self.player()
+            except (SpotifyError, httpx.HTTPError, ValueError):
+                pass
+            await asyncio.sleep(HEARD_EVERY_SECONDS)
 
     def begin_sign_in(self) -> str:
         """The address at Spotify to send the person's browser to."""
@@ -283,6 +342,8 @@ class Spotify:
         if not self.connected:
             return {"connected": False, "why": self.how_to_connect()}
         state = await self.call("GET", "/me/player", params={"additional_types": "episode"}) or {}
+        if state.get("is_playing"):
+            self.note_heard(describe_item(state.get("item")))
         return {
             "connected": True,
             "playing": bool(state.get("is_playing")),
@@ -315,7 +376,9 @@ class Spotify:
         }
 
     async def recent(self) -> dict:
-        """The songs played lately, newest first, each once."""
+        """What was played lately, newest first, each thing once: Spotify's
+        own list, with what was found playing here laid in where Spotify's
+        has gaps (see HEARD_KEPT)."""
         if not self.connected:
             return {"connected": False, "why": self.how_to_connect()}
         if "user-read-recently-played" not in str(self.tokens.get("scope") or "").split():
@@ -323,12 +386,34 @@ class Spotify:
             again = self.how_to_connect().replace("Sign in to Spotify", "Sign in to Spotify again")
             return {"connected": False, "why": again}
         answer = await self.call("GET", "/me/player/recently-played", params={"limit": MAX_RECENT})
+        listed = [
+            {**song, "played_at": str(played.get("played_at") or "")}
+            for played in (answer or {}).get("items") or []
+            if (song := describe_item((played or {}).get("track"))) and song["uri"]
+        ]
         songs, seen = [], set()
-        for played in (answer or {}).get("items") or []:
-            song = describe_item((played or {}).get("track"))
-            if song and song["uri"] and song["uri"] not in seen:
+        for song in sorted(
+            [*self.heard, *listed], key=lambda one: str(one.get("played_at") or ""), reverse=True
+        ):
+            if song["uri"] not in seen:
                 seen.add(song["uri"])
-                songs.append({**song, "played_at": str(played.get("played_at") or "")})
+                songs.append(song)
+        return {"connected": True, "songs": songs[:MAX_RECENT]}
+
+    async def liked(self) -> dict:
+        """The songs the person saved to their Liked Songs, newest first."""
+        if not self.connected:
+            return {"connected": False, "why": self.how_to_connect()}
+        if "user-library-read" not in str(self.tokens.get("scope") or "").split():
+            # Signed in before this was asked for. Only a new sign-in adds it.
+            again = self.how_to_connect().replace("Sign in to Spotify", "Sign in to Spotify again")
+            return {"connected": False, "why": again}
+        answer = await self.call("GET", "/me/tracks", params={"limit": MAX_RECENT})
+        songs = [
+            {**song, "liked_at": str(saved.get("added_at") or "")}
+            for saved in (answer or {}).get("items") or []
+            if (song := describe_item((saved or {}).get("track"))) and song["uri"]
+        ]
         return {"connected": True, "songs": songs}
 
     async def search(self, query: str, kind: str) -> list[dict]:
@@ -343,7 +428,9 @@ class Spotify:
         return [describe_result(kind, item) for item in found if item]
 
     async def device_id(self, wanted: str) -> str:
-        """The id of the device meant by an id or by some of its name."""
+        """The id of the device meant by an id, by some of its name, or by
+        what kind of thing it is ("the tablet", "speaker") where its name
+        does not say: a tablet may call itself only by its model number."""
         devices = await self.devices(fresh=True)
         usable = [device for device in devices if device["id"] and not device["restricted"]]
         words = wanted.strip().lower()
@@ -352,6 +439,13 @@ class Spotify:
                 return device["id"]
         # With no name given, the only device awake is the one meant.
         matches = [device for device in usable if words in device["name"].lower()]
+        if not matches and words:
+            # Spotify's kinds: computer, tablet, smartphone, speaker, tv and so on.
+            matches = [
+                device
+                for device in usable
+                if device["type"] and (device["type"] in words or words in device["type"])
+            ]
         if len(matches) == 1:
             return matches[0]["id"]
         names = ", ".join(device["name"] for device in usable)
@@ -372,10 +466,15 @@ class Spotify:
         `device` is an id or some of a device's name; left out, wherever
         Spotify was last playing, or the only device awake."""
         started = None
-        if query:
+        body = None
+        wants_liked = query and kind in ("", "playlist") and LIKED.fullmatch(query.strip())
+        if kind == "liked" or wants_liked:
+            started = await self.liked_songs()
+            body = {"context_uri": started["uri"]}
+            uri = ""
+        elif query:
             started = await self.find(query, kind or "track")
             uri = started["uri"]
-        body = None
         if uri:
             if not PLAYABLE.fullmatch(uri):
                 raise SpotifyError("That is not something Spotify can play.")
@@ -397,6 +496,21 @@ class Spotify:
     async def start(self, body: dict | None, device_id: str | None) -> None:
         params = {"device_id": device_id} if device_id else None
         await self.command("PUT", "/me/player/play", params=params, body=body)
+
+    async def liked_songs(self) -> dict:
+        """The person's Liked Songs, as something play can start: Spotify
+        plays it as the account's collection."""
+        me = await self.call("GET", "/me") or {}
+        user = str(me.get("id") or "")
+        if not ACCOUNT_ID.fullmatch(user):
+            raise SpotifyError("Spotify did not say whose account this is.")
+        return {
+            "kind": "liked",
+            "name": "Liked Songs",
+            "by": name_of(me) or user,
+            "picture": None,
+            "uri": f"spotify:user:{user}:collection",
+        }
 
     async def find(self, query: str, kind: str) -> dict:
         if kind == "playlist":

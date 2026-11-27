@@ -17,7 +17,9 @@ grep -E 'ws/listen|wake phrase|woke, but|reports:' .cache/logs/server.log | tail
 - No recent `/ws/listen` connection from the tablet's address: the page has not opened its microphone. Look for `hands-free listening could not start` among the problems reported. On screen, the talk button shows a steady ring when listening is on.
 - `nearly woke, as sure as 0.34 of the 0.30 needed` lines show how sure the model was when it did not wake (one look over the threshold is not enough; two in a row are). Real attempts that score just under the threshold say to lower it; attempts that score near zero say the model does not know the voice, and only retraining helps.
 - `wake phrase heard` lines mean detection works and the trouble is later.
-- `woke, but the phrase was not in what was said` means the detector fired and the second check dropped it: a false wake, or Whisper mishearing the name (see `WAKE_WORDS` in `desk_display/server.py`).
+- `wake was strong (peak 0.99, 10 sure looks)` or `wake was weak (...)` says how sure the model was of a wake once the request ended. A strong wake stands whatever the words were; a weak one needs words that sound like the phrase (`WAKE_SOUNDS` in `desk_display/server.py`). Real attempts are nearly always strong, so a run of weak ones points at the room or the microphone.
+- `heard something, but not a request to him` means a wake or a follow-up went no further: the words did not sound like the phrase, there were none, or Clank judged they were not meant for him and replied `(not for me)`.
+- `wake phrase heard, stopping him` means the phrase was said while he was working or talking and was sure enough to stop him.
 
 ## 2. Does the path work at all?
 
@@ -41,7 +43,8 @@ These recordings are the user's room. Delete them when done, and set `debug` bac
 
 All under `[voice.wake]`:
 
-- `threshold` (0 to 1, 0.3 here; the model was trained for 0.5): lower hears the phrase more readily and false-wakes more.
+- `threshold` (0 to 1, 0.4 here; the model was trained for 0.5): lower hears the phrase more readily and false-wakes more. A false wake the model was not sure of makes no sound and usually goes no further.
+- `follow_up_seconds`: how long after a reply someone can go on without the phrase; 0 turns that off.
 - `silence_seconds`: how long the speaker must be quiet for a request to end.
 - `no_speech_seconds`: how long to wait for a request after the phrase.
 
@@ -55,4 +58,4 @@ If the model simply does not hear someone, retrain with recordings of them: `too
 
 ## What is normal
 
-About one real attempt in five is missed, and about 1.5 false wakes an hour on general audio before the second check. Speech from a television louder than the speaker will keep a request open. Clank cannot be woken while he is working or talking; that is deliberate.
+Of the user's own recorded attempts the model hears all but one or two in forty-odd (it was trained on them, so expect a little worse), and about one false wake an hour on general audio, nearly all of them silent and dropped. Speech from a television louder than the speaker will keep a request open. Clank can be woken while he is working or talking, which stops him, except through a sentence of his own that could itself be taken for the phrase; over his own voice the phrase may need saying twice.

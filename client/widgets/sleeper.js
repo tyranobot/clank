@@ -560,14 +560,15 @@
             const graph = chart(`team:${id}`, {
               x: over.map((row) => weekMoment(info, row.week)),
               axes: true,
+              measure: "Points",
               series: [
-                { label: team.name, values: over.map((row) => row.mine), colour: "accent", fill: true },
+                { label: team.name, values: over.map((row) => row.mine), colour: "accent", fill: true, dots: true },
                 { label: "Opponent", values: over.map((row) => row.theirs), colour: "text" },
                 { label: "League median", values: over.map((row) => row.median), colour: "overlay" },
               ],
             });
             graph.classList.add("fy-chart");
-            content.append(graph, element("p", "muted", `The shaded line is ${team.name}; the plain one is each week's opponent, and the faint one the league's median score.`));
+            content.append(graph);
           }
           content.append(
             list(
@@ -742,13 +743,14 @@
           const graph = chart(`player:${id}`, {
             x: weeks.map((week) => week.when),
             axes: true,
+            measure: "Points",
             series: [
-              { label: "Points", values: weeks.map((week) => week.points), colour: "accent", fill: true },
+              { label: "Points", values: weeks.map((week) => week.points), colour: "accent", fill: true, dots: true },
               { label: "Projected", values: weeks.map((week) => week.projected), colour: "overlay" },
             ],
           });
           graph.classList.add("fy-chart");
-          content.append(graph, element("p", "muted", "Points each week by this league's scoring; the faint line is what was projected."));
+          content.append(graph, element("p", "muted", "Points each week, by this league's scoring."));
         }
         content.append(
           list(

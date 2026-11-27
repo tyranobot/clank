@@ -28,6 +28,12 @@ KINDS = {".json": "layout", ".html": "page"}
 TRASH_DIRECTORY = ".trash"
 # The order a person has put the dashboards in: a JSON list of names.
 ORDER_FILE = ".order.json"
+# The groups a person has sorted the dashboards into, which the display's
+# groups button picks between: {"groups": [{"name", "dashboards": [names]}]}.
+# Without it, a display uses the starting set in client/groups.json.
+GROUPS_FILE = ".groups.json"
+MAX_GROUPS = 12
+MAX_GROUP_NAME = 40
 LOCAL_SUFFIX = ".local.json"
 MAX_LAYOUT_BYTES = 512 * 1024
 MAX_TABS = 8
@@ -97,6 +103,58 @@ def write_order(directory: Path, names: list[str]) -> list[str]:
     scratch = directory / f"{ORDER_FILE}.tmp"
     scratch.write_text(json.dumps(kept, indent=2) + "\n", encoding="utf-8")
     scratch.replace(directory / ORDER_FILE)
+    return kept
+
+
+def read_groups(directory: Path) -> list[dict] | None:
+    """The groups a person has sorted the dashboards into (see GROUPS_FILE),
+    or None if they never have, when a display uses client/groups.json."""
+    try:
+        found = json.loads((directory / GROUPS_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(found, dict) or not isinstance(found.get("groups"), list):
+        return None
+    return clean_groups(found["groups"], None)
+
+
+def clean_groups(groups: list, known: set[str] | None) -> list[dict]:
+    """Groups as {"name", "dashboards"}, cut to their limits: MAX_GROUPS of
+    them, names of at most MAX_GROUP_NAME characters and used once, and each
+    dashboard named once in a group (and, given `known`, only dashboards that
+    exist), so the file can never outgrow the dashboards."""
+    kept: list[dict] = []
+    for group in groups:
+        if not isinstance(group, dict) or not isinstance(group.get("name"), str):
+            continue
+        name = group["name"].strip()[:MAX_GROUP_NAME]
+        members = group.get("dashboards")
+        if (
+            not name
+            or name == "All"
+            or any(other["name"] == name for other in kept)
+            or not isinstance(members, list)
+        ):
+            continue
+        names = (member for member in members if isinstance(member, str) and is_valid_name(member))
+        kept.append(
+            {
+                "name": name,
+                "dashboards": list(dict.fromkeys(m for m in names if known is None or m in known)),
+            }
+        )
+        if len(kept) == MAX_GROUPS:
+            break
+    return kept
+
+
+def write_groups(directory: Path, groups: list) -> list[dict]:
+    """Save the groups of dashboards and return what was kept."""
+    known = {item.name for item in list_dashboards(directory, "")}
+    kept = clean_groups(groups, known)
+    scratch = directory / f"{GROUPS_FILE}.tmp"
+    scratch.write_text(json.dumps({"groups": kept}, indent=2) + "\n", encoding="utf-8")
+    scratch.replace(directory / GROUPS_FILE)
     return kept
 
 

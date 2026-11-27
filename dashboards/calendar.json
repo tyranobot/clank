@@ -1,0 +1,101 @@
+{
+  "title": "Calendar",
+  "tabs": [
+    "Calendar",
+    "Chores",
+    "Meals",
+    "Lists"
+  ],
+  "widgets": [
+    {
+      "id": "wall",
+      "type": "family-calendar",
+      "x": 0,
+      "y": 0,
+      "w": 9,
+      "h": 8,
+      "portraitOrder": 1,
+      "portraitRows": 9,
+      "settings": {}
+    },
+    {
+      "id": "clock",
+      "type": "clock",
+      "x": 9,
+      "y": 0,
+      "w": 3,
+      "h": 2,
+      "portraitOrder": 0,
+      "settings": {}
+    },
+    {
+      "id": "today",
+      "type": "calendar",
+      "x": 9,
+      "y": 2,
+      "w": 3,
+      "h": 6,
+      "portraitOrder": 3,
+      "settings": {
+        "title": "Today and tomorrow",
+        "days": 2
+      }
+    },
+    {
+      "id": "chores",
+      "type": "chores",
+      "tab": "Chores",
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 8,
+      "settings": {}
+    },
+    {
+      "id": "meals",
+      "type": "meal-plan",
+      "tab": "Meals",
+      "x": 0,
+      "y": 0,
+      "w": 8,
+      "h": 8,
+      "settings": {}
+    },
+    {
+      "id": "groceries",
+      "type": "todo",
+      "tab": "Meals",
+      "x": 8,
+      "y": 0,
+      "w": 4,
+      "h": 8,
+      "settings": {
+        "title": "Groceries"
+      }
+    },
+    {
+      "id": "todo",
+      "type": "todo",
+      "tab": "Lists",
+      "x": 0,
+      "y": 0,
+      "w": 6,
+      "h": 8,
+      "settings": {
+        "title": "To do"
+      }
+    },
+    {
+      "id": "board",
+      "type": "sketch-board",
+      "tab": "Lists",
+      "x": 6,
+      "y": 0,
+      "w": 6,
+      "h": 8,
+      "settings": {
+        "title": "Family board"
+      }
+    }
+  ]
+}

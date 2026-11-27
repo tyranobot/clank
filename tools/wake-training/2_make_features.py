@@ -8,8 +8,11 @@ F = AudioFeatures(inference_framework="onnx", ncpu=8)
 def load_wav(p):
     with wave.open(p) as w: return np.frombuffer(w.readframes(10**9), dtype=np.int16).astype(np.float32)
 # ---- backgrounds, split into train and test pools
-room = [load_wav(p) for p in sorted(glob.glob("/private/tmp/claude-501/-Users-tylerwilson-Desktop-personal-projects-clank/214a6593-e692-454c-9369-f668d6243fca/scratchpad/room/room*.wav"))]
-room_tr, room_te = np.concatenate(room[:3]), np.concatenate(room[3:])
+def session(lo, hi):
+    with wave.open("real/session1.wav") as w: x = np.frombuffer(w.readframes(10**9), dtype=np.int16).astype(np.float32)
+    return x[int(lo*SR):int(hi*SR)]
+# The room with its television on, from the recording session: most to train on, the rest to test with.
+room_tr, room_te = session(106, 168), session(168, 188)
 flacs = sorted(glob.glob("data/LibriSpeech/dev-clean/*/*/*.flac")); rnd.shuffle(flacs)
 def read_flac(p): x, sr = sf.read(p, dtype="float32"); return x * 32768
 libri_tr = np.concatenate([read_flac(p) for p in flacs[:900]]); libri_te = np.concatenate([read_flac(p) for p in flacs[900:1200]])
@@ -68,11 +71,11 @@ for snr in (20, 10, 5, 0):
     out[f"te_pos_{snr}"] = embed([place(c, True, snr) for s, _, c in pos if is_test(s)])
 out["te_adv"] = embed([place(c, True) for s, _, c in adv if is_test(s) for _ in range(2)])
 out["te_bg"] = embed([np.clip(background(WIN, True) * (rng.uniform(300, 9000)/3000), -32767, 32767).astype(np.int16) for _ in range(12000)])
-# other TTS engines entirely (Kokoro, Pocket): the fairest test of new voices
-kp_pos, kp_neg = pickle.load(open("/private/tmp/claude-501/-Users-tylerwilson-Desktop-personal-projects-clank/214a6593-e692-454c-9369-f668d6243fca/scratchpad/kws/pcm.pkl", "rb"))
-def tight(b):   # trim trailing silence so the phrase ends at the clip's end
-    x = np.frombuffer(b, dtype=np.int16); idx = np.where(np.abs(x) > 500)[0]; return x[: idx[-1]+800] if len(idx) else x
+# The person's own recordings: most are placed many times over to train on, six are kept back to test with.
+real = pickle.load(open("real/positives.pkl", "rb")); rnd.shuffle(real)
+real_te, real_tr = real[:6], real[6:]
+out["tr_real"] = embed([place(c, False) for c in real_tr for _ in range(400)]); print("tr_real", out["tr_real"].shape, f"{time.time()-t:.0f}s", flush=True)
 for snr in (20, 10, 5, 0):
-    out[f"kp_pos_{snr}"] = embed([place(tight(b), True, snr) for n, b in kp_pos.items() if n[-5] == "0" for _ in range(3)])
+    out[f"te_real_{snr}"] = embed([place(c, True, snr) for c in real_te for _ in range(40)])
 val = np.load("data/val.npy"); print("val", val.shape)
 np.savez_compressed("data/feats.npz", **out); print({k: v.shape[0] for k, v in out.items()}, f"{time.time()-t:.0f}s")

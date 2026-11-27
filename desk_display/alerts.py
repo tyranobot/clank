@@ -45,6 +45,7 @@ after a start only learns how things stand, so a restart raises nothing.
 
 import asyncio
 import collections
+import contextlib
 import json
 import re
 import time
@@ -55,6 +56,8 @@ from pathlib import Path
 
 import jmespath
 from jmespath.exceptions import JMESPathError
+
+from desk_display import state
 
 # From quietest to loudest. "off" keeps the rule but does not watch.
 LEVELS = ("off", "mark", "banner", "switch")
@@ -317,6 +320,47 @@ class Alerts:
         self.problems: dict[str, str] = {}
         self.layouts: dict[str, tuple[int, list[dict], str]] = {}
         self.looked = False
+        self.remember()
+
+    def remember(self) -> None:
+        """Take up what the last run of the server knew: what each rule had
+        already seen, which alerts were still open and the ones raised lately.
+        Without it a restart forgets a mark nobody has looked at yet, and has
+        to learn every list again before anything in it can count as new."""
+        before = state.recall("alerts", within=OPEN_SECONDS)
+        if isinstance(before, dict):
+            with contextlib.suppress(KeyError, TypeError, ValueError):
+                for key, kept in before["standings"]:
+                    self.standings[tuple(key)] = Standing(
+                        so=kept["so"],
+                        last=kept["last"],
+                        known=collections.OrderedDict.fromkeys(kept["known"][-KNOWN_KEPT:], True),
+                        learned=kept["learned"],
+                        raised_at=kept["raised_at"],
+                    )
+                for spot, alert in before["open"]:
+                    self.open[tuple(spot)] = alert
+                self.recent.extend(before["recent"])
+        state.keep("alerts", self.kept)
+
+    def kept(self) -> dict:
+        return {
+            "standings": [
+                [
+                    list(key),
+                    {
+                        "so": one.so,
+                        "last": one.last,
+                        "known": list(one.known),
+                        "learned": one.learned,
+                        "raised_at": one.raised_at,
+                    },
+                ]
+                for key, one in self.standings.items()
+            ],
+            "open": [[list(spot), alert] for spot, alert in self.open.items()],
+            "recent": list(self.recent),
+        }
 
     # -- the settings a person changes from a display --
 

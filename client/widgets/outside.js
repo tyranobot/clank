@@ -20,8 +20,8 @@
   // What the index is made of: [key in the data, short name, full name, what
   // it is and where it comes from, what it does to people].
   const POLLUTANTS = [
-    ["pm2_5", "PM2.5", "Fine particles", "Particles smaller than 2.5 micrometres, mostly from smoke, exhaust and burning fuel.", "Small enough to reach deep into the lungs and the blood. The pollutant that most often sets the index."],
-    ["pm10", "PM10", "Coarse particles", "Dust, pollen and grit from roads, building sites and fields, up to 10 micrometres across.", "Irritates the nose, throat and airways, and makes asthma worse."],
+    ["pm2_5", "PM2.5", "Fine particles", "Particles smaller than 2.5 micrometers, mostly from smoke, exhaust and burning fuel.", "Small enough to reach deep into the lungs and the blood. The pollutant that most often sets the index."],
+    ["pm10", "PM10", "Coarse particles", "Dust, pollen and grit from roads, building sites and fields, up to 10 micrometers across.", "Irritates the nose, throat and airways, and makes asthma worse."],
     ["ozone", "Ozone", "Ozone", "Forms when sunlight acts on fumes from traffic and industry, so it is highest on hot, sunny afternoons.", "Makes deep breaths hurt and sets off asthma. Exercise early or late on a high day."],
     ["nitrogen_dioxide", "NO2", "Nitrogen dioxide", "Comes from engines and power plants; highest beside busy roads at rush hour.", "Inflames the airways and leaves them more open to infection."],
     ["sulphur_dioxide", "SO2", "Sulphur dioxide", "Comes from burning coal and oil, and from heavy industry.", "Tightens the airways within minutes, most of all for people with asthma."],
@@ -77,6 +77,7 @@
         const graph = chart(`pollutant-${key}`, {
           x: shown.map((hour) => hour.when / 1000),
           axes: true,
+          measure: unit ? `${name} (${unit})` : name,
           series: [{ label: name, values: shown.map((hour) => hour.level), colour: ownBand?.[2] ?? "accent", fill: true }],
         });
         graph.classList.add("aqi-page-chart");
@@ -116,6 +117,7 @@
       const graph = chart(`air-day-${day}`, {
         x: hours.map((hour) => hour.when / 1000),
         axes: true,
+        measure: "Air quality index",
         series: [{ label: "Air quality index", values: hours.map((hour) => hour.aqi), colour: band(worst.aqi)[2], fill: true }],
       });
       graph.classList.add("aqi-page-chart");
@@ -240,7 +242,7 @@
           const worst = Math.max(...shown.map((hour) => hour.aqi));
           full.append(
             picker,
-            chart("index", { x: shown.map((hour) => hour.when / 1000), axes: true, series: [{ label: "Air quality index", values: shown.map((hour) => hour.aqi), colour: band(worst)[2], fill: true }] })
+            chart("index", { x: shown.map((hour) => hour.when / 1000), axes: true, measure: "Air quality index", series: [{ label: "Air quality index", values: shown.map((hour) => hour.aqi), colour: band(worst)[2], fill: true }] })
           );
         }
 
@@ -389,7 +391,7 @@
         x: moments.map(forChart),
         axes: true,
         series: [
-          { label: "Height of the sun", values: moments.map((wall) => heightAt(entry.sun, entry.latitude, wall - entry.shift)), colour: "peach", fill: true },
+          { label: "Height of the sun", unit: "°", values: moments.map((wall) => heightAt(entry.sun, entry.latitude, wall - entry.shift)), colour: "peach", fill: true },
           { label: "Horizon", values: moments.map(() => 0), colour: "overlay" },
         ],
       });
@@ -550,7 +552,7 @@
           graph = chart("light", {
             x: known.map((entry) => forChart(fromWall(entry.day))),
             axes: true,
-            series: [{ label: "Hours of daylight", values: known.map((entry) => entry.light / 3600), colour: "peach", fill: true }],
+            series: [{ label: "Hours of daylight", unit: " h", values: known.map((entry) => entry.light / 3600), colour: "peach", fill: true }],
           });
           caption = "Hours of daylight, from a week ago to two weeks ahead";
         } else {
@@ -568,7 +570,7 @@
           graph = chart("light", {
             x: all.map((entry) => forChart(entry.moment)),
             axes: true,
-            series: [{ label: "Hours of daylight", values: all.map((entry) => entry.hours), colour: "peach", fill: true }],
+            series: [{ label: "Hours of daylight", unit: " h", values: all.map((entry) => entry.hours), colour: "peach", fill: true }],
           });
           caption = lit.length
             ? `Hours of daylight through ${year}: longest ${span(longest.hours * 3600)} on ${wallMonthDay.format(new Date(longest.moment))}, shortest ${span(shortest.hours * 3600)} on ${wallMonthDay.format(new Date(shortest.moment))}`

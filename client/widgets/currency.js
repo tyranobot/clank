@@ -87,6 +87,7 @@
     const graph = chart(chartKey, {
       x: series.map(([date]) => Date.parse(date) / 1000),
       axes: true,
+      measure: `${quote} for one ${base}`,
       series: [
         { label: `${base} to ${quote}`, values, colour: latest >= start ? "green" : "red", fill: true },
         { label: "Where it began", values: values.map(() => start), colour: "overlay" },

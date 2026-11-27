@@ -79,6 +79,9 @@ class Screen:
         # and where the layouts are, to tell whether a display has caught up.
         self.code_version: Callable[[], str] | None = None
         self.dashboards_dir: Path | None = None
+        # Set by the server: what to add to the address a picture is drawn
+        # from (the pass that lets a locked dashboard be drawn, see locks.py).
+        self.url_extra: Callable[[], str] = lambda: ""
 
     def note_report(self, client: str, dashboard: str, report: dict) -> None:
         """Record what a device says its dashboard is showing.
@@ -133,6 +136,19 @@ class Screen:
             "why": why,
         }
 
+    def forget(self) -> None:
+        """Stop following the view, and remove what was on file about it: its
+        dashboard has been locked away."""
+        if self.pending is not None and not self.pending.done():
+            self.pending.cancel()
+        if self.view is not None:
+            for reports in self.reports.values():
+                reports.pop(self.view.dashboard, None)
+        self.view = None
+        self.pictured = None
+        self.image_path.unlink(missing_ok=True)
+        self.state_path.unlink(missing_ok=True)
+
     def write_state(self) -> None:
         if self.view is None:
             return
@@ -152,7 +168,8 @@ class Screen:
         if view is None or not self.settings.enabled:
             return
         values = {
-            "url": f"{self.base_url}/board?name={view.dashboard}&snapshot={self.settings.settle_ms}",
+            "url": f"{self.base_url}/board?name={view.dashboard}"
+            f"&snapshot={self.settings.settle_ms}{self.url_extra()}",
             "output": str(self.image_path),
             "width": view.width,
             "height": view.height,

@@ -5,8 +5,15 @@ and which programs are using the most.
 Options:
   disks     folders whose disks to report (default: the disk the system is on)
   services  programs on this computer to check are answering, each
-            {name = "Speech to text", port = 8011}. Only this computer is
-            ever tried, never another address.
+            {name = "Speech to text", port = 8011}, with `model` for the
+            model it serves if it serves one. Only this computer is ever
+            tried, never another address. For one that answers, the program
+            listening on its port is found, and it and every program it
+            started are counted together: their memory and processor, and
+            when it started. In the list of programs they appear under the
+            service's name instead of their own.
+  server_models  the models the display server itself holds in its memory
+            (the voice, the wake phrase), by name, to show beside its size.
 
 Nothing here depends on one operating system: the figures come from psutil,
 and whatever a system does not report (temperatures on a Mac, a battery on a
@@ -24,6 +31,7 @@ shares percentages of the whole computer.
 """
 
 import asyncio
+import contextlib
 import os
 import platform
 import socket
@@ -33,6 +41,7 @@ from pathlib import Path
 
 import psutil
 
+from desk_display import state
 from desk_display.sources import FetchContext, Provider, Source
 
 SAMPLE_SECONDS = 5
@@ -82,6 +91,14 @@ class Sampler:
         self.counted_at = time.monotonic()
         # The first reading of each of these measures from now.
         psutil.cpu_percent(None, percpu=True)
+        # The charts carry on from where the last run of the server left off.
+        before = state.recall(
+            "computer.load", within=HISTORY_POINTS * AVERAGE_OVER * SAMPLE_SECONDS
+        )
+        if isinstance(before, dict):
+            with contextlib.suppress(KeyError, TypeError):
+                self.history.extend(one for one in before["history"] if set(FIELDS) <= set(one))
+        state.keep("computer.load", lambda: {"history": list(self.history)})
 
     def start(self) -> None:
         if self.task is None or self.task.done():
@@ -152,18 +169,21 @@ def disk(folder: str) -> dict | None:
         "total": usage.total,
         "used": used,
         "free": usage.free,
+        # For an alert to say, and to compare against a round number.
+        "free_gb": round(usage.free / 1e9, 1),
         "percent": round(100 * used / usage.total, 1) if usage.total else 0,
     }
 
 
-def processes(cores: int) -> list[dict]:
+def processes(cores: int, owners: dict[int, str]) -> list[dict]:
     """The programs using the most processor and the most memory, those of
-    one name counted together. Only names are read, never what a program was
-    started with, which can hold secrets. A share is measured since the last
-    time this was called."""
+    one name counted together. A program that is part of a service (`owners`,
+    by process id) is counted under the service's name. Only names are read,
+    never what a program was started with, which can hold secrets. A share is
+    measured since the last time this was called."""
     groups: dict[str, dict] = {}
     for process in psutil.process_iter(["name", "cpu_percent", "memory_info"]):
-        name = process.info["name"] or "Unnamed"
+        name = owners.get(process.pid) or process.info["name"] or "Unnamed"
         if process.pid == os.getpid():
             name = "Clank's display server"
         memory = process.info["memory_info"]
@@ -185,17 +205,85 @@ def this_server() -> dict:
         return {"started_at": STARTED_AT, "memory": process.memory_info().rss}
 
 
-async def answering(service: dict) -> dict:
-    """Whether something on this computer is listening on the service's port."""
-    name = str(service.get("name", "Service"))
+# The process found listening on each port, by its id, so that the search
+# through every program is made again only once that one has gone.
+LISTENERS: dict[int, int] = {}
+
+
+def listens(process: psutil.Process, port: int) -> bool:
     try:
+        return any(
+            one.status == psutil.CONN_LISTEN and one.laddr and one.laddr.port == port
+            for one in process.net_connections(kind="tcp")
+        )
+    except (psutil.Error, OSError):
+        return False
+
+
+def listener(port: int) -> psutil.Process | None:
+    """The program listening on a port of this computer, if one of the
+    programs this server may look at is."""
+    known = LISTENERS.get(port)
+    if known is not None:
+        with contextlib.suppress(psutil.Error):
+            process = psutil.Process(known)
+            if listens(process, port):
+                return process
+    for process in psutil.process_iter():
+        if listens(process, port):
+            LISTENERS[port] = process.pid
+            return process
+    LISTENERS.pop(port, None)
+    return None
+
+
+def family(process: psutil.Process) -> list[psutil.Process]:
+    """A program and every program it started, which together are one service."""
+    try:
+        return [process, *process.children(recursive=True)]
+    except psutil.Error:
+        return [process]
+
+
+def measure(port: int) -> dict | None:
+    """The memory and starting time of the programs serving a port, and their
+    ids, or None when none can be found. Their processor share is in the list
+    of programs, under the service's name."""
+    process = listener(port)
+    if process is None:
+        return None
+    memory, ids = 0, []
+    for one in family(process):
+        with contextlib.suppress(psutil.Error):
+            memory += one.memory_info().rss
+            ids.append(one.pid)
+    try:
+        started = process.create_time()
+    except psutil.Error:
+        started = None
+    return {"memory": memory, "processes": len(ids), "started_at": started, "ids": ids}
+
+
+async def answering(service: dict) -> dict:
+    """Whether something on this computer is listening on the service's port,
+    and if it is, what it is using."""
+    name = str(service.get("name", "Service"))
+    found = {"name": name, "up": False}
+    if service.get("model"):
+        found["model"] = str(service["model"])
+    try:
+        port = int(service["port"])
         _reader, writer = await asyncio.wait_for(
-            asyncio.open_connection("127.0.0.1", int(service["port"])), SERVICE_WAIT_SECONDS
+            asyncio.open_connection("127.0.0.1", port), SERVICE_WAIT_SECONDS
         )
     except (OSError, TimeoutError, KeyError, TypeError, ValueError):
-        return {"name": name, "up": False}
+        return found
     writer.close()
-    return {"name": name, "up": True}
+    found["up"] = True
+    measured = await asyncio.to_thread(measure, port)
+    if measured:
+        found.update(measured)
+    return found
 
 
 def temperatures() -> list[dict]:
@@ -237,7 +325,19 @@ async def fetch_computer(source: Source, context: FetchContext, key: str) -> dic
     except OSError:
         load = []
     folders = source.options.get("disks") or [Path.home().anchor]
-    services = source.options.get("services") or []
+    services = list(
+        await asyncio.gather(*(answering(one) for one in source.options.get("services") or []))
+    )
+    owners = {pid: service["name"] for service in services for pid in service.pop("ids", [])}
+    server = this_server()
+    server["models"] = [str(one) for one in source.options.get("server_models") or []]
+    # What the system keeps for itself and what it holds only in case it is
+    # wanted again, where it says (wired on a Mac; cached on Linux).
+    parts = {
+        part: getattr(memory, part)
+        for part in ("wired", "active", "inactive", "cached")
+        if hasattr(memory, part)
+    }
     return {
         "name": socket.gethostname().removesuffix(".local"),
         "system": system_name(),
@@ -251,6 +351,7 @@ async def fetch_computer(source: Source, context: FetchContext, key: str) -> dic
             "percent": latest["memory"],
             "swap_total": swap.total,
             "swap_used": swap.used,
+            **parts,
         },
         "disks": [found for found in map(disk, folders) if found],
         "network": {
@@ -261,9 +362,9 @@ async def fetch_computer(source: Source, context: FetchContext, key: str) -> dic
         },
         "temperatures": temperatures(),
         "battery": battery(),
-        "processes": await asyncio.to_thread(processes, cores),
-        "server": this_server(),
-        "services": list(await asyncio.gather(*(answering(one) for one in services))),
+        "processes": await asyncio.to_thread(processes, cores, owners),
+        "server": server,
+        "services": services,
         "recent": Sampler.columns(sampler.recent),
         "history": Sampler.columns(sampler.history),
     }

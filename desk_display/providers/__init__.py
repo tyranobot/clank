@@ -7,6 +7,8 @@ from desk_display.providers.calendar_feed import CALENDAR_PROVIDER
 from desk_display.providers.combine import COMBINE_PROVIDER
 from desk_display.providers.computer import COMPUTER_PROVIDER
 from desk_display.providers.git_branches import GIT_BRANCHES_PROVIDER
+from desk_display.providers.homekit import HOMEKIT_PROVIDER
+from desk_display.providers.lock_queue import LOCK_QUEUE_PROVIDER
 from desk_display.providers.mail_bridge import MAIL_BRIDGE_PROVIDER
 from desk_display.providers.mcp_tool import MCP_PROVIDER
 from desk_display.providers.news_feed import FEED_PROVIDER
@@ -25,7 +27,9 @@ PROVIDERS = {
     "spotify": SPOTIFY_PROVIDER,
     "ais_stream": AIS_STREAM_PROVIDER,
     "computer": COMPUTER_PROVIDER,
+    "homekit": HOMEKIT_PROVIDER,
     "page": PAGE_PROVIDER,
     "combine": COMBINE_PROVIDER,
     "bluesky": BLUESKY_PROVIDER,
+    "lock_queue": LOCK_QUEUE_PROVIDER,
 }

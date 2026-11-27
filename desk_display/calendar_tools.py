@@ -10,6 +10,7 @@ Run by hand: python -m desk_display.calendar_tools --config config.toml
 """
 
 import argparse
+import contextlib
 from pathlib import Path
 
 import httpx
@@ -20,6 +21,9 @@ from desk_display.config import load_settings
 
 BRIDGE_VARIABLE = "calendar_bridge_url"
 TIMEOUT_SECONDS = 30
+NUDGE_SECONDS = 5
+# The type of source that reads the calendar through the same bridge.
+LIVE_TYPE = "calendar_bridge"
 INSTRUCTIONS = """\
 These tools read and change the person's real Google Calendar.
 Times are ISO 8601 with a UTC offset, e.g. 2026-11-21T15:00:00-05:00; all-day
@@ -35,9 +39,30 @@ class CalendarError(ToolError):
 
 
 class CalendarBridge:
-    def __init__(self, url: str | None, user_agent: str) -> None:
+    def __init__(
+        self,
+        url: str | None,
+        user_agent: str,
+        server: str | None = None,
+        sources: tuple[str, ...] = (),
+    ) -> None:
         self.url = url
         self.user_agent = user_agent
+        # The display server, and its sources that read this calendar.
+        self.server = server
+        self.sources = sources
+
+    def changed(self) -> None:
+        """Have the displays read the calendar again now, so that what was
+        just changed shows at once and not at the next refresh. It is only a
+        nudge: if the server does not answer, the change still stands."""
+        for name in self.sources if self.server else ():
+            with contextlib.suppress(httpx.HTTPError):
+                httpx.post(
+                    f"{self.server}/api/data/{name}/actions/refresh",
+                    json={},
+                    timeout=NUDGE_SECONDS,
+                )
 
     def call(self, action: str, **fields: object) -> object:
         if not self.url:
@@ -64,6 +89,8 @@ class CalendarBridge:
             raise CalendarError("The calendar could not be reached.") from None
         if not body.get("ok"):
             raise CalendarError(str(body.get("error", "The calendar refused that request.")))
+        if action != "list":
+            self.changed()
         return body["result"]
 
 
@@ -137,7 +164,10 @@ def main() -> None:
     args = parser.parse_args()
     settings = load_settings(args.config)
     url = settings.variables.get(BRIDGE_VARIABLE)
-    create_server(CalendarBridge(str(url) if url else None, settings.user_agent)).run()
+    live = tuple(name for name, source in settings.sources.items() if source.type == LIVE_TYPE)
+    server = f"http://{settings.hosts[0]}:{settings.port}"
+    bridge = CalendarBridge(str(url) if url else None, settings.user_agent, server, live)
+    create_server(bridge).run()
 
 
 if __name__ == "__main__":

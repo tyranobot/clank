@@ -3,71 +3,72 @@
   "flavor": "mocha",
   "widgets": [
     {
-      "id": "processor",
-      "type": "computer-processor",
+      "id": "models",
+      "type": "computer-models",
       "x": 0,
       "y": 0,
-      "w": 4,
-      "h": 3,
-      "portraitRows": 2,
+      "w": 6,
+      "h": 5,
+      "portraitRows": 4,
       "portraitOrder": 1,
       "settings": {}
     },
     {
       "id": "memory",
       "type": "computer-memory",
-      "x": 4,
+      "x": 6,
       "y": 0,
-      "w": 4,
+      "w": 3,
       "h": 3,
       "portraitRows": 2,
       "portraitOrder": 2,
       "settings": {}
     },
     {
-      "id": "status",
-      "type": "computer-status",
-      "x": 8,
+      "id": "processor",
+      "type": "computer-processor",
+      "x": 9,
       "y": 0,
-      "w": 4,
-      "h": 5,
-      "portraitRows": 4,
-      "portraitOrder": 3,
-      "settings": {}
-    },
-    {
-      "id": "network",
-      "type": "computer-network",
-      "x": 0,
-      "y": 3,
-      "w": 8,
-      "h": 2,
+      "w": 3,
+      "h": 3,
       "portraitRows": 2,
-      "portraitOrder": 5,
+      "portraitOrder": 4,
       "settings": {}
     },
     {
       "id": "programs",
       "type": "computer-programs",
+      "x": 6,
+      "y": 3,
+      "w": 6,
+      "h": 5,
+      "portraitRows": 4,
+      "portraitOrder": 3,
+      "settings": {
+        "by": "memory",
+        "count": 8
+      }
+    },
+    {
+      "id": "status",
+      "type": "computer-status",
       "x": 0,
       "y": 5,
-      "w": 8,
+      "w": 3,
       "h": 3,
       "portraitRows": 3,
       "portraitOrder": 6,
-      "settings": {
-        "count": 4
-      }
+      "settings": {}
     },
     {
       "id": "disk",
       "type": "computer-disks",
-      "x": 8,
+      "x": 3,
       "y": 5,
-      "w": 4,
+      "w": 3,
       "h": 3,
       "portraitRows": 2,
-      "portraitOrder": 4,
+      "portraitOrder": 5,
       "settings": {}
     }
   ],
@@ -81,6 +82,18 @@
         "above": 90
       },
       "say": "The disk is {value}% full",
+      "do": "banner",
+      "widget": "disk"
+    },
+    {
+      "id": "disk-low",
+      "title": "Less than 20 GB of disk is free",
+      "when": {
+        "source": "computer",
+        "path": "disks.0.free_gb",
+        "below": 20
+      },
+      "say": "Only {value} GB of disk is free",
       "do": "banner",
       "widget": "disk"
     },

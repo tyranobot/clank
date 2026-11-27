@@ -26,6 +26,10 @@ class Settings:
     dashboards_dir: Path
     client_dir: Path
     first_dashboard: str
+    # The PIN that locks groups of dashboards, and the words that let Clank
+    # into them for a conversation (see locks.py). Empty: not set.
+    lock_pin: str
+    lock_passphrase: tuple[str, ...]
     # How far displays dim after dark, 0 (not at all) to 1 (black).
     night_dim: float
     user_agent: str
@@ -71,6 +75,7 @@ def parse_source(name: str, table: dict) -> Source:
 def parse_voice(table: dict, base: Path, config_path: Path) -> VoiceSettings:
     stt = table["stt"]
     brain = table["brain"]
+    quick = brain.get("quick", {})
     tts = table["tts"]
     return VoiceSettings(
         enabled=table["enabled"],
@@ -78,6 +83,9 @@ def parse_voice(table: dict, base: Path, config_path: Path) -> VoiceSettings:
         stt_model=stt["model"],
         stt_language=stt["language"],
         brain_model=brain["model"],
+        quick_model=quick.get("model", ""),
+        quick_tools=list(quick.get("tools", [])),
+        quick_mcp={name: list(tools) for name, tools in quick.get("mcp", {}).items()},
         brain_tools=brain["tools"],
         brain_denied=brain["denied"],
         brain_workdir=(base / brain["workdir"]).expanduser().resolve(),
@@ -114,6 +122,11 @@ def parse_mcp_servers(tables: dict, listed_by_hand: set[str]) -> dict[str, dict]
             "by_hand": mine,
         }
     return servers
+
+
+def passphrases(given: object) -> tuple[str, ...]:
+    """The passphrase in the config, which may be one or a list of several."""
+    return tuple(str(one) for one in (given if isinstance(given, list) else [given]) if one)
 
 
 def load_settings(config_path: Path) -> Settings:
@@ -168,6 +181,8 @@ def load_settings(config_path: Path) -> Settings:
         dashboards_dir=(base / display["dashboards_dir"]).resolve(),
         client_dir=(base / display["client_dir"]).resolve(),
         first_dashboard=display["first_dashboard"],
+        lock_pin=str(raw.get("locks", {}).get("pin", "")),
+        lock_passphrase=passphrases(raw.get("locks", {}).get("passphrase", "")),
         night_dim=min(max(float(display.get("night_dim", 0)), 0), 0.9),
         user_agent=http["user_agent"],
         http_timeout_seconds=http["timeout_seconds"],
@@ -183,6 +198,7 @@ def load_settings(config_path: Path) -> Settings:
             threshold=raw["voice"]["wake"]["threshold"],
             silence_seconds=raw["voice"]["wake"]["silence_seconds"],
             no_speech_seconds=raw["voice"]["wake"]["no_speech_seconds"],
+            follow_up_seconds=float(raw["voice"]["wake"].get("follow_up_seconds", 0)),
             max_request_seconds=raw["voice"]["wake"]["max_request_seconds"],
             debug=raw["voice"]["wake"].get("debug", False),
         ),

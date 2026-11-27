@@ -43,9 +43,20 @@ def saved_files(point: Path) -> dict[str, Path]:
     return {path.relative_to(point).as_posix(): path for path in point.rglob("*") if path.is_file()}
 
 
-def differences(settings: Settings, point: Path) -> list[str]:
-    """What restoring `point` would do, file by file; empty if nothing."""
-    now, then = covered(settings), saved_files(point)
+def left_alone(files: dict[str, Path], leave: frozenset[str]) -> dict[str, Path]:
+    """`files` without those of the dashboards named in `leave`."""
+
+    def dashboard(name: str) -> str | None:
+        folder, _, filename = name.partition("/")
+        return filename.split(".")[0] if folder == "dashboards" else None
+
+    return {name: path for name, path in files.items() if dashboard(name) not in leave}
+
+
+def differences(settings: Settings, point: Path, leave: frozenset[str] = frozenset()) -> list[str]:
+    """What restoring `point` would do, file by file; empty if nothing.
+    Dashboards named in `leave` are passed over."""
+    now, then = left_alone(covered(settings), leave), left_alone(saved_files(point), leave)
     changes = [f"remove {name}" for name in sorted(now.keys() - then.keys())]
     changes += [f"bring back {name}" for name in sorted(then.keys() - now.keys())]
     changes += [
@@ -77,8 +88,9 @@ def take(settings: Settings) -> Path | None:
     return point
 
 
-def restore(settings: Settings, point_id: str) -> list[str]:
+def restore(settings: Settings, point_id: str, leave: frozenset[str] = frozenset()) -> list[str]:
     """Put everything back as it was at a save point, and say what changed.
+    Dashboards named in `leave` stay exactly as they are (they are locked).
 
     The state being left is saved first, so a restore can itself be undone.
     Dashboards that did not exist then go to the dashboards' trash folder.
@@ -87,10 +99,10 @@ def restore(settings: Settings, point_id: str) -> list[str]:
     point = settings.cache_dir / FOLDER / point_id
     if point_id not in {path.name for path in points(settings)}:
         raise KeyError(point_id)
-    changes = differences(settings, point)
+    changes = differences(settings, point, leave)
     take(settings)
-    then = saved_files(point)
-    for name, path in covered(settings).items():
+    then = left_alone(saved_files(point), leave)
+    for name, path in left_alone(covered(settings), leave).items():
         if name in then:
             continue
         if name.startswith("dashboards/"):

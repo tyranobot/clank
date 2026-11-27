@@ -14,6 +14,7 @@ Run by hand: python -m desk_display.workshop_tools --config config.toml
 import argparse
 import ipaddress
 import json
+import os
 import re
 import socket
 import subprocess
@@ -32,6 +33,7 @@ from desk_display import mcp_client, savepoints
 from desk_display.alerts import source_names
 from desk_display.config import Settings, load_settings
 from desk_display.dashboards import LayoutError, is_valid_name, tab_index, validate_layout
+from desk_display.locks import LOCKS_FILE, Locks
 from desk_display.providers.page import read_page
 from desk_display.sources import SourceError
 
@@ -172,11 +174,31 @@ class Workshop:
         self.folder = settings.config_path.parent
         self.server = f"http://{settings.hosts[0]}:{settings.port}"
         self.agent = {"User-Agent": settings.user_agent}
+        # Given by the server once the person has said their passphrase: it
+        # lets these tools at the dashboards locked with a PIN (see locks.py).
+        self.passed = os.environ.get("CLANK_PASS", "")
+
+    def locked(self) -> frozenset[str]:
+        """The dashboards a person has locked with a PIN (see locks.py)."""
+        if self.passed:
+            return frozenset()
+        return frozenset(Locks(self.settings.cache_dir / LOCKS_FILE).locked_names())
+
+    def refuse_locked(self, name: str) -> None:
+        if name in self.locked():
+            raise WorkshopError(
+                f"The dashboard {name} is in a group a person locked with a PIN. It cannot be "
+                "read, drawn, shown or changed until they give their passphrase."
+            )
 
     def ask_server(self, method: str, path: str, **options: object) -> object:
         try:
             response = httpx.request(
-                method, self.server + path, timeout=TIMEOUT_SECONDS + 10, **options
+                method,
+                self.server + path,
+                timeout=TIMEOUT_SECONDS + 10,
+                headers={"X-Clank-Pass": self.passed} if self.passed else None,
+                **options,
             )
         except httpx.HTTPError:
             raise WorkshopError("The display server did not answer.") from None
@@ -286,6 +308,7 @@ class Workshop:
         """Everything wrong with a layout file, in words; empty if it is sound."""
         if not is_valid_name(name):
             return ["Dashboard names use lowercase letters, digits, - and _"]
+        self.refuse_locked(name)
         path = self.settings.dashboards_dir / f"{name}.json"
         try:
             layout = json.loads(path.read_text(encoding="utf-8"))
@@ -348,6 +371,7 @@ class Workshop:
         screen = self.settings.screen
         if not is_valid_name(dashboard):
             raise WorkshopError("Dashboard names use lowercase letters, digits, - and _")
+        self.refuse_locked(dashboard)
         if (self.settings.dashboards_dir / f"{dashboard}.json").is_file():
             url = f"{self.server}/board?name={dashboard}&snapshot={screen.settle_ms}"
             if widget:
@@ -369,6 +393,8 @@ class Workshop:
             url = f"{self.server}/dashboards/{dashboard}"
         else:
             raise WorkshopError(f"There is no dashboard named '{dashboard}'.")
+        if self.passed:
+            url += ("&" if "?" in url else "?") + f"pass={self.passed}"
         began = time.time()
         output = self.folder / PREVIEW_FILE
         output.unlink(missing_ok=True)
@@ -480,6 +506,30 @@ def create_server(workshop: Workshop) -> MCPServer:
         `path` (for example events[0].competitions) shows one part."""
         payload = workshop.ask_server("GET", f"/api/data/{name}")
         return describe(payload["data"], path)
+
+    @server.tool()
+    def read_history(source: str, field: str, days: float = 1, per: str = "hour") -> dict:
+        """The past of one number of a source that keeps history (one with
+        `history = true`; `field` is one of its `history_fields`), over the
+        last `days` days, as one value per `per` ("hour", "day" or "5min").
+        Each value is the average over that stretch, so a field that is 1
+        while something runs and 0 while it does not gives the share of the
+        time it ran: 0.25 of a day is six hours. A day here is 24 hours back
+        from now, not a calendar day. None means nothing was known then."""
+        step = {"5min": 300, "hour": 3600, "day": 86400}.get(per, 3600)
+        days = min(max(float(days), 0.05), 3660)
+        now = time.time()
+        found = workshop.ask_server(
+            "GET",
+            f"/api/history/{source}?field={quote(field)}&since={now - days * 86400}&until={now}&step={step}",
+        )
+        return {
+            "per_seconds": found["step"],
+            "values": [
+                {"from": time.strftime("%Y-%m-%d %H:%M", time.localtime(at)), "value": value}
+                for at, value in zip(found["times"], found["values"], strict=True)
+            ],
+        }
 
     @server.tool()
     def reload_sources() -> dict:
@@ -595,7 +645,12 @@ def create_server(workshop: Workshop) -> MCPServer:
         request that changed something, restore the newest one that would do
         anything."""
         return [
-            {"id": point.name, "restoring_would": savepoints.differences(workshop.settings, point)}
+            {
+                "id": point.name,
+                "restoring_would": savepoints.differences(
+                    workshop.settings, point, workshop.locked()
+                ),
+            }
             for point in reversed(savepoints.points(workshop.settings)[-10:])
         ]
 
@@ -606,7 +661,7 @@ def create_server(workshop: Workshop) -> MCPServer:
         first, so this can itself be undone. Dashboards made since go to the
         trash folder."""
         try:
-            changes = savepoints.restore(workshop.settings, point_id)
+            changes = savepoints.restore(workshop.settings, point_id, workshop.locked())
         except KeyError:
             raise WorkshopError("There is no such save point.") from None
         return {

@@ -88,7 +88,10 @@ class Report:
             print(f"{at}  error: {event['message']}")
             return True
         elif kind == "done":
-            print(f"{at}  done; {self.audio} sentences spoken")
+            by = {"quick": "the quick model", "full": "the full model"}.get(event.get("model"), "")
+            print(
+                f"{at}  done; {self.audio} sentences spoken" + (f"; answered by {by}" if by else "")
+            )
             return True
         return False
 

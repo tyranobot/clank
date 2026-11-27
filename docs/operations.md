@@ -86,6 +86,16 @@ Needs Spotify Premium on the account that does step 1. Done once; the sign-in th
 
 A device shows up only while Spotify is open on it. To disconnect, delete `.cache/spotify-account.json`, and remove Clank under "Apps" in the Spotify account's settings. If the dashboard says to sign in again, repeat step 3.
 
+## Connecting a thermostat
+
+Clank reads a thermostat over HomeKit on the home network, with no cloud account. A device belongs to one HomeKit home at a time, so one that is in Apple's Home app must be removed from it first.
+
+1. On the thermostat, open its HomeKit screen so that the eight-digit code shows (ecobee: Main Menu, Settings, HomeKit; Reset HomeKit first if it says it is paired).
+2. At this computer: `uv run python tools/homekit_pair.py thermostat`, and type the code. The keys go to `.cache/homekit.json`.
+3. In `config.local.toml`, add a source: `[sources.house]` with `type = "homekit"`, `kind = "climate"`, `device = "thermostat"`, `always = true`, `refresh_seconds = 30`. Restart the server.
+
+It is read-only. Its history is kept in memory, so the charts and the running times start again when the server does.
+
 ## What has gone wrong before
 
 **Files reading as empty; git saying "not a git repository"; Clank's tools "not connecting".** The project was on the Desktop, which syncs to iCloud Drive. When the disk filled, macOS kept thousands of files only in the cloud. To a sandboxed process those files read as empty. The cure was to move the project and vLLM out of Desktop and Documents and to rebuild both Python environments. If it ever recurs: `find . -type f -flags +dataless | wc -l` counts the affected files, and reading them from an unsandboxed shell brings them back. Keep some disk free.
@@ -105,6 +115,8 @@ A device shows up only while Spotify is open on it. To disconnect, delete `.cach
 **Sound refused on a display.** Browsers only play sound after a touch. The shell starts the speaker on silence at the first touch; the Android app needs no touch.
 
 **Calendar, weather or odds widgets asking for a setting.** The value is missing from `[variables]` in `config.local.toml`.
+
+**A forgotten PIN or passphrase for the locked groups.** Both are under `[locks]` in `config.local.toml`; read or change them there and restart the server. To unlock a group without a display, stop the server, delete that group from `.cache/locks.json` (or the whole file, which unlocks every group), and start it again: the dashboards are ordinary again and in no group, so look for them under "All". If Clank does not hear the passphrase, it is being written down differently from how it is spelled (a single short word often is): type it to him, or choose two or three ordinary words.
 
 ## This installation
 

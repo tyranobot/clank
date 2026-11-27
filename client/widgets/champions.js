@@ -18,9 +18,7 @@
 // 139 Atk / ..." line holds its stats as the game shows them. Several teams
 // go one after another, each under a line naming it, "=== Team 2 ===", and
 // the `shown` setting names the one on screen (the widget has a choice). Its `read` setting is
-// the day the team was last read out of the game ("23 November"), shown
-// under it; the "Read my team from the game" button asks Clank to do that
-// again.
+// the day the team was last written down ("23 November"), shown under it.
 {
   const CREDIT = "Battle data from championsbattledata.com. Not an official Pokemon product.";
   const LISTED = 100;
@@ -202,7 +200,8 @@
           const graph = chart(`rank-${entry.id}`, {
             x: days.map(([day]) => day),
             axes: true,
-            series: [{ label: "Doubles rank (1 is the most used)", values: days.map(([, rank]) => rank), colour: "accent" }],
+            measure: "Doubles rank (1 is the most used)",
+            series: [{ label: "Doubles rank", values: days.map(([, rank]) => rank), colour: "accent" }],
           });
           graph.classList.add("champ-chart");
           columns.before(graph);
@@ -413,34 +412,8 @@
             })
           );
         }
-        // Clank opens the game and watches while the person goes through
-        // their team, then writes what he read into this widget's setting.
-        // He opens the game and finds the team himself, which takes minutes,
-        // so the person is told what will happen before it starts.
-        const watch = () =>
-          actionButton("Read my team from the game", () =>
-            detail("Read my team from the game", (content, close) => {
-              const steps = element("ol", "champ-steps");
-              for (const step of [
-                "Press Start below. Clank opens Pokemon Champions and finds his way to your team by himself.",
-                "Leave the tablet alone while he works. It takes several minutes: he looks at each screen and presses one thing at a time.",
-                "He only reads. He does not start battles, spend anything or change your team.",
-                "The display comes back when he is done. He fills in your team here and tells you what changed.",
-              ]) {
-                steps.append(element("li", "", step));
-              }
-              content.append(
-                steps,
-                actionButton("Start", () => {
-                  close();
-                  ask("Read my team from Pokemon Champions yourself and update it on the My team widget. Tell me what changed, and only then anything you would do differently.");
-                })
-              );
-            })
-          );
         if (!team.length) {
-          if (maximized) wrap.append(watch());
-          wrap.prepend(message("No team yet. Tap here, then \"Read my team from the game\". Or hold this tile to edit and list them."));
+          wrap.prepend(message("No team yet. Hold this tile to edit and list them, or paste them from a team builder."));
           return body.replaceChildren(wrap);
         }
         const known = team.filter((member) => !member.missing);
@@ -456,7 +429,6 @@
         if (!maximized) return body.replaceChildren(wrap);
         const buttons = element("div", "champ-buttons");
         buttons.append(
-          watch(),
           actionButton("Ask Clank to review this team", () =>
             ask(`Review my Pokemon Champions ranked doubles team${current?.name ? ` "${current.name}"` : ""}, on the My team widget. Look at the current doubles ranking, what is climbing and what players run on each of mine, and tell me the one or two changes that would help most.`)
           ),
@@ -506,7 +478,7 @@
           columns.append(...written);
           wrap.append(element("div", "champ-heading", "Your sets, and the share of players who choose the same"), columns);
         }
-        const read = settings.read ? `Read from the game on ${settings.read}. ` : "";
+        const read = settings.read ? `Last read on ${settings.read}. ` : "";
         wrap.append(element("div", "champ-note", `${read}Weaknesses are by type alone: abilities and items are not counted. ${CREDIT}`));
         body.replaceChildren(wrap);
       };
@@ -516,17 +488,13 @@
   // ---- In a battle ----
   //
   // The "champions-scout" widget holds who the opponent brought (its
-  // `opponent` setting: six names, which Clank fills from a picture of the
-  // game's team preview, or a person types) and the battles played (its
+  // `opponent` setting: six names, which Clank fills in when told them, or a
+  // person types) and the battles played (its
   // `battles` setting, newest last, at most BATTLES_KEPT). The record widget
   // and this one read the person's own team from the "champions-team"
   // widget on the same dashboard.
 
   const BATTLES_KEPT = 200;
-  // Scouting only names the opponent's six: who to bring is worked out here,
-  // on the display, so that there is one answer and not two.
-  const SCOUT_ASK =
-    "Scout my Pokemon Champions battle: look at the game on the tablet as it is, without opening, pressing or leaving anything, and fill in the opponent's six with battle_opponent. Do not choose who I should bring: the Battle tab works that out. Reply with their six names and nothing else.";
   const MOST_SPENT = 32;
 
   // The settings of the first widget of a type on this dashboard, straight
@@ -867,12 +835,12 @@
 
   registerWidget("champions-scout", {
     name: "Pokemon Champions battle",
-    description: "For the battle you are in: what each of the opponent's six most likely carries, how fast it is beside yours and what it is weak to. Clank fills it in from the game's team preview.",
+    description: "For the battle you are in: what each of the opponent's six most likely carries, how fast it is beside yours and what it is weak to. Tell Clank their six, or type them in.",
     accent: "var(--peach)",
     title: "This battle",
     size: [12, 8],
     settings: [
-      { key: "opponent", label: "Opponent's six", type: "textarea", personal: true, default: "", placeholder: "Sneasler, Rillaboom, ...", hint: "Clank fills this in when asked to scout; names separated by commas" },
+      { key: "opponent", label: "Opponent's six", type: "textarea", personal: true, default: "", placeholder: "Sneasler, Rillaboom, ...", hint: "Names separated by commas; Clank fills this in when you tell him" },
       { key: "plan", type: "hidden", default: "" },
       { key: "battles", type: "hidden", default: [] },
     ],
@@ -921,6 +889,9 @@
       .champ-cell { display: flex; flex-direction: column; align-items: center; width: 100%; padding: 0.25rem 0.1rem; border: 0; background: none; color: var(--text); font: inherit; line-height: 1.25; cursor: pointer; }
       .champ-cell .champ-note { font-size: 0.65rem; }
       .champ-after { display: flex; flex-direction: column; gap: 0.4rem; }
+      .champ-advice { display: flex; flex-direction: column; gap: 0.3rem; margin: 0.5rem 0; padding: 0.6rem 0.8rem; border-left: 3px solid var(--accent); border-radius: 0.4rem; background: var(--bg); }
+      .champ-advice .champ-answer-label { width: auto; }
+      .champ-advice-text { font-size: 1.1rem; line-height: 1.45; }
       .champ-marks { display: flex; flex-wrap: wrap; align-items: center; gap: 0.4rem; font-size: 0.8rem; }
       .champ-mark { display: inline-flex; align-items: center; gap: 0.3rem; padding: 0.25rem 0.6rem 0.25rem 0.3rem; border: 1px solid var(--line); border-radius: 2rem; background: var(--bg); color: var(--text); font: inherit; cursor: pointer; }
       .champ-mark .champ-sprite { width: 1.5rem; height: 1.5rem; margin: 0; }
@@ -929,8 +900,8 @@
     `,
     render(context) {
       const { body, settings, refresh, load, detail, ask, save, toast } = context;
-      // What a person has tapped during this battle: who is on the field
-      // now, who has come out on each side, and the speed the grid assumes.
+      // Who is on the field now and who has come out on each side, from what
+      // Clank saw or a person tapped, and the speed the grid assumes.
       const field = { mine: new Set(), theirs: new Set() };
       const brought = new Set();
       const faced = new Set();
@@ -941,6 +912,7 @@
       // A battle that has ended: kept with who was faced and who was
       // brought on each side, and the tab cleared for the next one.
       const ended = (result) => () => {
+        localStorage.removeItem(KEPT);
         const battle = { at: new Date().toISOString(), result, team: state.mine.name, opponent: listed(settings.opponent).slice(0, 6), brought: [...brought], faced: [...faced] };
         save({ battles: [...(Array.isArray(settings.battles) ? settings.battles : []), battle].slice(-BATTLES_KEPT), opponent: "", plan: "" });
         toast(result === "won" ? "Win recorded" : "Loss recorded");
@@ -1013,17 +985,18 @@
         return part;
       };
 
-      // One battle is taken a step at a time: who to bring, then who came
-      // out first and what to do about it, then how it went. Which step, and
-      // what has been tapped, is kept on this device for the battle in hand,
-      // so that closing the panel over the game loses nothing.
+      // A battle is followed from what the person taps here: who is out on
+      // each side, and so who has come out. That, and the speed chosen, is
+      // kept on this device for the battle in hand. Nothing looks at the game.
       const KEPT = "clank-champions-battle";
-      let step = "bring";
+      const addUpTo = (set, names, most) => {
+        for (const name of names) if (set.has(name) || set.size < most) set.add(name);
+      };
       const keep = () => {
         try {
-          localStorage.setItem(KEPT, JSON.stringify({ against: state.names.join(), step, mode, mine: [...field.mine], theirs: [...field.theirs], brought: [...brought], faced: [...faced] }));
+          localStorage.setItem(KEPT, JSON.stringify({ against: state.names.join(), mode, mine: [...field.mine], theirs: [...field.theirs], brought: [...brought], faced: [...faced] }));
         } catch {
-          // Nowhere to keep it: the taps last as long as the page does.
+          // Nowhere to keep it: it lasts as long as the page does.
         }
       };
       const recall = (names) => {
@@ -1035,56 +1008,43 @@
         }
         for (const set of [field.mine, field.theirs, brought, faced]) set.clear();
         if (kept?.against !== names.join()) return false;
-        step = kept.step ?? "bring";
         mode = kept.mode ?? null;
         for (const [set, list] of [[field.mine, kept.mine], [field.theirs, kept.theirs], [brought, kept.brought], [faced, kept.faced]]) for (const name of list ?? []) set.add(name);
         return true;
-      };
-      const go = (next) => {
-        step = next;
-        keep();
-        draw();
-      };
-
-      // The opening turn put to Clank in figures, so that what he advises is
-      // worked out from the same numbers the tab shows.
-      const opening = () => {
-        const { own, foes, table, fours, plans } = state;
-        const mine = own.map((one, at) => fours[0]?.fighters[fours[0].picked.indexOf(at)] ?? one.mega ?? one.plain).filter((self) => field.mine.has(self.name));
-        const theirs = foes.filter((foe) => field.theirs.has(foe.name));
-        const said = (attackers, targets, likely) =>
-          attackers
-            .map((attacker) => {
-              const moves = attacker.moves.slice(0, likely ? 5 : 4).map((move) => {
-                const hits = targets.map((target) => strike(attacker, target, move.name, table)).map((hit, at) => (hit ? `${targets[at].name} ${hit.low}-${hit.high}%` : ""));
-                const early = table[plain(move.name)]?.[4] > 0 ? " (priority)" : "";
-                return `${move.name}${likely && move.share ? ` ${Math.round(move.share)}%` : ""}${early}${hits.some(Boolean) ? `: ${hits.filter(Boolean).join(", ")}` : ""}`;
-              });
-              return `${attacker.name} [speed ${Math.round(quickness(attacker))}${attacker.item ? `, ${attacker.item}` : ""}${attacker.ability ? `, ${attacker.ability}` : ""}] ${moves.join("; ")}`;
-            })
-            .join(" | ");
-        const built = plans.map(([label, who]) => `${label} (${who.map((one) => one.name).join(", ")})`).join("; ");
-        return [
-          "Opening turn of my Pokemon Champions doubles battle. Answer from these figures alone, using no tools, in three short sentences: what each of my two should do this turn and why. Damage is the share of the target's HP.",
-          `Mine: ${said(mine, theirs, false)}.`,
-          `Theirs, as most players run them, with how many run each move: ${said(theirs, mine, true)}.`,
-          built ? `Their six are built for: ${built}.` : "",
-          `In the back for me: ${(fours[0]?.picked ?? []).map((at) => own[at].plain.name).filter((name) => !field.mine.has(name)).join(", ") || "unknown"}.`,
-        ].filter(Boolean).join(" ").slice(0, 1900);
       };
 
       const draw = () => {
         const { mine, battles, names, theirs, own, foes, table, plans, room, fours, leans } = state;
         const wrap = element("div", "champ");
         if (!names.length) {
-          const buttons = element("div", "champ-buttons");
-          buttons.append(actionButton("Scout the battle on the tablet", () => ask(SCOUT_ASK)));
-          wrap.append(buttons, message(`No opponent yet. When the matchup is made, press the button above or say "Hey Clank, scout this battle". Your record is ${record(battles)}.`));
+          wrap.append(message(`No opponent yet. At the team preview, tell Clank their six ("Hey Clank, they have Sneasler, Rillaboom, ..."), or hold this to edit and type them. Your record is ${record(battles)}.`));
           return body.replaceChildren(wrap);
         }
         const best = fours[0];
-        const steps = choice([["bring", "1. Bring"], ["leads", "2. First turn"], ["result", "3. Result"]], step, go);
-        wrap.append(steps);
+        const step = field.mine.size ? "turn" : "bring";
+        const redraw = () => {
+          keep();
+          draw();
+        };
+        // Who is out now, tapped by the person: what moves the tab to the turn.
+        const onField = () =>
+          section("On the field now", [
+            marks("Yours", own.map((one) => one.plain.name), field.mine, (name) => { if (field.mine.has(name)) addUpTo(brought, [name], 4); redraw(); }, 2),
+            marks("Theirs", foes.map((foe) => foe.name), field.theirs, (name) => { if (field.theirs.has(name)) addUpTo(faced, [name], 4); redraw(); }, 2),
+          ]);
+
+        if (step === "turn") {
+          wrap.append(onField());
+          if (field.mine.size && field.theirs.size) wrap.append(fieldView());
+          const results = element("div", "champ-marks");
+          results.append(element("span", "champ-card-label", "Over?"), actionButton("I won", ended("won")), actionButton("I lost", ended("lost")));
+          wrap.append(
+            results,
+            element("div", "champ-note", "Who came out, for the record; tap to correct before saying how it went."),
+            marks("You brought", mine.members.map((member) => member.name), brought, redraw, 4),
+            marks("They brought", theirs.map((one) => one.entry.name), faced, redraw, 4)
+          );
+        }
 
         if (step === "bring") {
           if (best) {
@@ -1098,57 +1058,13 @@
             const setter = plans.find(([label]) => label === "Trick Room");
             if (setter && room >= 0.3) notes.push(`expect Trick Room from ${setter[1].map((one) => one.name).join(" or ")}`);
             if (best.open.length) notes.push(`nothing here is ahead of ${best.open.join(" or ")}`);
-            const said = leans.four(best.picked.map((at) => own[at].plain.name), true);
-            if (said) notes.push(`you are ${said} with this four against these`);
+            const before = leans.four(best.picked.map((at) => own[at].plain.name), true);
+            if (before) notes.push(`you are ${before} with this four against these`);
             if (notes.length) wrap.append(element("div", "champ-note", `${notes.join(" · ")}.`));
           } else {
-            wrap.append(element("div", "champ-note", "Your team's moves and stats are not on the My team widget, so nothing can be worked out. Read your team from the game first."));
+            wrap.append(element("div", "champ-note", "Your team's moves and stats are not on the My team widget, so nothing can be worked out. Put your team there first."));
           }
-          const next = element("div", "champ-buttons");
-          next.append(actionButton("The battle has started", () => {
-            // The two advised to lead are taken as the two that did, until
-            // a tap says otherwise.
-            if (!field.mine.size) for (const name of best?.lead ?? []) field.mine.add(name);
-            go("leads");
-          }));
-          wrap.append(next);
-        }
-
-        if (step === "leads") {
-          const pick = element("div", "champ-after");
-          pick.append(
-            element("div", "champ-answer-label", "Who came out first?"),
-            marks("Yours", own.map((one) => one.plain.name), field.mine, () => { keep(); draw(); }, 2),
-            marks("Theirs", foes.map((foe) => foe.name), field.theirs, () => { keep(); draw(); }, 2)
-          );
-          const ready = field.mine.size && field.theirs.size;
-          const buttons = element("div", "champ-buttons");
-          const advise = actionButton("What should I do first?", () => {
-            ask(opening());
-            // What came out was brought, and a four advised is taken as the
-            // four brought until a tap says otherwise.
-            for (const at of best?.picked ?? []) brought.add(own[at].plain.name);
-            for (const name of field.mine) brought.add(name);
-            for (const name of field.theirs) faced.add(name);
-            go("result");
-          });
-          advise.disabled = !ready;
-          buttons.append(advise);
-          wrap.append(pick, buttons, element("div", "champ-note", ready ? "Clank answers in the line at the top; then this moves on to the result." : "Tap the two of yours and the two of theirs that are out."));
-        }
-
-        if (step === "result") {
-          if (!brought.size) for (const at of best?.picked ?? []) brought.add(own[at].plain.name);
-          const after = element("div", "champ-after");
-          const results = element("div", "champ-buttons");
-          results.append(actionButton("I won", ended("won")), actionButton("I lost", ended("lost")));
-          after.append(
-            element("div", "champ-answer-label", "When it is over"),
-            marks("You brought", mine.members.map((member) => member.name), brought, () => { keep(); draw(); }),
-            marks("They brought", theirs.map((one) => one.entry.name), faced, () => { keep(); draw(); }),
-            results
-          );
-          wrap.append(after);
+          wrap.append(onField(), element("div", "champ-note", "When the battle starts, tap who is out on each side to see what every move does this turn."));
         }
 
         // Everything behind the answer, for when there is time to look.
@@ -1170,7 +1086,6 @@
         if (own.length && foes.length) {
           const speeds = [["normal", "As they stand"], ["room", "Under Trick Room"], ["their-wind", "Their Tailwind"], ["mine-wind", "Your Tailwind"]];
           more.append(section("Who moves first", [choice(speeds, mode, (value) => { mode = value; keep(); draw(); })]));
-          if (field.mine.size && field.theirs.size) more.append(section("On the field: what each move does", [fieldView()]));
           const grid = element("table", "champ-grid");
           const head = element("tr");
           head.append(element("th"), ...foes.map((foe) => {
@@ -1201,7 +1116,7 @@
         const cards = element("div", "champ-cards");
         cards.append(...theirs.map((one) => scoutCard(one.entry, one.kind, one.rows, mine.members, battles, () => detail(one.entry.name, pokemonPage(one.entry, context)))));
         const again = element("div", "champ-buttons");
-        again.append(actionButton("Scout again", () => ask(SCOUT_ASK)), actionButton("Clear this battle", () => save({ opponent: "", plan: "" })));
+        again.append(actionButton("Clear this battle", () => save({ opponent: "", plan: "" })));
         more.append(
           section("What each of theirs usually runs", [cards]),
           again,
@@ -1266,13 +1181,506 @@
         // A new opponent starts at the first step; the same one takes up
         // where the taps left off, on this page or a fresh one.
         if (!state || state.names.join() !== names.join()) {
-          step = "bring";
           mode = null;
           recall(names);
         }
         mode ??= room >= 0.5 ? "room" : "normal";
         state = { mine, battles, names, theirs, own, foes, table, plans, room, fours, leans };
         draw();
+      });
+    },
+  });
+
+  // ---- Building a team ----
+  //
+  // The "champions-builder" widget chooses the six from the person's box that
+  // stand best in the doubles meta as it is now, and plans the games against
+  // the teams most often met. Its `box` setting lists the Pokemon they own,
+  // names separated by commas; left empty, it is every Pokemon on their teams.
+  // A Pokemon on one of their teams fights with that set, and any other with
+  // the set most players run. Its `plan` setting holds the game plan Clank
+  // wrote from his research, and `planned` the day he wrote it.
+  //
+  // A six is scored on four things, all shown on its page:
+  //   matchups   how it stands against each of the thirty most used Pokemon,
+  //              weighted by how often each is brought (the damage worked out
+  //              as for the Battle tab: best answer, second, third)
+  //   proven     how the cores of four, five and six inside it have done in
+  //              the format's own record (showdowntier's common teams)
+  //   members    how often each member's team wins, from the same record
+  //   shape      what a doubles team needs: Fake Out, speed control,
+  //              Intimidate, priority, a Mega or two, no type that hits half
+  //              the team for double with nothing to take it, one of each item
+  // It is a model, not a simulation of battles: it knows what the Battle tab
+  // knows and no more.
+
+  const FIELD = 30;
+  // How many of a large box are put together into sixes: 924 sixes of twelve.
+  const CANDIDATES = 12;
+  const SPEED_CONTROL = ["Tailwind", "Icy Wind", "Trick Room", "Electroweb", "Thunder Wave", "Bleakwind Storm"];
+  const PRIORITY = ["Sucker Punch", "Aqua Jet", "Grassy Glide", "Extreme Speed", "Bullet Punch", "Ice Shard", "Shadow Sneak", "Quick Attack", "Mach Punch", "Jet Punch", "First Impression"];
+  const REDIRECT = ["Follow Me", "Rage Powder"];
+  const percent = (text) => Number(String(text ?? "").replace(/[^0-9.]/g, "")) || 0;
+  const has = (self, moves) => self.moves.some((move) => moves.includes(move.name));
+
+  // A set written out for fighter() from what most players run on a Pokemon.
+  function metaSet(name, rows) {
+    const of = (kind) => rows.filter((row) => row.kind === kind);
+    const points = of("stat_points")[0]?.points ?? [];
+    return {
+      name,
+      item: of("held_item")[0]?.name ?? "",
+      ability: of("ability")[0]?.name ?? "",
+      nature: of("stat_alignment")[0]?.name ?? "",
+      spread: STATS.map((stat, at) => `${Number(points[at]) || 0} ${stat}`).join(" / "),
+      moves: of("move").slice(0, 4).map((row) => row.name),
+    };
+  }
+
+  // What a member does for a team, as short tags.
+  function rolesOf(self) {
+    const tags = [];
+    if (self.mega) tags.push("Mega");
+    if (has(self, ["Fake Out"])) tags.push("Fake Out");
+    if (has(self, SPEED_CONTROL)) tags.push(self.moves.find((move) => SPEED_CONTROL.includes(move.name)).name);
+    if (self.ability === "Intimidate") tags.push("Intimidate");
+    if (has(self, PRIORITY)) tags.push("Priority");
+    if (has(self, REDIRECT)) tags.push("Redirects");
+    if (WEATHER[self.ability]) tags.push({ sun: "Sun", rain: "Rain", sand: "Sand", snow: "Snow" }[WEATHER[self.ability]]);
+    if (TERRAIN[self.ability]) tags.push(`${TERRAIN[self.ability]} Terrain`);
+    return tags;
+  }
+
+  // Everything the builder needs, loaded once per draw: the box as fighters,
+  // the field as the sets most players run, and the format's record.
+  async function builderState(load, settings) {
+    const [{ ranks }, tiersData, archetypeData, table, mine] = await Promise.all([
+      standings(load),
+      load("champions_tiers").catch(() => ({ rows: [] })),
+      load("champions_archetypes").catch(() => ({ rows: [] })),
+      movesKnown(),
+      settingsOf("champions-team").catch(() => ({})),
+    ]);
+    const find = (name) => ranks.find((entry) => entry.id === plain(name) || plain(entry.name) === plain(name)) ?? null;
+    const tiers = new Map((tiersData.rows ?? []).map((row) => [plain(row.name), { usage: percent(row.usage), win: percent(row.win), tier: row.tier }]));
+
+    // The person's own sets, from every team on the My team widget.
+    const teams = teamsIn(mine.team);
+    const ownSets = new Map();
+    for (const team of teams) for (const member of teamOf(team.text, ranks)) if (!member.missing && member.set && !ownSets.has(member.name)) ownSets.set(member.name, member);
+    const boxNames = listed(settings.box).length ? listed(settings.box) : [...ownSets.keys()];
+    const boxEntries = [...new Map(boxNames.map(find).filter(Boolean).map((entry) => [entry.name, entry])).values()];
+    const unknown = boxNames.filter((name) => !find(name));
+
+    // The field: the most used Pokemon, by the format's record where it has
+    // one and the ranking where it does not.
+    const byUse = [...ranks].map((entry) => ({ entry, usage: tiers.get(entry.id)?.usage ?? tiers.get(plain(entry.name))?.usage ?? null }));
+    const counted = byUse.filter((one) => one.usage !== null).sort((a, b) => b.usage - a.usage);
+    const fieldEntries = (counted.length >= 12 ? counted : byUse.map((one) => ({ ...one, usage: Math.max(1, 30 - one.entry.position) }))).slice(0, FIELD);
+
+    const wanted = new Map([...boxEntries, ...fieldEntries.map((one) => one.entry)].map((entry) => [entry.id, entry]));
+    const loaded = new Map(
+      await Promise.all(
+        [...wanted.values()].map(async (entry) => {
+          const [forms, sets] = await Promise.all([load("champions_forms", { champions_name: entry.id }).catch(() => ({ forms: [] })), load("champions_pokemon", { champions_name: entry.id }).catch(() => ({ rows: [] }))]);
+          return [entry.id, { forms: forms.forms ?? [], rows: sets.rows ?? [] }];
+        })
+      )
+    );
+
+    const box = boxEntries
+      .map((entry) => {
+        const { forms, rows } = loaded.get(entry.id);
+        const own = ownSets.get(entry.name);
+        const member = own ?? { ...entry, called: entry.name, set: metaSet(entry.name, rows) };
+        const [plainly, evolved] = [fighter(member, forms, false), fighter(member, forms, true)];
+        if (!plainly) return null;
+        return { entry, own: Boolean(own), member, rows, plain: plainly, mega: evolved?.mega ? evolved : null, stats: tiers.get(entry.id) ?? tiers.get(plain(entry.name)) ?? null };
+      })
+      .filter(Boolean);
+
+    const field = fieldEntries
+      .map(({ entry, usage }) => {
+        const { forms, rows } = loaded.get(entry.id);
+        const kind = likely(entry, { forms }, rows);
+        return kind.stats ? { ...kind, entry, usage, win: tiers.get(entry.id)?.win ?? null } : null;
+      })
+      .filter(Boolean);
+
+    const archetypes = (archetypeData.rows ?? [])
+      .map((row) => {
+        const names = String(row.team).split("+").map((name) => name.trim()).filter(Boolean);
+        const [usage, win] = String(row.figures).match(/[\d.]+(?=%)/g)?.map(Number) ?? [0, 0];
+        return { names, ids: names.map((name) => find(name)?.name ?? name), usage, win, flex: row.flex ?? "" };
+      })
+      .filter((one) => one.names.length >= 4);
+
+    return { ranks, teams, box, field, archetypes, table, unknown, tiers, find, loaded };
+  }
+
+  // How a six stands. `pick` is places in the box; the result carries the
+  // score and every part of it, for its page.
+  function judge(state, pick, cache) {
+    const { box, field, archetypes, table } = state;
+    const members = pick.map((at) => box[at]);
+    const stand = (self, foe) => {
+      const key = `${self.name}|${self.mega}|${foe.name}`;
+      if (!cache.has(key)) cache.set(key, worth(duel(self, foe, table)));
+      return cache.get(key);
+    };
+    const total = field.reduce((sum, foe) => sum + foe.usage, 0) || 1;
+    // Matchups, with each Mega in turn as the one that evolves.
+    const megas = members.filter((one) => one.mega);
+    let matchups = -Infinity;
+    let behind = [];
+    let evolves = "";
+    for (const chosen of megas.length ? megas : [null]) {
+      const fighters = members.map((one) => (one === chosen ? one.mega : one.plain));
+      let sum = 0;
+      const lost = [];
+      for (const foe of field) {
+        const each = fighters.map((self) => stand(self, foe)).sort((a, b) => b - a);
+        // A team still being built counts the places not yet filled as behind.
+        const value = 0.55 * each[0] + 0.3 * (each[1] ?? -1) + 0.15 * (each[2] ?? -1) - (each.filter((one) => one < 0).length >= 4 ? 0.4 : 0);
+        sum += foe.usage * value;
+        if (each[0] < 0.25) lost.push(foe);
+      }
+      if (sum / total > matchups) [matchups, behind, evolves] = [sum / total, lost, chosen?.entry.name ?? ""];
+    }
+    // Proven cores inside the six, by how far their record is from even and
+    // how much it is worth trusting.
+    const names = new Set(members.map((one) => one.entry.name));
+    const proven = archetypes.filter((one) => one.ids.every((name) => names.has(name)));
+    const provenScore = proven.reduce((sum, one) => sum + Math.max(-1, Math.min(2, (one.win - 50) / 4)) * Math.min(1, one.usage / 1.5) * (one.ids.length / 6), 0) * 0.35;
+    // Members, by how often their teams win.
+    const membersScore = members.reduce((sum, one) => sum + (one.stats ? Math.max(-3, Math.min(4, one.stats.win - 50)) : 0), 0) * 0.03;
+    // The shape of the team.
+    const fighters = members.map((one) => one.mega ?? one.plain);
+    const notes = [];
+    let shape = 0;
+    const count = (test) => fighters.filter(test).length;
+    const fakeOut = count((self) => has(self, ["Fake Out"]));
+    const speed = count((self) => has(self, SPEED_CONTROL));
+    const intimidate = count((self) => self.ability === "Intimidate");
+    const priority = count((self) => has(self, PRIORITY));
+    shape += fakeOut ? 0.12 + (fakeOut > 1 ? 0.04 : 0) : -0.12;
+    shape += speed ? 0.15 + (speed > 1 ? 0.05 : 0) : -0.2;
+    shape += intimidate ? 0.08 : 0;
+    shape += priority ? 0.06 : 0;
+    if (!fakeOut) notes.push("no Fake Out");
+    if (!speed) notes.push("no speed control");
+    if (!megas.length) {
+      shape -= 0.25;
+      notes.push("no Mega");
+    }
+    if (megas.length > 2) {
+      shape -= 0.15 * (megas.length - 2);
+      notes.push(`${megas.length} Mega stones, and only one can evolve`);
+    }
+    const items = members.map((one) => one.member.set?.item).filter(Boolean);
+    const twice = [...new Set(items.filter((item, at) => items.indexOf(item) !== at))];
+    if (twice.length) {
+      shape -= 0.1 * twice.length;
+      notes.push(`${twice.join(", ")} held twice`);
+    }
+    const kinds = fighters.map((self) => self.types);
+    const weak = Object.keys(HITS).filter((attack) => kinds.filter((types) => damage(attack, types) > 1).length >= 3 && !kinds.some((types) => damage(attack, types) < 1));
+    shape -= 0.08 * weak.length;
+    if (weak.length) notes.push(`${weak.join(", ")} hits three or more with nothing to resist it`);
+    const score = matchups + provenScore + membersScore + shape;
+    return { pick, members, score, matchups, proven, provenScore, membersScore, shape, notes, behind, evolves, weak };
+  }
+
+  // The members worth trying: each on its own, by how it stands against the
+  // field, how its teams win, and whether it is in a proven core. The tablet
+  // is slow, so only the best CANDIDATES of a large box are put together.
+  function candidates(state, cache, seed) {
+    const { box, field, archetypes, table } = state;
+    const total = field.reduce((sum, foe) => sum + foe.usage, 0) || 1;
+    const alone = box.map((one, at) => {
+      const self = one.mega ?? one.plain;
+      let sum = 0;
+      for (const foe of field) {
+        const key = `${self.name}|${self.mega}|${foe.name}`;
+        if (!cache.has(key)) cache.set(key, worth(duel(self, foe, table)));
+        sum += foe.usage * cache.get(key);
+      }
+      const cores = archetypes.filter((core) => core.ids.includes(one.entry.name) && core.win >= 53).length;
+      return { at, value: sum / total + Math.min(1, cores * 0.25) + (one.stats ? (one.stats.win - 50) * 0.03 + Math.min(0.3, one.stats.usage / 50) : -0.2) };
+    });
+    // The person's best team so far is always among them, so that every
+    // six one or two changes from it is tried.
+    const rest = alone.filter((one) => !seed.includes(one.at)).sort((x, y) => y.value - x.value);
+    return [...seed, ...rest.slice(0, CANDIDATES - seed.length).map((one) => one.at)].sort((x, y) => x - y);
+  }
+
+  // The best sixes in the box, best first: every six of the candidates,
+  // with a pause every so often so the display keeps moving meanwhile.
+  // `seed` is the places of the person's best team so far.
+  async function bestSixes(state, cache, seed = [], wanted = 6) {
+    if (state.box.length < 6) return [];
+    const pool = state.box.length <= CANDIDATES ? state.box.map((one, at) => at) : candidates(state, cache, seed);
+    const size = pool.length;
+    const sixes = [];
+    let since = 0;
+    for (let a = 0; a < size; a++)
+      for (let b = a + 1; b < size; b++)
+        for (let c = b + 1; c < size; c++)
+          for (let d = c + 1; d < size; d++)
+            for (let e = d + 1; e < size; e++)
+              for (let f = e + 1; f < size; f++) {
+                sixes.push(judge(state, [a, b, c, d, e, f].map((at) => pool[at]), cache));
+                if (++since >= 60) {
+                  since = 0;
+                  await new Promise((done) => setTimeout(done, 0));
+                }
+              }
+    return sixes.sort((x, y) => y.score - x.score).slice(0, wanted);
+  }
+
+  // A game against one kind of opponent: the four to bring and two to lead,
+  // as the Battle tab would choose them.
+  function gameAgainst(state, six, names) {
+    const foes = names.map((name) => state.field.find((foe) => foe.name === name || foe.entry.name === name)).filter(Boolean);
+    if (foes.length < 3) return null;
+    const own = six.members.map((one) => ({ plain: one.plain, mega: one.mega }));
+    const plans = plansOf(foes);
+    const room = Math.min(0.75, ((plans.find(([label]) => label === "Trick Room")?.[1][0]?.share ?? 0) / 100) * 0.8);
+    const best = lineups(own, foes, foes.map(() => 4 / Math.max(4, foes.length)), state.table, room, { each: {}, four: () => 0 })[0];
+    return best && { foes, plans, room, best, bring: best.picked.map((at) => own[at].plain.name) };
+  }
+
+  // The kinds of opponent to plan for: the common whole teams, and the meta
+  // at large as one "typical" six of the most used.
+  function opponents(state) {
+    const teams = state.archetypes.filter((one) => one.names.length === 6).slice(0, 8);
+    const typical = state.field.slice(0, 6).map((foe) => foe.entry.name);
+    return [{ label: "The most used six", names: typical, usage: null, win: null }, ...teams.map((one) => ({ label: one.names.join(", "), names: one.ids, usage: one.usage, win: one.win }))];
+  }
+
+  registerWidget("champions-builder", {
+    name: "Pokemon Champions team builder",
+    description: "The best six from your box for ranked doubles as the meta stands, with sets, leads and a game plan against the teams you will meet most.",
+    accent: "var(--mauve)",
+    title: "Best team from my box",
+    size: [12, 8],
+    settings: [
+      { key: "box", label: "Pokemon in my box", type: "textarea", personal: true, default: "", placeholder: "Sneasler, Kingambit, Rillaboom, ...", hint: "Names separated by commas. Left empty, it is every Pokemon on your teams" },
+      { key: "plan", type: "hidden", default: "" },
+      { key: "planned", type: "hidden", default: "" },
+    ],
+    styles: `
+      .champ-build-six { display: grid; grid-template-columns: repeat(auto-fit, minmax(12.5rem, 1fr)); gap: 0.5rem; }
+      .champ-build-member { display: flex; flex-direction: column; gap: 0.2rem; padding: 0.5rem 0.6rem; border: 1px solid var(--line); border-radius: 0.8rem; background: var(--bg); color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+      .champ-build-member .champ-card-top { margin: 0; }
+      .champ-build-tags { display: flex; flex-wrap: wrap; gap: 0.25rem; }
+      .champ-build-tag { padding: 0.05rem 0.45rem; border-radius: 1rem; background: color-mix(in srgb, var(--accent) 22%, transparent); font-size: 0.68rem; }
+      .champ-build-tag.champ-build-meta { background: color-mix(in srgb, var(--peach) 25%, transparent); }
+      .champ-build-moves { color: var(--muted); font-size: 0.74rem; line-height: 1.35; }
+      .champ-build-score { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0.3rem 1.2rem; font-size: 0.85rem; }
+      .champ-build-score strong { font-size: 1.6rem; font-weight: 600; }
+      .champ-build-plan p { margin: 0 0 0.6rem; font-size: 0.92rem; line-height: 1.5; }
+      .champ-build-games { display: grid; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); gap: 0.4rem; }
+      .champ-build-game { display: flex; flex-direction: column; gap: 0.15rem; min-width: 0; padding: 0.45rem 0.6rem; border: 1px solid var(--line); border-radius: 0.8rem; background: var(--bg); color: var(--text); font: inherit; font-size: 0.88rem; text-align: left; cursor: pointer; }
+      .champ-build-faces { display: flex; flex-wrap: wrap; align-items: center; gap: 0.1rem; }
+      .champ-build-faces .champ-sprite { margin: 0; }
+      .champ-build-faces .champ-note { margin-left: 0.4rem; }
+      .champ-build-chips { display: flex; flex-wrap: wrap; gap: 0.3rem; }
+      .champ-build-chip { display: inline-flex; align-items: center; gap: 0.25rem; padding: 0.1rem 0.5rem 0.1rem 0.2rem; border: 1px solid var(--line); border-radius: 2rem; font-size: 0.76rem; }
+      .champ-build-chip .champ-sprite { width: 1.4rem; height: 1.4rem; margin: 0; }
+      .champ-build-chip.champ-build-in { border-color: var(--accent); }
+    `,
+    render(context) {
+      const { body, settings, refresh, load, detail, ask, setTitle } = context;
+      const cache = new Map();
+      let held = null;
+
+      const tag = (text, meta = false) => element("span", meta ? "champ-build-tag champ-build-meta" : "champ-build-tag", text);
+
+      // One member of a six: its picture, what it does, and its set.
+      const memberCard = (one, state, evolves) => {
+        const self = one.mega ?? one.plain;
+        const set = one.member.set;
+        const card = element("button", "champ-build-member");
+        card.type = "button";
+        card.addEventListener("click", () => detail(one.entry.name, memberPage(one, state)));
+        const top = element("div", "champ-card-top");
+        const words = element("div", "grow");
+        words.append(element("div", "champ-card-name", one.entry.name), element("div", "champ-note", [set.item, set.ability].filter(Boolean).join(" · ")));
+        top.append(sprite(one.entry.name, "champ-card-sprite"), words);
+        const tags = element("div", "champ-build-tags");
+        tags.append(...rolesOf(self).map((text) => tag(text)));
+        if (!one.own) tags.append(tag("Meta set: you would build it", true));
+        card.append(top, tags, element("div", "champ-build-moves", set.moves.join(", ")));
+        return card;
+      };
+
+      // A member's page: its set beside what players run, and how it fares
+      // against the field.
+      const memberPage = (one, state) => (content) => {
+        const self = one.mega ?? one.plain;
+        content.append(
+          facts([
+            ["Set", one.own ? "Yours, from the My team widget" : "The one most players run: you would need to build it"],
+            ["Doubles usage", one.stats ? `${one.stats.usage}%` : ""],
+            ["Its teams win", one.stats ? `${one.stats.win}%` : ""],
+            ["Types", self.types.join(" / ")],
+            ["Speed", String(Math.round(quickness(self)))],
+          ])
+        );
+        content.append(setSection({ ...one.member, called: one.entry.name, set: one.member.set }, one.rows));
+        const rows = state.field.map((foe) => {
+          const fight = duel(self, foe, state.table);
+          return { foe, fight, value: worth(fight) };
+        });
+        rows.sort((a, b) => b.value - a.value);
+        const line = ({ foe, fight }) => listRow({ main: named(foe.entry.name), aside: `gives ${fight.out[0]?.high ?? 0}%, takes ${fight.back[0]?.high ?? 0}%, ${fight.first ? "first" : "second"}`, onTap: () => detail(`${self.name} against ${foe.name}`, duelPage(self, foe, fight)) });
+        content.append(section("Best against", rows.slice(0, 8).map(line)), section("Worst against", rows.slice(-8).reverse().map(line)));
+      };
+
+      // A six's page: the score taken apart, what it has no answer to, and
+      // the proven cores inside it.
+      const sixPage = (six, state) => (content) => {
+        content.append(
+          facts([
+            ["Score", six.score.toFixed(2)],
+            ["Matchups against the field", six.matchups.toFixed(2)],
+            ["Proven cores", six.provenScore.toFixed(2)],
+            ["Members' records", six.membersScore.toFixed(2)],
+            ["Team shape", six.shape.toFixed(2)],
+          ])
+        );
+        const six2 = element("div", "champ-build-six");
+        six2.append(...six.members.map((one) => memberCard(one, state, six.evolves)));
+        content.append(six2);
+        if (six.proven.length) content.append(section("Proven cores inside it", six.proven.map((one) => listRow({ main: one.ids.join(", "), aside: `${one.usage}% of teams, win ${one.win}%`, clamp: false }))));
+        if (six.behind.length) content.append(section("Little answer to", six.behind.map((foe) => listRow({ main: named(foe.entry.name), aside: `${foe.usage}% of teams` }))));
+        if (six.notes.length) content.append(element("div", "champ-note", `Watch: ${six.notes.join("; ")}.`));
+      };
+
+      // A game plan against one kind of opponent.
+      const gamePage = (game, opponent) => (content) => {
+        content.append(
+          facts([
+            ["Bring", game.bring.join(", ")],
+            ["Lead with", game.best.lead.join(" and ")],
+            ["Mega evolve", game.best.evolves || "none"],
+            ["Their team", opponent.usage ? `${opponent.usage}% of teams, win ${opponent.win}%` : "The six most used in the format"],
+          ])
+        );
+        content.append(section("Who answers whom", game.best.answers.map((one) => listRow({ main: named(one.name), aside: one.beats.length ? `ahead of ${one.beats.join(", ")}` : "no clear matchup", clamp: false }))));
+        if (game.best.open.length) content.append(element("div", "champ-note", `Nothing in the four is ahead of ${game.best.open.join(" or ")}: keep it busy or knock it out together.`));
+        if (game.plans.length) {
+          const row = element("div", "champ-plans");
+          row.append(...game.plans.map(([label, who]) => element("span", label === "Trick Room" ? "champ-plan-chip champ-warn" : "champ-plan-chip", `${label}: ${who.map((one) => one.name).join(", ")}`)));
+          content.append(section("What they are probably built to do", [row]));
+        }
+      };
+
+      refresh(3600, async () => {
+        const state = await builderState(load, settings);
+        const wrap = element("div", "champ");
+        if (state.box.length < 6) {
+          wrap.append(
+            message(`Your box has ${state.box.length} Pokemon this can read; a team needs six. Hold this to edit and list the Pokemon you own, or put your teams on the My team widget.`)
+          );
+          return body.replaceChildren(wrap);
+        }
+        // The same box against the same field gives the same answer, so it
+        // is worked out again only when one of them changes.
+        // How the person's own teams stand, scored the same way.
+        const place = new Map(state.box.map((one, at) => [one.entry.name, at]));
+        const theirs = state.teams
+          .map((team) => {
+            const names = teamOf(team.text, state.ranks).filter((one) => !one.missing).map((one) => one.name);
+            const pick = names.map((name) => place.get(name)).filter((at) => at !== undefined);
+            return pick.length === 6 ? { name: team.name || "Your team", six: judge(state, pick, cache) } : null;
+          })
+          .filter(Boolean);
+        const seed = [...theirs].sort((x, y) => y.six.score - x.six.score)[0]?.six.pick ?? [];
+
+        // The same box against the same field gives the same answer, so it
+        // is worked out again only when one of them changes.
+        const key = `${state.box.map((one) => one.entry.name).join()}|${state.field.map((foe) => `${foe.name}${foe.usage}`).join()}|${state.archetypes.length}|${seed.join()}`;
+        if (held?.key !== key) held = { key, sixes: await bestSixes(state, cache, seed) };
+        const sixes = held.sixes;
+        if (!sixes.length) throw new Error("No six could be put together from the box");
+        const best = sixes[0];
+        setTitle("Best team from my box");
+
+        // The answer: the six, and how it compares.
+        const score = element("div", "champ-build-score");
+        score.append(element("strong", "", best.score.toFixed(2)), element("span", "muted", "this six"), ...theirs.map((one) => element("span", "muted", `${one.name}: ${one.six.score.toFixed(2)}`)));
+        const sorted = (pick) => [...pick].sort((x, y) => x - y).join();
+        const same = theirs.find((one) => sorted(one.six.pick) === sorted(best.pick));
+        const six = element("div", "champ-build-six");
+        six.append(...best.members.map((one) => memberCard(one, state, best.evolves)));
+        const open = actionButton("Why this six", () => detail("Why this six", sixPage(best, state)));
+        wrap.append(section(same ? `Best six: it is your ${same.name}` : "Best six from your box", [score, six]), element("div", "champ-buttons"));
+        wrap.lastChild.append(open);
+        if (best.notes.length) wrap.append(element("div", "champ-note", `Watch: ${best.notes.join("; ")}.`));
+
+        // Clank's own game plan, from his research.
+        const plan = String(settings.plan ?? "").trim();
+        const planPart = element("div", "champ-build-plan");
+        if (plan) for (const paragraph of plan.split(/\n\s*\n/)) planPart.append(element("p", "", paragraph.trim()));
+        else planPart.append(element("div", "muted", "No game plan written yet."));
+        const again = element("div", "champ-buttons");
+        again.append(actionButton(plan ? "Research again and rewrite the plan" : "Research the meta and write the plan", () => ask("Research the Pokemon Champions ranked doubles meta as it stands now and rewrite the game plan on the team builder on the Champions dashboard, for the six it recommends from my box.")));
+        wrap.append(section(`Clank's game plan${settings.planned ? `, ${settings.planned}` : ""}`, [planPart, again]));
+
+        // Games against what will be met most.
+        const games = element("div", "champ-build-games");
+        for (const opponent of opponents(state)) {
+          const game = gameAgainst(state, best, opponent.names);
+          if (!game) continue;
+          const row = element("button", "champ-build-game");
+          row.type = "button";
+          row.addEventListener("click", () => detail(`Against ${opponent.label}`, gamePage(game, opponent)));
+          const faces = element("div", "champ-build-faces");
+          faces.append(...opponent.names.slice(0, 6).map((name) => sprite(name)));
+          if (opponent.usage) faces.append(element("span", "champ-note", `${opponent.usage}% · win ${opponent.win}%`));
+          else faces.append(element("span", "champ-note", "most used"));
+          row.append(faces, element("div", "", `Lead ${game.best.lead.join(" + ")}`), element("div", "champ-note", `Back: ${game.bring.filter((name) => !game.best.lead.includes(name)).join(", ")}${game.best.evolves ? ` · Mega ${game.best.evolves}` : ""}`));
+          games.append(row);
+        }
+        wrap.append(section("Against the teams you will meet most", [games]));
+
+        // Changes to the six's sets that most players of each have made.
+        const changes = best.members
+          .map((one) => {
+            const set = one.member.set;
+            const mine = new Set(set.moves.map(plain));
+            const moves = one.rows.filter((row) => row.kind === "move");
+            const missing = moves.filter((row) => row.share >= 40 && !mine.has(plain(row.name)));
+            const rare = set.moves.filter((move) => (moves.find((row) => plain(row.name) === plain(move))?.share ?? 0) < 30);
+            if (!missing.length || !rare.length) return null;
+            return listRow({ main: named(one.entry.name), aside: `${missing.map((row) => `${row.name} (${Math.round(row.share)}%)`).join(", ")} in place of ${rare.join(" or ")}`, clamp: false, onTap: () => detail(one.entry.name, memberPage(one, state)) });
+          })
+          .filter(Boolean);
+        if (changes.length) wrap.append(section("Moves most players run that yours go without", changes));
+
+        // Other sixes worth knowing, as swaps from the best.
+        const others = sixes.slice(1).map((other) => {
+          const out = best.members.filter((one) => !other.members.includes(one)).map((one) => one.entry.name);
+          const into = other.members.filter((one) => !best.members.includes(one)).map((one) => one.entry.name);
+          return listRow({ figure: other.score.toFixed(2), main: `${into.join(", ")} for ${out.join(", ")}`, clamp: false, onTap: () => detail("Another six", sixPage(other, state)) });
+        });
+        if (others.length) wrap.append(section("Next best, as swaps", others));
+
+        // The box itself.
+        const chips = element("div", "champ-build-chips");
+        for (const one of state.box) {
+          const chip = element("span", best.members.includes(one) ? "champ-build-chip champ-build-in" : "champ-build-chip");
+          chip.append(sprite(one.entry.name), element("span", "", one.entry.name));
+          chips.append(chip);
+        }
+        const boxNote = `${listed(settings.box).length ? "Listed in this widget's settings" : "Every Pokemon on your teams; list the rest of your box in this widget's settings"}.${state.unknown.length ? ` Not in the ranking: ${state.unknown.join(", ")}.` : ""}`;
+        wrap.append(section(`Your box: ${state.box.length}`, [chips, element("div", "champ-note", boxNote)]));
+        wrap.append(element("div", "champ-note", `Scored against the ${state.field.length} most used Pokemon, each as most players run it, with damage worked out as on the Battle tab; proven cores and win rates from showdowntier.com's record of the format. A model, not a simulation of battles. ${CREDIT}`));
+        const scrolled = body.firstElementChild?.scrollTop ?? 0;
+        body.replaceChildren(wrap);
+        wrap.scrollTop = scrolled;
       });
     },
   });

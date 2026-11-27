@@ -1,0 +1,14 @@
+{
+  "title": "Game stats",
+  "values": {
+    "league": "",
+    "event": ""
+  },
+  "widgets": [
+    { "id": "pick", "type": "game-pick", "x": 0, "y": 0, "w": 4, "h": 3, "settings": {}, "portraitOrder": 1, "portraitRows": 3 },
+    { "id": "flow", "type": "game-flow", "x": 4, "y": 0, "w": 8, "h": 3, "settings": {}, "portraitOrder": 2, "portraitRows": 3 },
+    { "id": "compare", "type": "game-compare", "x": 0, "y": 3, "w": 5, "h": 5, "settings": {}, "portraitOrder": 3, "portraitRows": 6 },
+    { "id": "plays", "type": "game-plays", "x": 5, "y": 3, "w": 4, "h": 5, "settings": {}, "portraitOrder": 4, "portraitRows": 5 },
+    { "id": "players", "type": "game-players", "x": 9, "y": 3, "w": 3, "h": 5, "settings": {}, "portraitOrder": 5, "portraitRows": 5 }
+  ]
+}

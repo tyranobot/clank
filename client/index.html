@@ -59,18 +59,42 @@
   </section>
 
   <!-- The strip under the dashboards: one dot per dashboard, then the talk button. -->
+  <!-- The groups of dashboards to choose from, above the groups button. -->
+  <div id="group-sheet" role="menu" aria-label="Groups of dashboards" hidden></div>
+
   <!-- The name of the dashboard in view, shown while a finger is on the dots. -->
   <div id="dots-label" hidden></div>
 
+  <!-- Three parts that never trade places: the groups button in the left
+       corner, the dots in the middle, and the buttons to Clank in the right
+       corner, his own last and largest. -->
   <footer id="dock">
+    <div id="dock-left">
+    <!-- Which group of dashboards the strip holds; a tap lists the groups. -->
+    <button type="button" id="groups" aria-label="Groups of dashboards" aria-expanded="false" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"/>
+      </svg>
+      <span id="groups-name"></span>
+    </button>
     <!-- Shown when the server's code or config has changed and it needs restarting. -->
     <button type="button" id="restart" hidden>Restart to apply changes</button>
-    <nav id="dots" aria-label="Dashboard picker"></nav>
+    </div>
+    <div id="dock-middle">
+      <nav id="dots" aria-label="Dashboard picker"></nav>
+    </div>
+    <div id="dock-right">
     <!-- What Clank is doing while he works, and for how long; then that he is done. -->
     <button type="button" id="working" hidden>
       <span id="working-mark"></span>
       <span id="working-text"></span>
       <span id="working-time"></span>
+    </button>
+    <!-- Stops Clank: what he is saying, and the work behind it. Shown only
+         while he is working or talking. -->
+    <button type="button" id="stop" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg>
+      Stop
     </button>
     <!-- Opens the conversation: what has been said lately, and a box to type in. -->
     <button type="button" id="type" aria-label="Conversation with Clank" hidden>
@@ -88,11 +112,15 @@
         <path d="M11 5L6 9H3v6h3l5 4z M16 9.5l5 5 M21 9.5l-5 5"/>
       </svg>
     </button>
-    <button type="button" id="talk" data-state="idle" aria-label="Talk to Clank" hidden>
+    <button type="button" id="talk" data-state="idle" data-ready="false" aria-label="Talk to Clank" hidden>
+      <!-- Clank's face, as on the app's icon (client/icon.svg). -->
       <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path d="M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3z M6 11a6 6 0 0 0 12 0 M12 17v4 M9 21h6"/>
+        <path fill-rule="evenodd" d="M4 9.2h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M8 13.2a2 2 0 1 0 0 4a2 2 0 0 0 0-4z M16 13.2a2 2 0 1 0 0 4a2 2 0 0 0 0-4z"/>
+        <rect x="11.3" y="5.2" width="1.4" height="4.2"/>
+        <circle cx="12" cy="4.5" r="1.7"/>
       </svg>
     </button>
+    </div>
   </footer>
 
   <script src="/client/client.js"></script>

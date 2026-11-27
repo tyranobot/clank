@@ -1,0 +1,82 @@
+{
+  "title": "Games",
+  "widgets": [
+    {
+      "id": "g2048",
+      "type": "game-2048",
+      "x": 0,
+      "y": 0,
+      "w": 4,
+      "h": 5,
+      "portraitOrder": 0,
+      "portraitRows": 6,
+      "settings": {}
+    },
+    {
+      "id": "mines",
+      "type": "game-mines",
+      "x": 4,
+      "y": 0,
+      "w": 4,
+      "h": 5,
+      "portraitOrder": 1,
+      "portraitRows": 6,
+      "settings": {}
+    },
+    {
+      "id": "memory",
+      "type": "game-memory",
+      "x": 8,
+      "y": 0,
+      "w": 4,
+      "h": 5,
+      "portraitOrder": 2,
+      "portraitRows": 6,
+      "settings": {}
+    },
+    {
+      "id": "ttt",
+      "type": "game-tictactoe",
+      "x": 0,
+      "y": 5,
+      "w": 3,
+      "h": 3,
+      "portraitOrder": 3,
+      "portraitRows": 5,
+      "settings": {}
+    },
+    {
+      "id": "lights",
+      "type": "game-lights",
+      "x": 3,
+      "y": 5,
+      "w": 3,
+      "h": 3,
+      "portraitOrder": 4,
+      "portraitRows": 5,
+      "settings": {}
+    },
+    {
+      "id": "reaction",
+      "type": "game-reaction",
+      "x": 6,
+      "y": 5,
+      "w": 3,
+      "h": 3,
+      "portraitOrder": 5,
+      "portraitRows": 4,
+      "settings": {}
+    },
+    {
+      "id": "echo",
+      "type": "game-echo",
+      "x": 9,
+      "y": 5,
+      "w": 3,
+      "h": 3,
+      "portraitOrder": 6,
+      "portraitRows": 5,
+      "settings": {}
+    }
+  ]
+}

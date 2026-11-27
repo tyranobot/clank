@@ -1,11 +1,10 @@
 "use strict";
-// The panel Clank's Android app lays over another app (android/.../Hands.java):
+// The panel Clank's Android app lays over a streaming app (android/.../Hands.java):
 // one tab of a dashboard in a frame, standing in for the display's shell in
 // the two things that tab needs of it. A widget's request to Clank is sent as
 // a typed one, with what he is doing and his reply shown along the top, and
 // the frame is loaded again when the dashboard's file changes, which is how
-// what Clank fills in appears. Opened on a battle with no opponent filled in,
-// it asks him to scout at once, so that one tap on the game does it all.
+// what Clank fills in appears.
 // With &choose=1 it offers every dashboard, and remembers the one chosen:
 // what is wanted beside a film or a match is a person's own choice.
 
@@ -14,11 +13,19 @@ const CHOSEN = "clank-overlay-dashboard";
 const choosing = wanted.has("choose");
 let dashboard = (choosing && localStorage.getItem(CHOSEN)) || (wanted.get("dashboard") ?? "");
 const tab = wanted.get("tab") ?? "";
-const SCOUT_WIDGET = "champions-scout";
-const SCOUT =
-  "Scout my Pokemon Champions battle: look at the game on the tablet as it is, without opening, pressing or leaving anything, and fill in the opponent's six with battle_opponent. Do not choose who I should bring: the Battle tab works that out. Reply with their six names and nothing else.";
 const CHECK_EVERY_MS = 2000;
 
+// Clank's last reply here, kept on the tablet: shown again when the panel is
+// opened again. {asked: the request's start, text, at, done}.
+const REPLY = "clank-last-reply";
+const REPLY_SHOWN_FOR_MS = 3 * 3600 * 1000;
+const keepReply = (asked, text, at, done) => {
+  try {
+    localStorage.setItem(REPLY, JSON.stringify({ asked: String(asked).slice(0, 60), text, at, done }));
+  } catch {
+    // Nowhere to keep it: it shows while the panel is open.
+  }
+};
 const said = document.getElementById("said");
 const frame = document.getElementById("board");
 let busy = false;
@@ -41,6 +48,8 @@ async function ask(text) {
   busy = true;
   show("Asking Clank...", true);
   let reply = "";
+  const at = Date.now();
+  keepReply(text, "", at, false);
   try {
     const response = await fetch("/api/voice/text", {
       method: "POST",
@@ -60,7 +69,13 @@ async function ask(text) {
       for (const line of lines.filter(Boolean)) {
         const event = JSON.parse(line);
         if (event.type === "activity" && !reply) show(`${event.text}...`, true);
-        if (event.type === "text") show((reply += `${reply ? " " : ""}${event.text}`));
+        // His reply comes in pieces of a sentence, each in `delta`, to be
+        // joined as they are.
+        if (event.type === "text" && typeof event.delta === "string") {
+          reply += event.delta;
+          show(reply.trim());
+          keepReply(text, reply.trim(), at, false);
+        }
         if (event.type === "error") show(event.message);
       }
     }
@@ -68,6 +83,7 @@ async function ask(text) {
   } catch (error) {
     show(error.message);
   }
+  keepReply(text, reply.trim(), at, true);
   busy = false;
 }
 
@@ -77,17 +93,7 @@ window.addEventListener("message", (event) => {
   if (event.data?.type === "ask" && typeof event.data.text === "string") ask(event.data.text);
 });
 
-document.getElementById("again").addEventListener("click", () => ask(SCOUT));
 document.getElementById("close").addEventListener("click", () => window.ClankOverlay?.close());
-
-// The battle widget on this dashboard, if it has one.
-function scoutIn(text) {
-  try {
-    return JSON.parse(text).widgets.find((widget) => widget.type === SCOUT_WIDGET) ?? null;
-  } catch {
-    return null;
-  }
-}
 
 // Every dashboard, to choose from, where the panel was opened to offer them:
 // a button naming the one showing, which opens a list of them all.
@@ -128,13 +134,21 @@ async function offerDashboards() {
   which.addEventListener("click", () => open(choices.hidden));
 }
 
+// The last reply, if it is recent, so that closing the panel loses nothing.
+function showKept() {
+  try {
+    const kept = JSON.parse(localStorage.getItem(REPLY) ?? "null");
+    if (kept?.done && kept.text && Date.now() - kept.at < REPLY_SHOWN_FOR_MS) show(kept.text);
+  } catch {
+    // Nothing kept, then.
+  }
+}
+
 async function begin() {
+  showKept();
   if (choosing) await offerDashboards().catch(() => {});
   held = await layoutText().catch(() => "");
   loadBoard();
-  const scout = scoutIn(held);
-  document.getElementById("again").hidden = !scout;
-  if (scout && !String(scout.settings?.opponent ?? "").trim()) ask(SCOUT);
   setInterval(async () => {
     const now = await layoutText().catch(() => "");
     if (now && now !== held) {

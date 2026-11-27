@@ -8,13 +8,17 @@ Options:
   keep_minutes  how long a boat stays listed after it was last heard
                 (default 30; boats at a dock often report only every few
                 minutes)
+  always        true to listen for as long as the server runs, whether or not
+                anybody is looking, so that a display opens on what has been
+                heard over the last keep_minutes and not on nothing
 
 AIS Stream only streams: there is nothing to ask it for, only messages that
 arrive as boats report. So the first read of a source opens a connection that
 listens in the background, and every read returns what it has heard so far.
 The connection is closed once nobody has read the source for IDLE_SECONDS,
-and opened again by the next read. What it hears is kept in memory only, and
-at most MAX_VESSELS boats per source.
+and opened again by the next read, unless the source says `always`: then the
+server opens it as it starts and it stays open. What it hears is kept in
+memory only, and at most MAX_VESSELS boats per source.
 
 The data is {"vessels": [...], "listening_since", "connected", "problem"};
 each vessel has its MMSI, name, position, speed in knots, course, heading,
@@ -22,12 +26,14 @@ what it is doing and what kind of craft it is, when known.
 """
 
 import asyncio
+import contextlib
 import json
 import time
 
 from websockets.asyncio.client import connect
 from websockets.exceptions import WebSocketException
 
+from desk_display import state
 from desk_display.sources import FetchContext, Provider, Source, SourceError
 
 STREAM_URL = "wss://stream.aisstream.io/v0/stream"
@@ -35,6 +41,8 @@ STREAM_URL = "wss://stream.aisstream.io/v0/stream"
 IDLE_SECONDS = 180
 # The most boats remembered per source; past it the longest silent goes first.
 MAX_VESSELS = 500
+# The longest a boat may stay listed after it was last heard.
+MAX_KEEP_MINUTES = 720
 # How long to wait for AIS Stream to answer. It is slow to: 17 seconds was
 # measured, and a shorter wait never got through.
 OPEN_SECONDS = 60
@@ -101,18 +109,41 @@ def clean(text: object) -> str:
 class Listener:
     """One open connection to AIS Stream, and the boats it has heard."""
 
-    def __init__(self, subscription: dict, keep_seconds: float) -> None:
+    def __init__(
+        self, subscription: dict, keep_seconds: float, name: str = "", always: bool = False
+    ) -> None:
         self.subscription = subscription
         self.keep_seconds = keep_seconds
+        # The source it listens for, and whether it goes on with nobody reading.
+        self.name = name
+        self.always = always
         self.vessels: dict[int, dict] = {}
         self.last_read = time.time()
         self.started = time.time()
+        if name:
+            self.remember(f"ais.{name}")
         self.connected = False
         self.problem: str | None = None
         self.task = asyncio.create_task(self.run())
 
+    def remember(self, kept_as: str) -> None:
+        """Start with the boats the last run of the server had heard, those
+        still recent enough to show, and keep this run's for the next."""
+        before = state.recall(kept_as)
+        cutoff = time.time() - self.keep_seconds
+        if isinstance(before, dict):
+            with contextlib.suppress(KeyError, TypeError, ValueError):
+                for vessel in before["vessels"][:MAX_VESSELS]:
+                    if vessel["last_heard"] >= cutoff:
+                        self.vessels[int(vessel["mmsi"])] = vessel
+                self.started = float(before["started"])
+        state.keep(
+            kept_as,
+            lambda: {"started": self.started, "vessels": [dict(v) for v in self.vessels.values()]},
+        )
+
     def idle(self) -> bool:
-        return time.time() - self.last_read > IDLE_SECONDS
+        return not self.always and time.time() - self.last_read > IDLE_SECONDS
 
     async def run(self) -> None:
         attempt = 0
@@ -246,8 +277,16 @@ async def fetch_vessels(source: Source, context: FetchContext, key: str) -> obje
     if listener is None or listener.task.done():
         for old in [old for old, other in listeners.items() if other.task.done()]:
             del listeners[old]
-        keep = float(source.options.get("keep_minutes", 30)) * 60
-        listener = listeners[key] = Listener(json.loads(key), keep)
+        # A source whose boxes or key changed has a new listener; one that
+        # never goes idle has to be told its old one is done with.
+        for old, other in list(listeners.items()):
+            if other.name == source.name and other.always:
+                other.task.cancel()
+                del listeners[old]
+        keep = min(float(source.options.get("keep_minutes", 30)), MAX_KEEP_MINUTES) * 60
+        always = source.options.get("always") is True
+        listener = listeners[key] = Listener(json.loads(key), keep, source.name, always)
+    listener.always = source.options.get("always") is True
     return listener.snapshot()
 
 

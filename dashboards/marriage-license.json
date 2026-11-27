@@ -1,0 +1,39 @@
+{
+  "title": "Marriage license",
+  "flavor": "mocha",
+  "widgets": [
+    {
+      "id": "steps",
+      "type": "marriage-steps",
+      "x": 0,
+      "y": 0,
+      "w": 7,
+      "h": 8,
+      "settings": {},
+      "portraitOrder": 2,
+      "portraitRows": 9
+    },
+    {
+      "id": "next",
+      "type": "marriage-next",
+      "x": 7,
+      "y": 0,
+      "w": 5,
+      "h": 4,
+      "settings": {},
+      "portraitOrder": 1,
+      "portraitRows": 3
+    },
+    {
+      "id": "dates",
+      "type": "marriage-dates",
+      "x": 7,
+      "y": 4,
+      "w": 5,
+      "h": 4,
+      "settings": {},
+      "portraitOrder": 3,
+      "portraitRows": 4
+    }
+  ]
+}

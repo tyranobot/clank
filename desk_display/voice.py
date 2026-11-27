@@ -16,11 +16,12 @@ import io
 import json
 import os
 import re
+import secrets
 import sys
 import tempfile
 import time
 import wave
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -60,6 +61,7 @@ ACTIVITIES = {
     "mcp__workshop__probe_url": "Trying a data source",
     "mcp__workshop__list_sources": "Checking the data sources",
     "mcp__workshop__read_source": "Reading the live data",
+    "mcp__workshop__read_history": "Looking back through the history",
     "mcp__workshop__reload_sources": "Loading the new source",
     "mcp__workshop__check_dashboard": "Checking the layout",
     "mcp__workshop__preview": "Drawing a preview",
@@ -78,6 +80,17 @@ ACTIVITIES = {
     "mcp__calendar__create_event": "Adding to your calendar",
     "mcp__calendar__update_event": "Changing your calendar",
     "mcp__calendar__delete_event": "Changing your calendar",
+    "mcp__drive__search_files": "Searching your Drive",
+    "mcp__drive__recent_files": "Looking at your recent files",
+    "mcp__drive__list_folder": "Looking in your Drive",
+    "mcp__drive__read_file": "Reading a file",
+    "mcp__drive__create_doc": "Writing a new document",
+    "mcp__drive__create_sheet": "Making a new spreadsheet",
+    "mcp__drive__add_to_doc": "Adding to a document",
+    "mcp__drive__replace_in_doc": "Changing a document",
+    "mcp__drive__rewrite_doc": "Rewriting a document",
+    "mcp__drive__write_cells": "Changing a spreadsheet",
+    "mcp__drive__add_rows": "Adding to a spreadsheet",
     "mcp__alarms__set_alarm": "Setting an alarm",
     "mcp__alarms__set_timer": "Starting a timer",
     "mcp__alarms__list_alarms": "Checking your alarms",
@@ -104,13 +117,6 @@ ACTIVITIES = {
     "mcp__tablet__type_in_app": "Typing in the app",
     "mcp__tablet__scroll_in_app": "Scrolling the app",
     "mcp__tablet__back_in_app": "Going back in the app",
-    "mcp__tablet__watch_game": "Watching the game",
-    "mcp__tablet__open_game": "Opening the game",
-    "mcp__tablet__battle_opponent": "Putting the opponent on the dashboard",
-    "mcp__tablet__battle_plan": "Putting the plan on the dashboard",
-    "mcp__tablet__look_at_game": "Looking at the game",
-    "mcp__tablet__press_in_game": "Pressing in the game",
-    "mcp__tablet__slide_in_game": "Scrolling in the game",
 }
 # Files whose names mean more said another way.
 FILE_NAMES = {
@@ -138,6 +144,87 @@ def describe_activity(tool: str, given: dict) -> str:
 
 
 MARKUP = re.compile(r"[*_#`]+")
+# A reply of only this word is shown and not spoken: Clank gives it when the
+# person can already hear or see that what they asked for was done.
+NOTHING_TO_SAY = re.compile(r"done[.!]?", re.IGNORECASE)
+# What Claude replies when he was woken, or overheard, and judges that the
+# words were not meant for him. It is never shown or said: the turn ends as
+# if nothing had been heard.
+NOT_FOR_ME = "(not for me)"
+UNSURE_NOTE = (
+    " You were woken, but the words heard do not clearly begin with your name: they may be"
+    " someone talking to somebody else, or a television. Speech-to-text often garbles"
+    " 'Hey Clank' at the start of a request (as 'I think like', 'Make like', 'Hey Clark',"
+    " 'Blake'), so ignore odd words there. If what follows reads as a request or a question"
+    f" to you, answer as usual. If it does not, reply with exactly {NOT_FOR_ME} and nothing"
+    " else, and do nothing."
+)
+# What he is told of words heard, with no wake phrase, just after a reply.
+FOLLOW_NOTE = (
+    " These words were heard without your name, in the few seconds after your last reply."
+    " They are for you only if they plainly carry on the conversation with you: a follow-up"
+    " question, a correction, an answer, a further request. People talking among themselves,"
+    " a television, or a remark not addressed to you are not; nor is a bare 'thanks' or"
+    f" 'okay', which needs no answer. If they are not for you, reply with exactly {NOT_FOR_ME}"
+    " and nothing else, and do nothing."
+)
+# Added when the wake phrase stopped him in the middle of working or speaking.
+INTERRUPTED_NOTE = (
+    " You were in the middle of an earlier request, working or speaking, when you were"
+    " woken, and were stopped there. What you had already changed stays changed. The first"
+    " words heard may be the end of your own sentence, picked up by the microphone: ignore"
+    " them."
+)
+# Words in his own mouth that the wake phrase model can take for the phrase:
+# a "hey" or "hi", an L before a hard C, K or G ("like", "clock", "Clank"),
+# and words that begin as Clank does. Of forty test sentences, none without
+# one of these came near waking him as heard in a room; several with did.
+SOUNDS_LIKE_WAKE = re.compile(
+    r"\bh(?:ey|i)\b|l[aeiouy]+r?[ckg]|\b[ckgq]l|\bbl[ae]|\bqu", re.IGNORECASE
+)
+# Said after the wake phrase to stop him, and nothing more: needs no reply.
+STOP_WORDS = re.compile(
+    r"^(?:stop|stop it|stop that|stop talking|cancel|cancel that|never ?mind|forget it|"
+    r"quiet|be quiet|shut up|enough|that's enough|that is enough|that's all|that is all)$"
+)
+
+
+def only_stop(heard: str) -> bool:
+    """Whether the words, after a wake phrase however it was written down,
+    are only an order to stop."""
+    words = re.findall(r"[a-z']+", heard.lower())
+    return any(STOP_WORDS.match(" ".join(words[skip:])) for skip in range(min(len(words), 4)))
+
+
+# The same way out when the words did begin with his name: a wake can still
+# be a television saying something like it.
+WOKEN_NOTE = (
+    " You were woken by your name. In the rare case that the words are plainly not a"
+    " request or a question to you (a television, people talking among themselves), reply"
+    f" with exactly {NOT_FOR_ME} and nothing else, and do nothing."
+)
+
+
+# What the quick model replies when a request is more than it may do: the
+# same request is then given to the full model, in the same conversation. It
+# is never shown or said.
+HAND_OVER = "(hand over)"
+QUICK_NOTE = (
+    " You are answering as the quick version of yourself, so that people are not kept"
+    " waiting: you can answer, look things up and use the tools you have. You cannot edit"
+    " or write any file, so you cannot build or change a dashboard, a widget, a source or"
+    " an alert, undo a change, or keep a note; nor can you look at or press inside an app"
+    " on the tablet. If the request needs any of that, or working something out over many"
+    " steps, or a tool you find you may not use, do not attempt it and do not explain:"
+    f" reply with exactly {HAND_OVER} and nothing else, and the fuller version of you takes"
+    " the request from there. Decide that before doing anything else."
+)
+# What the full model is told: notes above may sit earlier in the conversation.
+FULL_NOTE = " You have all your tools for this request, whatever was said earlier of handing over."
+HANDED_NOTE = (
+    " The quick version of you saw this request first and passed it to you; it is given"
+    " again below. Carry it out."
+)
 
 
 @dataclass(frozen=True)
@@ -148,6 +235,13 @@ class VoiceSettings:
     stt_model: str
     stt_language: str
     brain_model: str
+    # A faster model that takes each request first, with fewer tools, and
+    # hands over to `brain_model` what it may not do. Empty: no such model,
+    # and `brain_model` answers everything.
+    quick_model: str
+    quick_tools: list[str]
+    # Which of the extra tools it has: {server: [tool names]}, ["*"] for all.
+    quick_mcp: dict[str, list[str]]
     brain_tools: list[str]
     # Permission rules that are always refused, e.g. "Read(./config.local.toml)".
     brain_denied: list[str]
@@ -223,6 +317,15 @@ def holds_speech(wav: bytes) -> bool:
     return loudness >= MIN_SPEECH_LOUDNESS
 
 
+# How long Claude Code is given to answer the check made after a start.
+BRAIN_CHECK_SECONDS = 90
+
+# What Claude is given when the passphrase was all that was said.
+GAVE_PASSPHRASE = "(The person gave their passphrase and said nothing else.)"
+# The name under which Claude's tools are handed `pass_token`.
+PASS_VARIABLE = "CLANK_PASS"
+
+
 class VoiceAssistant:
     def __init__(
         self, settings: VoiceSettings, client: httpx.AsyncClient, state_path: Path
@@ -234,10 +337,26 @@ class VoiceAssistant:
         self.state_path = state_path
         self.lock = asyncio.Lock()
         self.session_id: str | None = None
+        # Whether the conversation in progress has been handed to the full
+        # model. It stays there until the conversation ends: what follows a
+        # piece of building is usually more of it.
+        self.full = False
         self.last_turn_at = 0.0
         # The conversation in progress, for a display to show again after its
         # panel has been closed: [{heard, reply, at, typed}], oldest first.
         self.exchanges: list[dict] = []
+        # Set by the server: rules that deny Claude's tools more than the
+        # config does just now, and words for him about why (see locks.py).
+        self.kept_out: Callable[[], tuple[list[str], str]] = lambda: ([], "")
+        # Also set by the server: whether Claude may be told a dashboard is
+        # the one in view, and what finds the person's passphrase in their
+        # words. Once it is heard he is let in to what is locked until the
+        # conversation ends; `pass_token` is what his tools then show the
+        # server, new each time and never shown to him.
+        self.may_see: Callable[[str], bool] = lambda name: True
+        self.passphrase: re.Pattern | None = None
+        self.let_in = False
+        self.pass_token = ""
         self.load_state()
         self.speaker = create_speaker(
             settings.tts_engine, settings.tts_model_dir, settings.tts_voice, settings.tts_speed
@@ -247,6 +366,7 @@ class VoiceAssistant:
         try:
             state = json.loads(self.state_path.read_text(encoding="utf-8"))
             self.session_id = state["session_id"]
+            self.full = bool(state.get("full", False))
             self.last_turn_at = float(state["last_turn_at"])
             self.exchanges = list(state.get("exchanges", []))
         except (OSError, ValueError, KeyError, TypeError):
@@ -256,10 +376,67 @@ class VoiceAssistant:
         self.state_path.parent.mkdir(parents=True, exist_ok=True)
         state = {
             "session_id": self.session_id,
+            "full": self.full,
             "last_turn_at": self.last_turn_at,
             "exchanges": self.exchanges,
         }
         self.state_path.write_text(json.dumps(state), encoding="utf-8")
+
+    async def brain_answers(self) -> bool:
+        """Whether Claude Code, started as a request starts it, answers at
+        all: found, signed in, each model there. Asked once after a start, in
+        conversations of their own that nothing else joins."""
+        models = {self.settings.brain_model, self.settings.quick_model} - {""}
+        return all(await asyncio.gather(*(self.model_answers(model) for model in models)))
+
+    async def model_answers(self, model: str) -> bool:
+        settings = self.settings
+        try:
+            process = await asyncio.create_subprocess_exec(
+                "claude", "-p", "Reply with the one word: ready",
+                "--model", model,
+                "--strict-mcp-config", "--tools", "",
+                "--output-format", "json",
+                cwd=settings.brain_workdir,
+                env=clean_environment(),
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.DEVNULL,
+            )  # fmt: skip
+        except OSError:
+            return False
+        try:
+            output, _ = await asyncio.wait_for(process.communicate(), BRAIN_CHECK_SECONDS)
+        except TimeoutError:
+            process.kill()
+            await process.wait()
+            return False
+        try:
+            return process.returncode == 0 and not json.loads(output).get("is_error")
+        except (ValueError, AttributeError):
+            return False
+
+    async def hears(self, wav: bytes, word: str) -> bool:
+        """Whether speech-to-text finds `word` in a recording that has it: a
+        real request to it, which also has it warm for the first person who
+        speaks. Any words at all would not do: it makes some up from silence."""
+        try:
+            return word.lower() in (await self.transcribe(wav)).lower()
+        except VoiceError:
+            return False
+
+    def forget(self) -> None:
+        """Start afresh at the next request: what was read in the conversation
+        in progress should not be carried on (a dashboard has been locked)."""
+        self.session_id = None
+        self.exchanges = []
+        self.lock_out()
+        self.save_state()
+
+    def lock_out(self) -> None:
+        """The conversation in which the passphrase was given is over."""
+        self.let_in = False
+        self.pass_token = ""
 
     def conversation(self) -> dict:
         """The conversation in progress, and when it will be forgotten: the
@@ -293,11 +470,19 @@ class VoiceAssistant:
             raise VoiceError("Speech recognition failed.") from None
         return response.json().get("text", "").strip()
 
-    def mcp_servers(self) -> dict:
+    def quick_now(self) -> bool:
+        """Whether the next request goes to the quick model first. Not once
+        the conversation has been handed over, and not while Claude is let in
+        to what is locked: that is for the model trusted with it."""
+        return bool(self.settings.quick_model) and not self.full and not self.let_in
+
+    def mcp_servers(self, quick: bool = False) -> dict:
         """How Claude Code should start each extra tool module."""
         project = Path(__file__).resolve().parent.parent
         servers = {}
         for name, entry in self.settings.brain_mcp.items():
+            if quick and name not in self.settings.quick_mcp:
+                continue
             if isinstance(entry, dict):
                 servers[name] = {
                     "type": "http",
@@ -308,12 +493,20 @@ class VoiceAssistant:
                 servers[name] = {
                     "command": sys.executable,
                     "args": ["-m", entry, "--config", str(self.settings.config_path)],
-                    "env": {"PYTHONPATH": str(project)},
+                    "env": {
+                        "PYTHONPATH": str(project),
+                        **({PASS_VARIABLE: self.pass_token} if self.let_in else {}),
+                    },
                 }
         return servers
 
     def with_context(
-        self, text: str, dashboard: str | None, typed: bool = False, quiet: bool = False
+        self,
+        text: str,
+        dashboard: str | None,
+        typed: bool = False,
+        quiet: bool = False,
+        note: str = "",
     ) -> str:
         """What was said, preceded by what Claude should know about this moment.
 
@@ -322,7 +515,7 @@ class VoiceAssistant:
         """
         now = datetime.now().astimezone()
         context = f"It is {now:%A, %B %-d, %Y, %-I:%M %p %Z}."
-        if dashboard and is_valid_name(dashboard):
+        if dashboard and is_valid_name(dashboard) and self.may_see(dashboard):
             context += f" The display is showing the dashboard named '{dashboard}'."
         if typed:
             context += (
@@ -334,6 +527,8 @@ class VoiceAssistant:
                 " The person has turned your voice off on this display: your reply will"
                 " be read on screen, not heard."
             )
+        context += self.kept_out()[1]
+        context += note
         # A new conversation starts with the notes kept from earlier ones.
         notes = self.read_notes() if self.session_id is None else ""
         if notes:
@@ -342,27 +537,46 @@ class VoiceAssistant:
         return f"[{context}]\n\n{text}"
 
     async def ask(
-        self, text: str, dashboard: str | None, typed: bool = False, quiet: bool = False
+        self,
+        text: str,
+        dashboard: str | None,
+        typed: bool = False,
+        quiet: bool = False,
+        note: str = "",
+        quick: bool = False,
     ) -> AsyncIterator[tuple[str, str]]:
         """Claude's reply to `text`, as it happens: ("text", a piece of the
         reply as it is written) and ("activity", what he has started doing,
-        in a few words) each time he uses a tool."""
+        in a few words) each time he uses a tool. With `quick`, the quick
+        model is asked, with the fewer tools it is allowed."""
         settings = self.settings
+        tools = settings.quick_tools if quick else settings.brain_tools
         command = [
-            "claude", "-p", self.with_context(text, dashboard, typed, quiet),
-            "--model", settings.brain_model,
+            "claude", "-p", self.with_context(text, dashboard, typed, quiet, note),
+            "--model", settings.quick_model if quick else settings.brain_model,
             "--append-system-prompt", settings.system_prompt,
             "--strict-mcp-config",
             "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-            "--tools", *(settings.brain_tools or [""]),
+            "--tools", *(tools or [""]),
         ]  # fmt: skip
-        allowed = [*settings.brain_tools, *(f"mcp__{name}" for name in settings.brain_mcp)]
+        servers = self.mcp_servers(quick)
+        if quick:
+            # Tool by tool: one not named here is refused when it is tried.
+            allowed = list(tools)
+            for name in servers:
+                names = settings.quick_mcp[name]
+                allowed += (
+                    [f"mcp__{name}"] if "*" in names else [f"mcp__{name}__{t}" for t in names]
+                )
+        else:
+            allowed = [*tools, *(f"mcp__{name}" for name in servers)]
         if allowed:
             command += ["--allowedTools", *allowed]
-        if settings.brain_mcp:
-            command += ["--mcp-config", json.dumps({"mcpServers": self.mcp_servers()})]
-        if settings.brain_denied:
-            command += ["--disallowedTools", *settings.brain_denied]
+        if servers:
+            command += ["--mcp-config", json.dumps({"mcpServers": servers})]
+        denied = [*settings.brain_denied, *self.kept_out()[0]]
+        if denied:
+            command += ["--disallowedTools", *denied]
         if self.session_id is not None:
             command += ["--resume", self.session_id]
         settings.brain_workdir.mkdir(parents=True, exist_ok=True)
@@ -422,6 +636,7 @@ class VoiceAssistant:
                             )
                 elif kind == "result" and message.get("is_error"):
                     self.session_id = None
+                    self.lock_out()
                     raise VoiceError("I could not think of an answer just now.")
         finally:
             if process.returncode is None:
@@ -433,7 +648,15 @@ class VoiceAssistant:
         if not spoken:
             return None
         audio = await asyncio.to_thread(self.speaker.speak, spoken)
-        return {"type": "audio", "format": "wav", "data": base64.b64encode(audio).decode()}
+        return {
+            "type": "audio",
+            "format": "wav",
+            "data": base64.b64encode(audio).decode(),
+            # Whether his own voice, saying this, might be taken for the wake
+            # phrase: the display says so as it plays, and the server does
+            # not listen for the phrase meanwhile.
+            "risky": bool(SOUNDS_LIKE_WAKE.search(spoken)),
+        }
 
     async def turn_with_notices(
         self,
@@ -442,6 +665,9 @@ class VoiceAssistant:
         must_hear: re.Pattern | None = None,
         typed: str | None = None,
         quiet: bool = False,
+        named: re.Pattern | None = None,
+        doubt: str = "",
+        interrupted: bool = False,
     ) -> AsyncIterator[dict]:
         """The events of `turn`, with a "working" event whenever it has been quiet
         for a while. Closing this stream stops the turn, Claude included, so
@@ -450,7 +676,9 @@ class VoiceAssistant:
 
         async def run() -> None:
             try:
-                async for event in self.turn(recording, dashboard, must_hear, typed, quiet):
+                async for event in self.turn(
+                    recording, dashboard, must_hear, typed, quiet, named, doubt, interrupted
+                ):
                     events.put_nowait(event)
             finally:
                 events.put_nowait(None)
@@ -476,6 +704,9 @@ class VoiceAssistant:
         must_hear: re.Pattern | None = None,
         typed: str | None = None,
         quiet: bool = False,
+        named: re.Pattern | None = None,
+        doubt: str = "",
+        interrupted: bool = False,
     ) -> AsyncIterator[dict]:
         """Events for one exchange: transcript, text deltas, audio per sentence, done.
 
@@ -485,7 +716,17 @@ class VoiceAssistant:
         are the request, the recording is ignored, and the reply is not
         spoken: no audio events are sent. With `quiet` (the display has his
         voice turned off) the request is still heard, and the reply is not
-        spoken either.
+        spoken either. Nor is a reply of the one word "Done", which Clank
+        gives when the result speaks for itself.
+
+        With `doubt`, it is not certain the words were meant for Clank: he is
+        told so in those words, and may answer NOT_FOR_ME, on which the turn
+        ends with a single "nothing" event, having shown and said nothing.
+        Until he has plainly begun to answer or to act, every event is held
+        back. With `named` as well, words that match it (they begin with his
+        name) are given the milder WOKEN_NOTE in place of `doubt`. With
+        `interrupted`, the wake phrase stopped work he was doing: he is told,
+        and words that only say to stop end the turn the same quiet way.
         """
         async with self.lock:
             try:
@@ -498,29 +739,116 @@ class VoiceAssistant:
                     yield {"type": "nothing"}
                     return
                 if not HAS_WORDS.search(heard):
+                    if doubt:
+                        # Woken by a sound with no words in it.
+                        yield {"type": "nothing"}
+                        return
                     raise VoiceError("I did not catch that.")
-                yield {"type": "transcript", "text": heard}
+                if interrupted and only_stop(heard):
+                    # He was told to stop, and has been: nothing to add.
+                    yield {"type": "nothing"}
+                    return
+                unsure = bool(doubt)
+                is_named = named is not None and bool(named.search(heard))
                 if time.time() - self.last_turn_at > self.settings.idle_reset_seconds:
                     self.session_id = None
                     self.exchanges = []
+                    self.lock_out()
+                if self.session_id is None:
+                    self.full = False
+                if self.passphrase is not None and self.passphrase.search(heard):
+                    # The passphrase lets Claude in for this conversation. It
+                    # is taken out of the words here, so that it is not shown
+                    # on a display, kept with the conversation or given to him.
+                    self.let_in = True
+                    self.pass_token = secrets.token_urlsafe(24)
+                    heard = " ".join(self.passphrase.sub(" ", heard).split()) or GAVE_PASSPHRASE
+                # While it is not known whether the words were for him, what
+                # would be sent is kept here instead.
+                held: list[dict] = []
+                decided = not unsure
+
+                def sent(event: dict) -> list[dict]:
+                    if decided:
+                        return [event]
+                    held.append(event)
+                    return []
+
+                if is_named:
+                    # Words that begin with his name are shown at once: that
+                    # they were not for him after all is too rare to make
+                    # everybody wait to see what he heard.
+                    yield {"type": "transcript", "text": heard}
+                else:
+                    for event in sent({"type": "transcript", "text": heard}):
+                        yield event
                 pending = ""
                 reply = ""
                 steps = 0
                 silent = typed is not None or quiet
-                async for kind, delta in self.ask(heard, dashboard, typed is not None, quiet):
-                    if kind == "activity":
-                        steps += 1
-                        yield {"type": "activity", "text": delta, "step": steps}
-                        continue
-                    reply += delta
-                    yield {"type": "text", "delta": delta}
-                    if silent:
-                        continue
-                    sentences, pending = split_sentences(pending + delta)
-                    for sentence in sentences:
-                        event = await self.speech_event(sentence)
-                        if event:
+                note = (WOKEN_NOTE if is_named else doubt) if unsure else ""
+                note += INTERRUPTED_NOTE if interrupted else ""
+                while True:
+                    quick = self.quick_now()
+                    extra = QUICK_NOTE if quick else FULL_NOTE if self.settings.quick_model else ""
+                    # Text not yet passed on: the quick model's, while it may
+                    # still turn out to be HAND_OVER.
+                    unsent = ""
+                    async for kind, delta in self.ask(
+                        heard, dashboard, typed is not None, quiet, note + extra, quick
+                    ):
+                        if kind == "text":
+                            reply += delta
+                        said = reply.strip().lower()
+                        if not decided and (
+                            kind == "activity"
+                            or (
+                                said
+                                and not NOT_FOR_ME.startswith(said)
+                                and not said.startswith(NOT_FOR_ME)
+                            )
+                        ):
+                            # He is answering, or acting: the words were for him.
+                            decided = True
+                            for event in held:
+                                yield event
+                            held = []
+                        if kind == "activity":
+                            steps += 1
+                            yield {"type": "activity", "text": delta, "step": steps}
+                            continue
+                        if quick and (HAND_OVER.startswith(said) or said.startswith(HAND_OVER)):
+                            unsent += delta
+                            continue
+                        delta, unsent = unsent + delta, ""
+                        for event in sent({"type": "text", "delta": delta}):
                             yield event
+                        if silent:
+                            continue
+                        if not decided or NOTHING_TO_SAY.fullmatch(reply.strip()):
+                            # Held back until it is known whether more follows.
+                            pending = reply
+                            continue
+                        sentences, pending = split_sentences(pending + delta)
+                        for sentence in sentences:
+                            event = await self.speech_event(sentence)
+                            if event:
+                                yield event
+                    if not (quick and HAND_OVER in reply.lower()):
+                        break
+                    # More than the quick model may do: the same request goes
+                    # to the full one, which keeps the conversation from here.
+                    self.full = True
+                    reply = pending = ""
+                    note += HANDED_NOTE
+                    steps += 1
+                    yield {"type": "activity", "text": "Thinking it through", "step": steps}
+                if not decided:
+                    # Not meant for him, by his own judgment.
+                    yield {"type": "nothing"}
+                    return
+                if NOTHING_TO_SAY.fullmatch(reply.strip()):
+                    silent = True
                 event = None if silent else await self.speech_event(pending)
                 if event:
                     yield event
@@ -535,6 +863,6 @@ class VoiceAssistant:
                 )
                 del self.exchanges[:-MAX_EXCHANGES]
                 self.save_state()
-                yield {"type": "done", "steps": steps}
+                yield {"type": "done", "steps": steps, "model": "quick" if quick else "full"}
             except VoiceError as error:
                 yield {"type": "error", "message": str(error)}

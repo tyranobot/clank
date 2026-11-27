@@ -31,6 +31,8 @@
       .stock-change span { white-space: nowrap; }
       .stock-when { color: var(--muted); }
       @container (max-width: 16rem) { .stock-when { display: none; } }
+      /* A short tile gives the name's line to the price and the sparkline. */
+      @container (max-height: 10rem) { .stock-name { display: none; } }
       .stock.up .stock-change { color: var(--green); }
       .stock.down .stock-change { color: var(--red); }
       .stock .sparkline { flex: 1; margin-top: 4cqh; }
@@ -93,6 +95,7 @@
               chart("price", {
                 x: times,
                 axes: true,
+                measure: meta.currency ? `Price (${meta.currency})` : "Price",
                 series: [
                   { label: meta.symbol, values, colour: rose ? "green" : "red", fill: true },
                   { label: range === "1d" ? "Previous close" : "Where it began", values: times.map(() => start), colour: "overlay" },

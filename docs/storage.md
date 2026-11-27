@@ -2,14 +2,19 @@
 
 Clank runs all day, every day, on one small computer. This is what he writes to disk, what stops each thing growing, and the rule for anything new that would keep history.
 
-The short version: **nothing Clank writes may grow without a limit that is written down here and enforced in code.** Today every item has one, and the whole of it comes to well under a gigabyte, most of which is voice models that never change.
+The short version: **nothing Clank writes may grow without a limit that is written down here and enforced in code.** Today every item has one, and the whole of it comes to well under a gigabyte, most of which is voice models that never change. What he holds in memory is also written to small snapshots, so a restart loses nothing, and the past of a few chosen numbers is kept in one capped database.
 
 ## What is written, and what bounds it
 
 | What | Where | Size now | What bounds it |
 |---|---|---|---|
-| Live source data | Memory only | A few MB | One copy per source; never written to disk. A new fetch replaces the old one |
-| Boats heard on an AIS Stream source | Memory only | Small | At most 500 per source (`MAX_VESSELS` in `providers/ais_stream.py`), each dropped after `keep_minutes` of silence; the connection closes when nobody has read it for three minutes |
+| Live source data | Memory, with a snapshot (below) | A few MB | One copy per source. A new fetch replaces the old one |
+| Snapshots of what is held in memory, so that a restart loses nothing: the last copy of each source, boats heard, lock records, a thermostat's readings, this computer's load, what alerts have seen and raised | `.cache/state/<name>.json` | About 3 MB | One file per thing, overwritten: every 5 minutes if it changed (source copies hourly) and as the server stops. 2 MB a file (one that would be larger is not written), 50 MB for the folder (oldest written go first), and a file nothing has claimed for 30 days is deleted; `MAX_FILE_BYTES`, `MAX_FOLDER_BYTES` and `UNCLAIMED_DAYS` in `state.py`. They hold what the sources hold, email previews and calendar events included; Clank cannot read `.cache/` |
+| History: the past of the numbers a source names | `.cache/history.db` | Under 1 MB | 200 MB (`MAX_BYTES` in `history.py`): past it, the oldest tenth of the largest series goes, until it fits. Only changes are written, a minute apart at most, and they thin as they age. Not written at all while under 10 GB of disk is free |
+| Boats heard on an AIS Stream source | Memory only | Small | At most 500 per source (`MAX_VESSELS` in `providers/ais_stream.py`), each dropped after `keep_minutes` of silence (twelve hours at most, `MAX_KEEP_MINUTES`); the connection closes when nobody has read it for three minutes, unless the source says `always` |
+| Lock records read for a `lock_queue` source | Memory only | Small | The last answer for each lock, at most 30 locks per source (`MAX_LOCKS` in `providers/lock_queue.py`); the reading stops when nobody has read it for ten minutes, unless the source says `always` |
+| A thermostat's readings, for a `homekit` source | Memory, with a snapshot | Small | 432 five-minute averages (a day and a half) and 2,880 minutes of what it was doing, per source; `HISTORY_POINTS` and `RAN_MINUTES` in `providers/homekit.py` |
+| HomeKit pairing keys | `.cache/homekit.json` | Under 1 KB a device | Written only by `tools/homekit_pair.py`, run by a person; at most 8 devices (`MAX_DEVICES`) |
 | Copies fetched with a display's own values (a location, a stock symbol) | Memory only | Small | The most recent 100 that no display is watching; `MAX_VALUE_SLOTS` in `sources.py` |
 | Sources marked `persist` (APIs that charge) | `.cache/<source>.json` | Under 1 MB | One file per source, overwritten |
 | Server and speech-to-text logs | `.cache/logs/*.log` | Under 1 MB | Routine requests are not logged at all. A log over 10 MB is cut to its newest 1 MB, daily |
@@ -18,17 +23,24 @@ The short version: **nothing Clank writes may grow without a limit that is writt
 | The load of this computer, for the Computer dashboard's charts | Memory only | Small | The last 60 samples and 240 half-minute averages (two hours); `RECENT_SAMPLES` and `HISTORY_POINTS` in `providers/computer.py` |
 | What drawings found wrong, and how dashboards run on each display | Memory only | Small | The latest for 60 dashboards, 30 findings of 300 characters each, and for 80 pairs of display and dashboard; `CHECKS_KEPT` and `PACE_KEPT` in `server.py` |
 | The order of the dashboards | `dashboards/.order.json` | Under 1 KB | Only the names of dashboards that exist, once each; `write_order` in `dashboards.py` |
+| The groups the dashboards are sorted into | `dashboards/.groups.json`, not tracked | Under 2 KB | At most 12 groups (`MAX_GROUPS`), names of 40 characters (`MAX_GROUP_NAME`), and only dashboards that exist, once each in a group; `write_groups` in `dashboards.py` |
 | Whether alerts are paused | `dashboards/.alerts.json` | Under 100 bytes | One fixed key; `pause` in `alerts.py`. A layout holds at most 12 alerts (`MAX_ALERTS`), inside its own size limit |
 | Alerts raised, and what each rule last saw | Memory only | Small | The last 30 raised, open ones dropped after 12 hours, 500 remembered items per rule; `RECENT_KEPT`, `OPEN_SECONDS` and `KNOWN_KEPT` in `alerts.py` |
 | Trashed dashboards | `dashboards/.trash/` | A few KB | Deleted for good after 30 days |
 | The conversation in progress | `.cache/voice-session.json` | A few KB | At most 40 exchanges of 4,000 characters; emptied when the conversation ends, half an hour after its last exchange |
 | The Spotify sign-in | `.cache/spotify-account.json` | Under 1 KB | One file, overwritten when the token is renewed |
+| What was found playing on Spotify, to fill the gaps in its own list of what was played lately | `.cache/spotify-heard.json` | Under 30 KB | The newest 50, each once (`HEARD_KEPT` in `spotify.py`); removed on signing out |
+| Groups locked with a PIN | `.cache/locks.json` | Under 2 KB | At most 12 groups (`MAX_LOCKED_GROUPS` in `locks.py`) of at most 200 names each; one file, overwritten. The PIN is in `config.local.toml`; which displays have a group open is in memory only |
 | Alarms | `.cache/alarms.json` | A few KB | At most 50; finished ones are removed |
 | The headless browser's profiles | `.cache/screen-browser/`, `preview-browser/` | 12 MB | Emptied when either passes 200 MB |
 | Screen picture, screen report, server status, preview | Beside the config | 2 MB | One file each, overwritten |
-| Pictures from Clank's last watch of the game on the tablet | `game-look-<n>.jpg` beside the config | About 6 MB | At most 24 of 2 MB each, and the last watch's are deleted as the next begins; `PICTURES_KEPT` and `PICTURE_BYTES` in `tablet_tools.py` |
 | What a dashboard's widgets keep, and what a person has put in them | `dashboards/<name>.local.json`, not tracked | A few KB | One file per layout, overwritten; at most 512 KB (`MAX_LAYOUT_BYTES` in `dashboards.py`), and each widget caps what it adds. Goes to the trash with its dashboard |
-| Pokemon Champions battles recorded on the battle widget | Its `battles` setting, in the dashboard's companion file | A few KB | The newest 200 (`BATTLES_KEPT` in `client/widgets/champions.js`), each a date, a result, a team's name and up to fourteen names; the layout file has its own size limit |
+| Pokemon Champions battles recorded on the battle widget (on no dashboard since 27 Nov 2026) | Its `battles` setting, in the dashboard's companion file | A few KB | The newest 200 (`BATTLES_KEPT` in `client/widgets/champions.js`), each a date, a result, a team's name and up to fourteen names; the layout file has its own size limit |
+| Chores on the family calendar's chore chart | Its `chores` setting, in the dashboard's companion file | A few KB | At most 60 chores (`CHORES_KEPT` in `client/widgets/family.js`), each up to 80 characters, a name, how often and the day it was last ticked |
+| People and gift ideas on the Christmas list | Its `people` setting, in the dashboard's companion file | A few KB | At most 30 people (`PEOPLE_KEPT` in `client/widgets/gifts.js`) with at most 40 ideas each (`IDEAS_KEPT`), every text up to 120 characters, cut on each save |
+| Meals on the family calendar's meal plan | Its `plan` setting, in the dashboard's companion file | A few KB | Days more than 21 days gone are dropped on each save (`MEALS_KEPT_DAYS` in `client/widgets/family.js`); at most five meals a day of 80 characters, and planning reaches four weeks ahead |
+| What is drawn and typed on a drawing board (the family calendar's family board) | Its `marks` setting, in the dashboard's companion file | Up to about 340 KB as the file is written out | At most 400 marks and 12,000 points in all, oldest dropped first on each save, 800 points to a line and 120 letters to a piece of typing (`MAX_MARKS`, `MAX_POINTS`, `MAX_LINE_POINTS`, `MAX_WORDS` in `client/widgets/sketch.js`) |
+| Games on the games dashboard: the game in progress and its records | Each game widget's hidden settings, in the dashboard's companion file | Under 2 KB | Fixed size: one board (at most 16 by 16 squares), a few counts and best scores, and the reaction test's last 5 times (`RECENT_REACTIONS` in `client/widgets/games.js`) |
 | Clank's notes | `clank-notes.md` | A few KB | He is shown only the first 4,000 characters, so there is no use in it growing |
 | Voice and wake models | `.cache/kokoro/`, `.cache/wake/`, `models/` | 360 MB | Fixed |
 | Libraries and fonts for the display | `client/vendor/` | 1.4 MB (2,400 small icon files) | Fixed; tracked in the repository |
@@ -50,33 +62,41 @@ The daily tidy is `desk_display/housekeeping.py`. It runs when the server starts
 Making the display feel live changed how often data is fetched, not how much is kept.
 
 - A source is fetched at most once per its `refresh_seconds`, and only while some display has asked for it lately. With no display awake, nothing is fetched.
-- Each fetch replaces the one before, in memory. There is no log of past values.
+- Each fetch replaces the one before, in memory. There is no log of past values, except the few numbers a source asks to have kept (see History).
 - The request log is where polling used to show up: thousands of lines an hour. Those lines are no longer written.
 
 So ten-second scores cost network requests while someone is watching, and no disk at all.
 
-## The rule for history
+## History
 
-Nothing keeps history today. When something should (a price over a week, the temperature over a day, how long a build has been broken), it follows these rules, so that the first tracker and the fiftieth cost about the same.
+`desk_display/history.py` keeps the past of the few numbers worth keeping, in one SQLite file. These are its rules, so that the first tracker and the fiftieth cost about the same.
 
-1. **Opt in per source.** A source keeps history only with `history = true`. Nothing is recorded by default.
-2. **Record changes, not polls.** A value is written only when it differs from the last one written. A score that has not moved in an hour is one row, not 360.
-3. **One store, with a hard cap.** A single SQLite file, `.cache/history.db`, capped at 200 MB in total. Past the cap, the oldest rows of the largest series go first.
-4. **Thin out as it ages.** Per series:
+1. **Opt in per source.** A source keeps history only with `history = true`. Nothing is recorded by default. Such a source is read every `refresh_seconds` whether or not a display is looking, so its past has no holes; one marked `persist` (an API that charges) is not.
+2. **Keep the number, not the reply.** The source names what to record: `history_fields = ["temperature", "cpu.percent"]`, each a path into its data, twelve at most. Only numbers are kept; true and false count as 1 and 0, which is how "the heating is on" becomes hours.
+3. **Record changes, not polls.** A value is written only when it differs from the last one written, and a source is noted once a minute at most (`history_seconds`). A temperature that has not moved in an hour is one row.
+4. **One store, with a hard cap.** `.cache/history.db`, 200 MB in all. Past the cap, the oldest tenth of the largest series goes, and again until it fits.
+5. **Thin out as it ages.** Per series:
 
    | Age | What is kept |
    |---|---|
    | The last 24 hours | Every recorded change |
    | 1 to 30 days | One value per 5 minutes |
    | 30 days to a year | One value per hour |
-   | Over a year | One value per day, or nothing if `history_days` says so |
+   | Over a year | One value per day |
 
-5. **Keep the number, not the reply.** A source names what to record (`history_fields = ["price", "change"]`). The whole reply, which may be hundreds of kilobytes, is never stored.
-6. **Tidy with everything else.** Thinning and the cap run in the same daily housekeeping, and the store's size appears in the status report.
+   A thinned value is the average over its stretch, weighted by how long each reading stood, so totals survive: a made-up furnace switched on and off for 400 days added up to within two minutes a day of the truth after thinning. Values over a year old are per day by the world's clock, not this computer's.
+6. **Tidy with everything else.** Thinning and the cap run in the daily housekeeping.
+7. **Stop when the disk is nearly full.** Under 10 GB free, nothing is written until there is room again (`watch_disk` in `housekeeping.py`, every minute). The Computer dashboard raises an alert under 20 GB.
 
-At those rates a busy series (a value changing every ten seconds, all day) comes to about 3 MB a year after thinning. Fifty of them fit in the cap with room to spare.
+Four hundred days of a thermostat (a temperature and whether the heating was on, read every minute) came to under 2 MB after thinning.
 
-Widgets would read history through the server (`/api/history/<source>?field=...&since=...`), never by keeping their own.
+It is read through the server: `GET /api/history/<source>?field=<one of its fields>&since=&until=&step=` gives one averaged value per `step` seconds, at most 2,000 of them, and `GET /api/history` lists what is kept. Clank reads it with his `read_history` tool. Widgets read it the same way and never keep a past of their own. Today the thermostat (`house`) and this computer (`computer`) keep history.
+
+## The budget, and how to see it
+
+Each thing above has its own limit. Together, what Clank writes for himself (everything in `.cache/` he made, apart from the voice models) should stay under 1 GB; the daily housekeeping logs a warning if it does not. `GET /api/storage` gives the figures, and `tools/dev/services.sh status` prints them: his own files against the budget, snapshots and history against their limits, the disk's free space, and anything in `.cache/` that is not his.
+
+That last part matters: a development session that downloads something large (training data for the wake phrase came to 7 GB) puts it in a folder of its own under `.cache/`, where the status report names it and its size until whoever made it deletes it. Clank never removes what he did not make.
 
 ## If the disk fills anyway
 

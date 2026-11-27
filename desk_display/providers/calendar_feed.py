@@ -1,6 +1,8 @@
 """Calendar sources: an iCalendar (.ics) feed turned into a list of upcoming events.
 
-Options: `url` (placeholders as for JSON sources), `days_ahead` and `max_events`.
+Options: `url` (placeholders as for JSON sources), `days_ahead`, `days_behind`
+(days before today to include, so a month on a wall calendar is whole) and
+`max_events`.
 Works with any calendar that publishes an .ics address, including the "secret
 address in iCal format" of a Google Calendar.
 """
@@ -16,6 +18,7 @@ from desk_display.sources import FetchContext, Provider, Source
 
 DEFAULT_DAYS_AHEAD = 30
 DEFAULT_MAX_EVENTS = 200
+MAX_DAYS_BEHIND = 62
 MAX_DESCRIPTION_LENGTH = 2000
 
 
@@ -33,10 +36,11 @@ def as_text(value: date | datetime) -> str:
     return value.isoformat()
 
 
-def parse_events(text: str, days_ahead: int, max_events: int) -> dict:
+def parse_events(text: str, days_ahead: int, max_events: int, days_behind: int = 0) -> dict:
     calendar = icalendar.Calendar.from_ical(text)
-    window_start = datetime.combine(date.today(), time.min).astimezone()
-    window_end = window_start + timedelta(days=days_ahead)
+    today = datetime.combine(date.today(), time.min).astimezone()
+    window_start = today - timedelta(days=days_behind)
+    window_end = today + timedelta(days=days_ahead)
     events = []
     for component in recurring_ical_events.of(calendar).between(window_start, window_end):
         start = component["DTSTART"].dt
@@ -64,6 +68,7 @@ async def fetch_calendar(source: Source, context: FetchContext, url: str) -> dic
         response.text,
         source.options.get("days_ahead", DEFAULT_DAYS_AHEAD),
         source.options.get("max_events", DEFAULT_MAX_EVENTS),
+        min(source.options.get("days_behind", 0), MAX_DAYS_BEHIND),
     )
 
 

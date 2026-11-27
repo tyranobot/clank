@@ -8,7 +8,11 @@ const dotsLabel = document.getElementById("dots-label");
 const status = document.getElementById("status");
 
 const CURRENT_KEY = "desk-display.current";
+const GROUP_KEY = "desk-display.group";
 const entries = new Map(); // name -> { frame, dot, version, kind }
+// Every dashboard, in the order chosen; and those of the group in view, which
+// are the ones the strip swipes through.
+let allOrder = [];
 let order = [];
 let current = readCurrent();
 // A dashboard a board asked to show before the server had announced it.
@@ -55,6 +59,12 @@ function restFarFrames() {
 function show(name, smooth) {
   const entry = entries.get(name);
   if (!entry) return;
+  // Sent to a dashboard outside the group in view (by an alert, a widget or
+  // Clank): the display moves to a group that has it.
+  if (!order.includes(name)) {
+    current = name;
+    return chooseGroup(groups.find((group) => group.dashboards.includes(name))?.name ?? ALL);
+  }
   track.scrollTo({ left: entry.frame.offsetLeft, behavior: smooth ? "smooth" : "instant" });
   setCurrent(name);
 }
@@ -81,7 +91,7 @@ function updateFrame(entry, dashboard) {
   entry.version = dashboard.version;
 }
 
-function applyDashboards(dashboards) {
+function applyDashboards(dashboards, given) {
   const names = dashboards.map((dashboard) => dashboard.name);
   for (const [name, entry] of entries) {
     if (!names.includes(name)) {
@@ -100,7 +110,7 @@ function applyDashboards(dashboards) {
   }
   // Moving an iframe in the DOM reloads it, so a frame is added once and
   // never moved: its place along the strip is set in the stylesheet's terms.
-  if (names.join("/") !== order.join("/")) {
+  if (names.join("/") !== allOrder.join("/")) {
     names.forEach((name, at) => {
       const entry = entries.get(name);
       if (!entry.frame.isConnected) {
@@ -110,17 +120,514 @@ function applyDashboards(dashboards) {
       entry.frame.style.order = at;
       entry.dot.style.order = at;
     });
-    order = names;
+    allOrder = names;
   }
   if (pendingShow && entries.has(pendingShow)) {
     current = pendingShow;
     pendingShow = null;
   }
-  show(entries.has(current) ? current : names[0], false);
+  applyGroup();
+  loadGroups(given);
+}
+
+// ---- Groups of dashboards ----
+//
+// The dashboards are sorted into groups (client/groups.json), and the strip
+// holds one group at a time, picked with the button at the left of the dock.
+// "All" holds every dashboard. Dashboards outside the group stay loaded but
+// are not drawn at all, which also spares the tablet.
+
+const ALL = "All";
+const groupButton = document.getElementById("groups");
+const groupName = document.getElementById("groups-name");
+const groupSheet = document.getElementById("group-sheet");
+let groups = [];
+let groupsText = "";
+let group = readGroup();
+
+function readGroup() {
+  try {
+    return localStorage.getItem(GROUP_KEY) ?? ALL;
+  } catch {
+    return ALL;
+  }
+}
+
+// ---- Groups locked with a PIN ----
+//
+// A group can be locked from Arrange groups by entering the PIN, which a
+// person sets in config.local.toml. The server checks it (see
+// desk_display/locks.py) and from then on sends this display nothing
+// of the group's dashboards, which are in no other group and not in All,
+// until the PIN is entered here. The group then stays open on this display
+// while it is being touched: it locks again on going to another group, after
+// LOCK_AFTER_MS without a touch, and when the server restarts. Every display
+// has to enter the PIN for itself. Clank is let in only by a passphrase said
+// to him, which the server listens for.
+
+const LOCK_AFTER_MS = 5 * 60000;
+const KEEP_EVERY_MS = 60000;
+const PIN_DIGITS = 4;
+// An earlier lock kept a PIN in this display's own storage; it is not used.
+try {
+  localStorage.removeItem("desk-display.locks");
+} catch {
+  // Storage can be unavailable; there is then nothing to remove.
+}
+let keptAt = 0;
+
+// A group that is locked and not open on this display.
+function isLocked(name) {
+  const found = groups.find((entry) => entry.name === name);
+  return Boolean(found?.locked && !found.open);
+}
+
+function openGroups() {
+  return groups.filter((entry) => entry.locked && entry.open);
+}
+
+function lockRequest(path, method, body = {}) {
+  return fetch(path, { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+}
+
+// Take the server's word for what this display may now see.
+async function readDashboards() {
+  try {
+    const found = await (await fetch("/api/dashboards", { cache: "no-store" })).json();
+    applyDashboards(found.dashboards, found.groups);
+  } catch {
+    // The server sends the same over its connection in a moment.
+  }
+}
+
+// Lock again what this display has open.
+async function relock() {
+  if (!openGroups().length) return;
+  try {
+    await lockRequest("/api/locks/close", "POST");
+  } catch {
+    // The server locks it by itself once it has gone untouched long enough.
+  }
+  await readDashboards();
+}
+
+// An open group stays open while the display is in use: the server is told
+// of touches, at most once every KEEP_EVERY_MS.
+function keepOpen() {
+  if (!openGroups().length || Date.now() - keptAt < KEEP_EVERY_MS) return;
+  keptAt = Date.now();
+  lockRequest("/api/locks/keep", "POST").catch(() => {});
+}
+
+setInterval(() => {
+  if (openGroups().length && Date.now() - lastTouch > LOCK_AFTER_MS) relock();
+}, 15000);
+
+// The keypad. `title` above the dots; `onDone` is given the four digits the
+// moment the fourth is typed, and what it needs to answer with.
+function pinPad(title, hint, onDone) {
+  document.getElementById("pin-pad")?.remove();
+  const pad = shellElement("div", "pin-pad");
+  pad.id = "pin-pad";
+  const box = shellElement("div", "pin-box");
+  const heading = shellElement("div", "pin-title", title);
+  const note = shellElement("div", "pin-hint", hint ?? "");
+  const dotsRow = shellElement("div", "pin-dots");
+  let digits = "";
+  let waiting = false;
+  const drawDots = () => {
+    dotsRow.replaceChildren(...Array.from({ length: PIN_DIGITS }, (_, at) => shellElement("span", at < digits.length ? "pin-dot on" : "pin-dot")));
+  };
+  function close() {
+    pad.remove();
+  }
+  const answer = {
+    close,
+    say: (words) => (note.textContent = words),
+    title: (words) => (heading.textContent = words),
+  };
+  const keys = shellElement("div", "pin-keys");
+  const press = async (key) => {
+    if (waiting) return;
+    if (key === "cancel") return close();
+    if (key === "back") digits = digits.slice(0, -1);
+    else if (digits.length < PIN_DIGITS) digits += key;
+    drawDots();
+    if (digits.length < PIN_DIGITS) return;
+    const typed = digits;
+    waiting = true;
+    try {
+      await onDone(typed, answer);
+    } finally {
+      waiting = false;
+      digits = "";
+      drawDots();
+    }
+  };
+  for (const key of ["1", "2", "3", "4", "5", "6", "7", "8", "9", "cancel", "0", "back"]) {
+    const button = shellElement("button", `pin-key${key.length > 1 ? " word" : ""}`, key === "back" ? "Delete" : key === "cancel" ? "Cancel" : key);
+    button.type = "button";
+    button.addEventListener("click", () => press(key));
+    keys.append(button);
+  }
+  pad.addEventListener("pointerdown", (event) => {
+    if (event.target === pad) close();
+  });
+  drawDots();
+  box.append(heading, note, dotsRow, keys);
+  pad.append(box);
+  document.body.append(pad);
+}
+
+const lockPath = (name) => `/api/locks/${encodeURIComponent(name)}`;
+
+// Ask for a locked group's PIN and have the server open the group on this
+// display, then go on. A group that is not locked, or is open, goes straight on.
+function askPin(name, then) {
+  if (!isLocked(name)) return then();
+  pinPad(`${name} is locked`, "Enter the PIN", async (typed, pad) => {
+    let reply;
+    let found = {};
+    try {
+      reply = await lockRequest(`${lockPath(name)}/open`, "POST", { pin: typed });
+      found = await reply.json();
+    } catch {
+      return pad.say("The server did not answer");
+    }
+    if (!reply.ok) return pad.say(found.error ?? "That did not work");
+    pad.close();
+    lastTouch = Date.now();
+    keptAt = Date.now();
+    applyDashboards(found.dashboards, found.groups);
+    then();
+  });
+}
+
+// Lock a group: the PIN is asked for, so that only someone who could open
+// the group again can lock it.
+function lockGroup(name) {
+  pinPad(`Lock ${name}`, "Enter the PIN", async (typed, pad) => {
+    let reply;
+    let found = {};
+    try {
+      reply = await lockRequest(lockPath(name), "PUT", { pin: typed });
+      found = await reply.json();
+    } catch {
+      return pad.say("The server did not answer");
+    }
+    if (!reply.ok) return pad.say(found.error ?? "The group could not be locked");
+    pad.close();
+    await readDashboards();
+    showNotice(`${name} is locked. Its dashboards are hidden until the PIN is entered.`);
+  });
+}
+
+// Take the lock off a group that is open here; its dashboards stay in it.
+async function unlockForGood(name) {
+  try {
+    const reply = await lockRequest(lockPath(name), "DELETE");
+    if (!reply.ok) throw new Error((await reply.json()).error);
+  } catch (error) {
+    showNotice(error instanceof TypeError || !error.message ? "The lock could not be removed." : error.message);
+    return false;
+  }
+  await readDashboards();
+  return true;
+}
+
+// The groups come with the list of dashboards once a person has arranged
+// them (the server keeps them in dashboards/.groups.json); until then, from
+// the starting set in client/groups.json.
+async function loadGroups(given) {
+  try {
+    let found = given;
+    if (!Array.isArray(found)) {
+      const reply = await fetch("/client/groups.json", { cache: "no-store" });
+      found = (await reply.json()).groups;
+    }
+    const text = JSON.stringify(found ?? []);
+    if (text === groupsText) return;
+    groupsText = text;
+    groups = (Array.isArray(found) ? found : [])
+      .filter((entry) => typeof entry?.name === "string" && Array.isArray(entry.dashboards))
+      .map((entry) => ({
+        name: entry.name,
+        dashboards: entry.dashboards.filter((name) => typeof name === "string"),
+        locked: entry.locked === true,
+        open: entry.open === true,
+      }));
+  } catch {
+    groups = [];
+  }
+  applyGroup();
+  if (!groupSheet.hidden) drawGroupSheet();
+}
+
+// The dashboards a group names, in the strip's order, even if none.
+function exactMembers(name) {
+  const found = groups.find((entry) => entry.name === name);
+  return found ? allOrder.filter((dashboard) => found.dashboards.includes(dashboard)) : [];
+}
+
+function membersOf(name) {
+  const found = groups.find((entry) => entry.name === name);
+  const members = found ? allOrder.filter((dashboard) => found.dashboards.includes(dashboard)) : [];
+  // An empty group shows everything, but a locked one only ever what it holds.
+  return members.length || found?.locked ? members : allOrder;
+}
+
+// Show the group in view: its dashboards along the strip and its dots, and
+// nothing else.
+function applyGroup() {
+  // A group that has since been taken out of the file: back to all of them.
+  if (group !== ALL && groupsText && !groups.some((entry) => entry.name === group)) group = ALL;
+  // A locked group is never in view without its PIN.
+  if (isLocked(group)) group = ALL;
+  // An open group with nothing in it yet: there is nothing to swipe through.
+  if (group !== ALL && !membersOf(group).length) group = ALL;
+  const members = group === ALL ? allOrder : membersOf(group);
+  for (const [name, entry] of entries) {
+    const out = !members.includes(name);
+    entry.frame.classList.toggle("out", out);
+    entry.dot.classList.toggle("out", out);
+  }
+  order = members;
+  groupButton.hidden = !groups.length;
+  groupName.textContent = group;
+  fitDots();
+  if (!order.length) return;
+  show(order.includes(current) ? current : order[0], false);
   // The list may have changed without the view moving.
   nearest = -1;
   restFarFrames();
+  markDots();
 }
+
+function chooseGroup(name) {
+  if (isLocked(name)) return askPin(name, () => chooseGroup(name));
+  // Leaving a group that was opened with its PIN locks it again.
+  if (openGroups().some((entry) => entry.name !== name)) relock();
+  group = name;
+  try {
+    localStorage.setItem(GROUP_KEY, name);
+  } catch {
+    // The choice then lasts until the display reloads.
+  }
+  closeGroupSheet();
+  applyGroup();
+}
+
+// The overview: the display zooms out to a card for each group, naming its
+// dashboards. A tap on a card goes into that group.
+function shellElement(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text != null) node.textContent = text;
+  return node;
+}
+
+// Arranging: a list of every dashboard, each with a button for every group,
+// lit where it belongs; a tap puts it in or takes it out. Groups are added
+// and taken away along the top. Each change is saved at once, for every
+// display, and only Done (or the groups button) leaves.
+let arranging = false;
+const titleOf = (dashboard) => entries.get(dashboard)?.frame.title ?? dashboard;
+
+async function saveGroups(next) {
+  const before = groups;
+  groups = next;
+  groupsText = JSON.stringify(next);
+  applyGroup();
+  drawGroupSheet();
+  try {
+    const reply = await fetch("/api/groups", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ groups: next }) });
+    if (!reply.ok) throw new Error(reply.status === 404 || reply.status === 405 ? "Tap Restart to apply changes first; then groups can be saved." : "The groups could not be saved.");
+    // The server's word on it: what went into a locked group has left the others.
+    loadGroups((await reply.json()).groups);
+  } catch (error) {
+    groups = before;
+    groupsText = JSON.stringify(before);
+    applyGroup();
+    drawGroupSheet();
+    showNotice(error instanceof TypeError ? "The groups could not be saved." : error.message);
+  }
+}
+
+function withDashboard(name, dashboard, wanted) {
+  return groups.map((entry) => {
+    if (entry.name !== name) return entry;
+    const others = entry.dashboards.filter((member) => member !== dashboard);
+    return { ...entry, dashboards: wanted ? [...others, dashboard] : others };
+  });
+}
+
+function newGroupForm() {
+  const form = shellElement("form", "group-new");
+  const field = shellElement("input");
+  field.type = "text";
+  field.maxLength = 40;
+  field.placeholder = "New group";
+  field.setAttribute("aria-label", "Name of a new group");
+  const add = shellElement("button", "group-arrange on", "Add group");
+  add.type = "submit";
+  form.append(field, add);
+  form.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const name = field.value.trim();
+    if (!name || name === ALL || groups.some((entry) => entry.name === name)) return;
+    saveGroups([...groups, { name, dashboards: [] }]);
+  });
+  return form;
+}
+
+function setArranging(on) {
+  arranging = on;
+  groupSheet.classList.remove("dense", "denser");
+  groupSheet.classList.toggle("arranging", on);
+  drawGroupSheet();
+}
+
+// The list for arranging: the groups along the top, each with a way to take
+// it away, and a field for a new one; then every dashboard with its groups.
+function drawArranging() {
+  const bar = shellElement("div", "group-bar");
+  const done = shellElement("button", "group-arrange on", "Done");
+  done.type = "button";
+  done.addEventListener("click", () => setArranging(false));
+  bar.append(shellElement("span", "group-arrange-title", "Arrange groups"), shellElement("span", "group-hint", "Tap a group beside a dashboard to put it in or take it out."), done);
+
+  const head = shellElement("div", "group-edit-groups");
+  const pillButton = (label, className, onTap) => {
+    const button = shellElement("button", className, label);
+    button.type = "button";
+    button.addEventListener("click", onTap);
+    return button;
+  };
+  for (const entry of groups) {
+    const pill = shellElement("span", "group-edit-group");
+    if (isLocked(entry.name)) {
+      // Nothing about a locked group can be changed until it is opened.
+      pill.append(shellElement("span", "", `${entry.name} (locked)`), pillButton("Unlock", "group-pin", () => askPin(entry.name, () => drawGroupSheet())));
+      head.append(pill);
+      continue;
+    }
+    const remove = pillButton("Remove", "group-remove", async () => {
+      if (entry.locked && !(await unlockForGood(entry.name))) return;
+      saveGroups(groups.filter((other) => other.name !== entry.name));
+    });
+    remove.setAttribute("aria-label", `Remove the group ${entry.name}`);
+    pill.append(shellElement("span", "", `${entry.name} (${exactMembers(entry.name).length})`));
+    if (entry.locked) pill.append(pillButton("Remove lock", "group-pin", () => unlockForGood(entry.name)));
+    else pill.append(pillButton("Lock", "group-pin", () => lockGroup(entry.name)));
+    pill.append(remove);
+    head.append(pill);
+  }
+  head.append(newGroupForm());
+
+  const rows = shellElement("div", "group-rows");
+  const unlocked = openGroups().map((entry) => entry.name);
+  if (unlocked.length) rows.append(shellElement("div", "group-hint", `${unlocked.join(", ")} is open. A dashboard put in it leaves every other group and is hidden until the PIN is entered; take it out to bring it back.`));
+  // What a locked group holds is not known here until it is opened, so it
+  // cannot be seen or moved.
+  for (const dashboard of allOrder) {
+    const row = shellElement("div", "group-row");
+    row.append(shellElement("span", "group-row-name", titleOf(dashboard)));
+    const options = shellElement("span", "group-row-options");
+    for (const entry of groups.filter((other) => !isLocked(other.name))) {
+      const has = entry.dashboards.includes(dashboard);
+      const option = shellElement("button", has ? "group-option on" : "group-option", entry.locked ? `${entry.name} (locked group)` : entry.name);
+      option.type = "button";
+      option.setAttribute("aria-pressed", String(has));
+      option.addEventListener("click", () => saveGroups(withDashboard(entry.name, dashboard, !has)));
+      options.append(option);
+    }
+    if (!groups.length) options.append(shellElement("span", "group-hint", "Add a group first"));
+    row.append(options);
+    rows.append(row);
+  }
+  groupSheet.replaceChildren(bar, head, rows);
+}
+
+function drawGroupSheet() {
+  if (arranging) return drawArranging();
+  const bar = shellElement("div", "group-bar");
+  const toggle = shellElement("button", "group-arrange", "Arrange groups");
+  toggle.type = "button";
+  toggle.addEventListener("click", () => setArranging(true));
+  bar.append(shellElement("span", "group-hint", "Tap a group to go to it"), toggle);
+  const cards = [];
+  for (const name of [...groups.map((entry) => entry.name), ALL]) {
+    const locked = isLocked(name);
+    const members = locked ? [] : name === ALL ? allOrder : membersOf(name);
+    // "All" names only what is in no group: the rest is on the other cards,
+    // and naming it twice is what pushed the groups off the screen.
+    const grouped = new Set(groups.flatMap((entry) => entry.dashboards));
+    const named = name === ALL && groups.length ? members.filter((dashboard) => !grouped.has(dashboard)) : members;
+    const card = shellElement("button", locked ? "group-card locked" : "group-card");
+    card.type = "button";
+    card.setAttribute("aria-current", String(name === group));
+    if (openAlerts.some((alert) => members.includes(alert.dashboard))) card.dataset.alert = "";
+    const head = shellElement("span", "group-card-head");
+    head.append(shellElement("span", "group-card-name", name), shellElement("span", "group-card-count", locked ? "Locked" : String(members.length)));
+    const list = shellElement("span", "group-card-list");
+    if (locked) list.append(shellElement("span", "group-hint", "Tap and enter the PIN to open"));
+    else if (groups.find((entry) => entry.name === name)?.locked) list.append(shellElement("span", "group-hint", members.length ? "Open on this display until you leave it" : "Open and empty: put dashboards in it from Arrange groups"));
+    if (name === ALL && groups.length) list.append(shellElement("span", "group-hint", named.length ? "Every dashboard. In no group:" : "Every dashboard"));
+    for (const dashboard of named) list.append(shellElement("span", dashboard === current ? "group-card-item here" : "group-card-item", titleOf(dashboard)));
+    card.append(head, list);
+    card.addEventListener("click", () => chooseGroup(name));
+    cards.push(card);
+  }
+  groupSheet.replaceChildren(bar, ...cards);
+  fitGroupSheet();
+}
+
+// Draw the cards as large as will let every group be seen whole: at full
+// size if they fit, and if not, closer and smaller in steps until they do.
+// Past the last step the page scrolls.
+const SHEET_FITS = ["", "dense", "denser"];
+function fitGroupSheet() {
+  groupSheet.classList.remove("dense", "denser");
+  if (arranging || groupSheet.hidden) return;
+  for (const fit of SHEET_FITS) {
+    groupSheet.classList.remove("dense", "denser");
+    if (fit) groupSheet.classList.add(fit);
+    if (groupSheet.scrollHeight <= groupSheet.clientHeight) return;
+  }
+}
+window.addEventListener("resize", fitGroupSheet);
+
+function openGroupSheet() {
+  arranging = false;
+  groupSheet.classList.remove("arranging");
+  drawGroupSheet();
+  groupSheet.hidden = false;
+  fitGroupSheet();
+  track.classList.add("zoomed");
+  groupButton.setAttribute("aria-expanded", "true");
+}
+
+function closeGroupSheet() {
+  groupSheet.hidden = true;
+  track.classList.remove("zoomed");
+  groupButton.setAttribute("aria-expanded", "false");
+}
+
+groupButton.addEventListener("click", (event) => {
+  event.stopPropagation();
+  if (groupSheet.hidden) openGroupSheet();
+  else closeGroupSheet();
+});
+document.addEventListener("pointerdown", (event) => {
+  // A tap on the empty space around the cards zooms back in; while arranging,
+  // only Done does, so a tap that misses does not throw the work away.
+  if (arranging || groupSheet.hidden || groupButton.contains(event.target)) return;
+  if (event.target === groupSheet || !groupSheet.contains(event.target)) closeGroupSheet();
+});
+// A tap on a dashboard lands in its frame, not here: closing on blur covers it.
+window.addEventListener("blur", () => {
+  if (!arranging) closeGroupSheet();
+});
 
 function step(offset) {
   const next = order[order.indexOf(current) + offset];
@@ -132,6 +639,26 @@ track.addEventListener("scroll", () => {
   const name = order[Math.round(track.scrollLeft / track.clientWidth)];
   if (name && name !== current) setCurrent(name);
 });
+
+// The dots stand as far apart as the space between the corners allows, and
+// no further than they like: with many dashboards on a narrow screen they
+// close up rather than push anything off it.
+const DOT_PX = 8;
+const DOT_CURRENT_PX = 22;
+const DOT_GAP_PX = [2, 10];
+// Held under a finger the strip grows by this much (see #dots[data-held]),
+// and must still be inside its part of the dock when it has.
+const DOTS_HELD_SCALE = 1.12;
+function fitDots() {
+  const widest = Math.floor(document.getElementById("dock-middle").clientWidth / DOTS_HELD_SCALE);
+  dots.style.maxWidth = `${widest}px`;
+  const room = widest - 28 - (DOT_CURRENT_PX - DOT_PX);
+  const between = Math.max(order.length - 1, 1);
+  const gap = Math.floor((room - order.length * DOT_PX) / between);
+  dots.style.setProperty("--dot-gap", `${Math.min(Math.max(gap, DOT_GAP_PX[0]), DOT_GAP_PX[1])}px`);
+}
+// The room changes with the screen, and when a corner fills or empties.
+new ResizeObserver(fitDots).observe(document.getElementById("dock-middle"));
 
 // ---- Sliding along the dots ----
 //
@@ -151,6 +678,10 @@ let settleTimer = null;
 function holdDots(held) {
   if (held) dots.dataset.held = "";
   else delete dots.dataset.held;
+  // The name goes over the middle of the dots, kept clear of the screen's edges.
+  const box = dots.getBoundingClientRect();
+  const middle = Math.min(Math.max(box.left + box.width / 2, 110), window.innerWidth - 110);
+  dotsLabel.style.setProperty("--dots-middle", `${middle}px`);
   dotsLabel.hidden = !held;
   nameHeld();
 }
@@ -237,6 +768,17 @@ window.addEventListener("message", (event) => {
     const { widget, tab, values } = message;
     entries.get(message.name)?.frame.contentWindow?.postMessage({ type: "arrive", widget, tab, values }, location.origin);
   }
+  // A dashboard's settings want the order to change: the dashboards of the
+  // group in view, in the strip's order, and every dashboard this display has.
+  if (message.type === "order?") {
+    const reply = {
+      type: "order",
+      group,
+      members: order.map((name) => ({ name, title: titleOf(name) })),
+      all: allOrder,
+    };
+    event.source?.postMessage(reply, location.origin);
+  }
   // A widget's button handed Clank a request ("Put this game on").
   if (message.type === "ask" && typeof message.text === "string" && message.text.trim()) {
     if (turnComplete) sendTyped(message.text.trim().slice(0, 2000));
@@ -288,11 +830,15 @@ keepScreenAwake();
 // is closed, so a long answer can be read, scrolled and replied to.
 
 const MAX_LISTEN_MS = 30000;
-// How long the panel stays after Clank finishes, unless it is being used.
+// How long the panel stays after Clank finishes, unless it is being used:
+// long enough to read a reply that was not spoken, and only a moment after
+// one that was heard.
 const PANEL_LINGER_MS = 20000;
+const PANEL_HEARD_LINGER_MS = 4000;
 const PANEL_FADE_MS = 400;
 const LISTENING_TEXT = "Listening…";
 const talkButton = document.getElementById("talk");
+const stopButton = document.getElementById("stop");
 const panel = document.getElementById("answer");
 const panelLog = document.getElementById("answer-log");
 let recorder = null;
@@ -335,6 +881,19 @@ function reportProblem(text) {
 
 function setVoiceState(state) {
   talkButton.dataset.state = state;
+  stopButton.hidden = state !== "thinking" && state !== "speaking";
+}
+
+// Cut his speech short and drop the request, which ends his work on the
+// server. What he has already changed stays changed.
+function stopClank() {
+  stopSpeaking();
+  turnAbort?.abort();
+  earSend({ type: "cancel" });
+  if (!turnComplete) endWorking(false);
+  turnComplete = true;
+  setVoiceState("idle");
+  lingerThenClose();
 }
 
 // ---- The conversation panel ----
@@ -370,19 +929,33 @@ function closePanel() {
 }
 
 // Start the panel's countdown to closing by itself. It does not close while it
-// is being used, or while Clank is waiting for an answer to a question.
-function lingerThenClose() {
+// is being used, or while Clank is listening for an answer to a question;
+// `over` says nobody answered, so the conversation has ended.
+function lingerThenClose(over = false) {
   clearTimeout(hideTimer);
-  const waitingForAnswer = replyLine?.textContent.trim().endsWith("?");
+  const waitingForAnswer = !over && earOpen() && replyLine?.textContent.trim().endsWith("?");
   if (panelHeld || waitingForAnswer) return;
-  hideTimer = setTimeout(() => {
-    panel.classList.add("leaving");
-    hideTimer = setTimeout(closePanel, PANEL_FADE_MS);
-  }, PANEL_LINGER_MS);
+  hideTimer = setTimeout(
+    () => {
+      panel.classList.add("leaving");
+      hideTimer = setTimeout(closePanel, PANEL_FADE_MS);
+    },
+    quiet ? PANEL_LINGER_MS : PANEL_HEARD_LINGER_MS,
+  );
 }
 
+// Whether the exchange in progress was typed (or tapped on a widget) and not
+// spoken: after a typed one nobody is waited on to go on by voice.
+let lastTyped = false;
+
 function beginExchange() {
+  lastTyped = false;
+  // A touch holds the panel open for the exchange it was reading, not for good.
+  if (!typing()) panelHeld = false;
   openPanel();
+  // What came before stays, quieter, above the exchange now beginning.
+  if (heardLine?.classList.contains("status")) heardLine.remove();
+  panelLog.querySelectorAll(".heard, .reply").forEach((node) => node.classList.add("past"));
   heardLine = line("heard status", LISTENING_TEXT);
   replyLine = null;
   scrollPanelToEnd();
@@ -532,8 +1105,9 @@ voiceButton.addEventListener("click", () => {
 showQuiet();
 
 function stopSpeaking() {
-  speechQueue.forEach((url) => URL.revokeObjectURL(url));
+  speechQueue.forEach((piece) => URL.revokeObjectURL(piece.url));
   speechQueue = [];
+  if (speechPlaying) earSend({ type: "speaking", on: false });
   speechPlaying = false;
   speechBlocked = false;
   // The first tap on the talk button both starts the speaker on silence and
@@ -542,6 +1116,9 @@ function stopSpeaking() {
 }
 
 function speechFinished() {
+  // The server stops listening for the wake phrase while his voice sounds
+  // (it can mistake his voice for it), and is told here that it has stopped.
+  if (speechPlaying) earSend({ type: "speaking", on: false });
   speechPlaying = false;
   if (!turnComplete) {
     // Clank has said what he will do and is now doing it.
@@ -556,16 +1133,20 @@ function speechFinished() {
 }
 
 function playNextSpeech() {
-  const url = speechQueue[0];
-  if (!url) return speechFinished();
+  const piece = speechQueue[0];
+  if (!piece) return speechFinished();
   speakerUnlocked = true;
+  // Sentence by sentence the server is told his voice is sounding, and
+  // whether this sentence could be mistaken for the wake phrase.
+  earSend({ type: "speaking", on: true, risky: piece.risky });
   speechPlaying = true;
   setVoiceState("speaking");
-  speaker.src = url;
+  speaker.src = piece.url;
   speaker.play().catch((error) => {
     reportProblem(`speech refused: ${error.name}: ${error.message}`);
     if (error.name === "NotAllowedError") {
       // Keep everything queued and wait for a touch.
+      earSend({ type: "speaking", on: false });
       speechPlaying = false;
       speechBlocked = true;
       setVoiceState("idle");
@@ -573,22 +1154,22 @@ function playNextSpeech() {
       return;
     }
     // This piece cannot be played; do not leave the rest stuck behind it.
-    URL.revokeObjectURL(speechQueue.shift());
+    URL.revokeObjectURL(speechQueue.shift().url);
     playNextSpeech();
   });
 }
 
 speaker.addEventListener("ended", () => {
   if (!speechPlaying) return;
-  URL.revokeObjectURL(speechQueue.shift());
+  URL.revokeObjectURL(speechQueue.shift().url);
   playNextSpeech();
 });
 
-function queueSpeech(base64) {
+function queueSpeech(base64, risky = true) {
   // His voice was turned off after the request was sent.
   if (quiet) return;
   const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
-  speechQueue.push(URL.createObjectURL(new Blob([bytes], { type: "audio/wav" })));
+  speechQueue.push({ url: URL.createObjectURL(new Blob([bytes], { type: "audio/wav" })), risky });
   if (!speechPlaying && !speechBlocked) playNextSpeech();
 }
 
@@ -596,6 +1177,14 @@ function queueSpeech(base64) {
 
 function handleVoiceEvent(event) {
   if (event.type === "transcript") {
+    // Words heard after a reply begin a new exchange, however it was begun:
+    // they never go over the last one, nor the reply under the last reply.
+    if (replyLine) {
+      heardLine?.classList.add("past");
+      replyLine.classList.add("past");
+      heardLine = null;
+      replyLine = null;
+    }
     live.heard = event.text;
     showHeard(event.text);
     // From here he is thinking; say so under what was heard.
@@ -607,8 +1196,19 @@ function handleVoiceEvent(event) {
     // His words go above the line that says what he is doing.
     if (activityLine?.isConnected) panelLog.append(activityLine);
   }
+  // His reply, kept on this device as the panel over the game keeps it, so
+  // that a widget that asked (the battle tab) can keep what he said.
+  if (event.type === "text" || event.type === "done") {
+    try {
+      const kept = JSON.parse(localStorage.getItem("clank-last-reply") ?? "null");
+      const at = kept && kept.asked === live.heard.slice(0, 60) && !kept.done ? kept.at : Date.now();
+      localStorage.setItem("clank-last-reply", JSON.stringify({ asked: live.heard.slice(0, 60), text: live.reply.trim(), at, done: event.type === "done" }));
+    } catch {
+      // Nowhere to keep it.
+    }
+  }
   if (event.type === "activity") showActivity(event.text);
-  if (event.type === "audio") queueSpeech(event.data);
+  if (event.type === "audio") queueSpeech(event.data, event.risky !== false);
   if (event.type === "error") showNotice(event.message);
 }
 
@@ -684,6 +1284,8 @@ function endWorking(finished) {
   workingTime.textContent = `in ${elapsed(took)}`;
   workingTimer = setTimeout(() => (workingPill.hidden = true), DONE_SHOWN_MS);
 }
+
+stopButton.addEventListener("click", stopClank);
 
 // The pill opens the conversation, to read what he said and what he is doing.
 workingPill.addEventListener("click", () => openConversation());
@@ -793,6 +1395,12 @@ talkButton.addEventListener("contextmenu", (event) => event.preventDefault());
 
 talkButton.addEventListener("pointerup", () => {
   const state = talkButton.dataset.state;
+  if (state === "idle" && notReady()) {
+    // The one thing a tap can put right: the browser asks about the
+    // microphone only when somebody has touched something.
+    if (connected && serverReady) openEar(true);
+    return showNotice(`Clank is not ready yet: ${notReady()}.`);
+  }
   if (state === "idle") {
     if (earOpen()) listenNow();
     else startListening();
@@ -803,15 +1411,7 @@ talkButton.addEventListener("pointerup", () => {
       setVoiceState("thinking");
     }
   } else {
-    // The speech is cut short and the request is dropped, which ends his work
-    // on the server.
-    stopSpeaking();
-    turnAbort?.abort();
-    earSend({ type: "cancel" });
-    if (!turnComplete) endWorking(false);
-    turnComplete = true;
-    setVoiceState("idle");
-    lingerThenClose();
+    stopClank();
   }
 });
 
@@ -867,9 +1467,15 @@ async function openConversation() {
   scrollPanelToEnd();
 }
 
-typeButton.addEventListener("click", () => (typing() ? closePanel() : openConversation()));
+typeButton.addEventListener("click", () => {
+  if (typing()) return closePanel();
+  // Typing needs the server and Clank, but no microphone.
+  if (notReady(false)) return showNotice(`Clank is not ready yet: ${notReady(false)}.`);
+  openConversation();
+});
 
 async function sendTyped(text) {
+  lastTyped = true;
   beginTurn();
   live.heard = text;
   turnAbort = new AbortController();
@@ -929,6 +1535,51 @@ function earSend(message) {
 
 function showArmed() {
   talkButton.dataset.armed = String(earOpen() && ear.context.state === "running");
+  showReady();
+}
+
+// ---- Not until Clank is ready ----
+//
+// The buttons to Clank do nothing until everything a request needs is in
+// place: this display's connection to the server, what the server says it is
+// still waiting on (speech-to-text starting, his voice and hearing loading),
+// and, to talk, the open microphone. Until then they are dimmed, and a tap
+// says what is being waited for. The server tells every display the moment
+// any of it changes.
+
+// The display's own connection to the server is up.
+let connected = false;
+// The server's word on Clank, and what it is waiting on.
+let serverReady = false;
+let serverWaiting = [];
+// The browser's answer about the microphone, where it gives one.
+let microphone = "";
+
+// What Clank is waiting on, in words; nothing when he is ready. Without
+// `toTalk`, the microphone is left out: typing does not need it.
+function notReady(toTalk = true) {
+  if (!connected) return "this display is not connected to the server";
+  if (!serverReady) return serverWaiting.join(", and ") || "he is starting";
+  if (toTalk && earWanted && window.AudioWorkletNode && !earOpen()) {
+    if (microphone === "denied") return "this display is not allowed to use the microphone";
+    if (microphone === "prompt") return "allow the microphone when asked, then tap again";
+    return "the microphone is connecting";
+  }
+  return "";
+}
+
+function showReady() {
+  talkButton.dataset.ready = String(!notReady());
+  typeButton.dataset.ready = String(!notReady(false));
+}
+
+function takeVoiceReady(message) {
+  const before = serverReady;
+  serverReady = message.ready === true;
+  serverWaiting = Array.isArray(message.waiting) ? message.waiting.map(String) : [];
+  showReady();
+  // He has just become ready: the microphone need not wait out its retry.
+  if (serverReady && !before) openEar();
 }
 
 // A short rising pair of notes: Clank is listening.
@@ -957,20 +1608,26 @@ function closeEar() {
   showArmed();
 }
 
-async function openEar() {
+async function openEar(fromTap = false) {
   if (ear || earOpening || !earWanted || !window.AudioWorkletNode) return;
   earOpening = true;
   try {
-    // Never the cause of a permission prompt: that belongs to a tap. Inside
-    // Clank's Android app the app itself holds the permission, and the page
-    // cannot ask the browser about it.
+    // Never the cause of a permission prompt, unless a tap asked: that
+    // belongs to a tap. Inside Clank's Android app the app itself holds the
+    // permission, and the page cannot ask the browser about it.
     if (!window.ClankShell) {
       const permission = await navigator.permissions?.query({ name: "microphone" }).catch(() => null);
-      if (permission && permission.state !== "granted") return;
+      microphone = permission?.state ?? "";
+      showReady();
+      if (permission && permission.state !== "granted" && !(fromTap && permission.state === "prompt")) return;
     }
     setAudioSession("play-and-record");
+    // The plain microphone. Asking for echo cancellation or noise suppression
+    // turns on phone-call processing on an Android tablet, which cut the wake
+    // phrase short and muffled it past recognising. Clank is deaf while he
+    // speaks, so his own voice needs no cancelling.
     const stream = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
+      audio: { echoCancellation: false, noiseSuppression: false, autoGainControl: false, channelCount: 1 },
     });
     // The browser converts the microphone to the rate the server wants.
     const context = new AudioContext({ sampleRate: 16000 });
@@ -1005,6 +1662,7 @@ async function openEar() {
     });
   } catch (error) {
     reportProblem(`hands-free listening could not start: ${error.name}: ${error.message}`);
+    if (error.name === "NotAllowedError") microphone = "denied";
     // Inside Clank's Android app this is usually the page asking before the
     // person has answered Android's own microphone question; ask again.
     if (window.ClankShell) {
@@ -1013,6 +1671,7 @@ async function openEar() {
     }
   } finally {
     earOpening = false;
+    showReady();
   }
 }
 
@@ -1028,18 +1687,33 @@ function listenNow() {
 
 function handleEarEvent(event) {
   if (event.type === "wake") {
+    // Said while he was at work, the phrase has stopped that work.
+    if (event.interrupt && !turnComplete) endWorking(false);
+    if (event.interrupt) turnComplete = true;
     stopSpeaking();
     earSend({ type: "view", ...currentView() });
-    chime();
+    // The chime says he is sure he was called. Less sure, he listens without
+    // a sound, so that a television saying something like his name is not
+    // answered with a noise.
+    if (event.sure !== false) chime();
+    setVoiceState("listening");
+    beginExchange();
+  } else if (event.type === "sure") {
+    // A second look settled it: he was called.
+    if (talkButton.dataset.state === "listening") chime();
+  } else if (event.type === "follow") {
+    // Whoever spoke has gone on, without the phrase, just after his reply.
+    // There is no chime: he may yet judge that it was not meant for him.
+    earSend({ type: "view", ...currentView() });
     setVoiceState("listening");
     beginExchange();
   } else if (event.type === "nothing") {
-    // The phrase and then silence, or a false wake.
+    // The phrase and then silence, a false wake, or words not meant for him.
     if (!turnComplete) endWorking(false);
     turnComplete = true;
     if (heardLine?.classList.contains("status")) heardLine.remove();
     setVoiceState("idle");
-    if (panelLog.childElementCount) lingerThenClose();
+    if (panelLog.childElementCount) lingerThenClose(true);
     else closePanel();
   } else if (event.type === "heard") {
     beginTurn();
@@ -1059,8 +1733,10 @@ function afterReply() {
     earSend({ type: "listen" });
     chime();
     setVoiceState("listening");
+    beginExchange();
   } else {
-    earSend({ type: "resume" });
+    // And, after a spoken exchange, for whoever spoke going on without it.
+    earSend({ type: "resume", follow: !typing() && !lastTyped });
   }
 }
 
@@ -1082,6 +1758,7 @@ fetch("/api/voice")
     talkButton.hidden = !voice.enabled;
     voiceButton.hidden = !voice.enabled;
     earWanted = Boolean(voice.wake);
+    takeVoiceReady(voice);
     if (voice.wake_phrase) talkButton.setAttribute("aria-label", `Talk to Clank, or say "${voice.wake_phrase}"`);
     openEar();
   })
@@ -1291,6 +1968,8 @@ function markDots() {
     if (marked) entry.dot.dataset.alert = "";
     else delete entry.dot.dataset.alert;
   }
+  // Something to see in a dashboard of another group marks the groups button.
+  groupButton.toggleAttribute("data-alert", openAlerts.some((alert) => !order.includes(alert.dashboard)));
 }
 
 // Somebody looking at a dashboard has seen what it had to say. The display
@@ -1308,6 +1987,7 @@ function alertsLookedAt() {
 
 function touched() {
   lastTouch = Date.now();
+  keepOpen();
   // A touch after the display switched by itself means it is wanted here.
   clearTimeout(returnTimer);
   cameFrom = null;
@@ -1406,8 +2086,8 @@ let boardVersion = null;
 const BOARD_RELOAD_GAP_MS = 400;
 
 function reloadBoards(version) {
-  const here = order.indexOf(current);
-  const names = [...order].sort((a, b) => Math.abs(order.indexOf(a) - here) - Math.abs(order.indexOf(b) - here));
+  const here = allOrder.indexOf(current);
+  const names = [...allOrder].sort((a, b) => Math.abs(allOrder.indexOf(a) - here) - Math.abs(allOrder.indexOf(b) - here));
   names.forEach((name, turn) => {
     setTimeout(() => {
       const entry = entries.get(name);
@@ -1454,6 +2134,8 @@ function connect() {
   socket.addEventListener("open", () => {
     status.hidden = true;
     retryDelay = 500;
+    connected = true;
+    showReady();
   });
   socket.addEventListener("message", (event) => {
     lastHeard = Date.now();
@@ -1470,6 +2152,7 @@ function connect() {
     }
     if (message.type === "alarms") return showAlarms(message.alarms);
     if (message.type === "alerts") return takeAlerts(message);
+    if (message.type === "voice") return takeVoiceReady(message);
     // A source has new data: every dashboard that shows it should hear at once.
     if (message.type === "source") {
       for (const entry of entries.values()) entry.frame.contentWindow?.postMessage(message, location.origin);
@@ -1496,12 +2179,14 @@ function connect() {
     boardVersion = message.board_version;
     serverStarted = message.server_started;
     showRestart(message.restart_needed);
-    applyDashboards(message.dashboards);
+    applyDashboards(message.dashboards, message.groups);
   });
   socket.addEventListener("close", () => {
     // One already given up on has had its place taken.
     if (socket !== liveSocket) return;
     status.hidden = false;
+    connected = false;
+    showReady();
     setTimeout(connect, retryDelay);
     retryDelay = Math.min(retryDelay * 2, 10000);
   });

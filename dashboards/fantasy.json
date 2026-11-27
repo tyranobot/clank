@@ -1,10 +1,12 @@
 {
   "title": "Fantasy",
   "flavor": "mocha",
+  "tabs": ["My team", "League"],
   "widgets": [
     {
       "id": "matchup",
       "type": "fantasy-matchup",
+      "tab": "My team",
       "x": 0,
       "y": 0,
       "w": 6,
@@ -16,6 +18,7 @@
     {
       "id": "season",
       "type": "fantasy-season",
+      "tab": "My team",
       "x": 6,
       "y": 0,
       "w": 6,
@@ -27,6 +30,7 @@
     {
       "id": "week",
       "type": "fantasy-scoreboard",
+      "tab": "My team",
       "x": 6,
       "y": 3,
       "w": 3,
@@ -38,11 +42,60 @@
     {
       "id": "standings",
       "type": "fantasy-standings",
+      "tab": "My team",
       "x": 9,
       "y": 3,
       "w": 3,
       "h": 5,
       "portraitRows": 5,
+      "portraitOrder": 4,
+      "settings": {}
+    },
+    {
+      "id": "power",
+      "type": "fantasy-power",
+      "tab": "League",
+      "x": 0,
+      "y": 0,
+      "w": 4,
+      "h": 8,
+      "portraitRows": 6,
+      "portraitOrder": 1,
+      "settings": {}
+    },
+    {
+      "id": "activity",
+      "type": "fantasy-activity",
+      "tab": "League",
+      "x": 4,
+      "y": 0,
+      "w": 4,
+      "h": 8,
+      "portraitRows": 6,
+      "portraitOrder": 3,
+      "settings": {}
+    },
+    {
+      "id": "bracket",
+      "type": "fantasy-bracket",
+      "tab": "League",
+      "x": 8,
+      "y": 0,
+      "w": 4,
+      "h": 4,
+      "portraitRows": 4,
+      "portraitOrder": 2,
+      "settings": {}
+    },
+    {
+      "id": "trending",
+      "type": "fantasy-trending",
+      "tab": "League",
+      "x": 8,
+      "y": 4,
+      "w": 4,
+      "h": 4,
+      "portraitRows": 4,
       "portraitOrder": 4,
       "settings": {}
     }

@@ -4,6 +4,12 @@
 // Monongahela or the Ohio, with every boat reporting on it, and a list of
 // them. Each boat is put on the river whose course it is nearest. With either
 // filling the screen, a tap on a boat opens its page, which stays live.
+//
+// Few receivers hear these rivers, so two things fill the picture in. A boat
+// stays where it was last heard for as long as the source keeps it, drawn
+// quiet once that is a while ago. And a source of kind "lockages" (the Corps
+// of Engineers' lock records, through the lock_queue provider) adds every tow
+// a lock keeper logged that no receiver heard, placed at that lock.
 {
   // Pittsburgh's three rivers, near enough to place boats against them. Each
   // has its course upstream from the Point, as [latitude, longitude]; its
@@ -75,6 +81,23 @@
       locks: [["Emsworth", 40.505, -80.088], ["Dashields", 40.549, -80.205], ["Montgomery", 40.648, -80.385, "above"]],
     },
   };
+  // The Corps' code for each lock above, in the same order.
+  const LOCK_CODES = {
+    allegheny: ["AG42", "AG43", "AG44", "AG45", "AG46", "AG47", "AG48", "AG49"],
+    monongahela: ["MN22", "MN23", "MN24", "MN25", "MN26", "MN28"],
+    ohio: ["OH01", "OH02", "OH03"],
+  };
+  const LOCKS = {};
+  for (const [key, codes] of Object.entries(LOCK_CODES)) {
+    codes.forEach((code, index) => {
+      const [name, lat, lon] = RIVERS[key].locks[index];
+      LOCKS[code] = { name, lat, lon, river: key };
+    });
+  }
+  // A boat last heard longer ago than this is drawn quiet: it may have moved.
+  const QUIET_SECONDS = 30 * 60;
+  // A tow nobody hears stays at the lock it went through for this long.
+  const LOCK_SECONDS = 4 * 3600;
   const RIVER_OPTIONS =[["all", "All three rivers"], ...Object.entries(RIVERS).map(([key, river]) => [key, river.label])];
   // A degree of longitude is this much shorter than one of latitude here.
   const SQUEEZE = Math.cos((40.4 * Math.PI) / 180);
@@ -126,9 +149,17 @@
     if (passed < 3600) return `${Math.round(passed / 60)} min ago`;
     return `${Math.round(passed / 3600)} h ago`;
   };
-  const doing = (boat) => boat.status && boat.status !== "Under way" ? boat.status : moving(boat) ? "Under way" : "Stopped";
+  // What the lock keeper last logged of a boat known only from a lock.
+  const atLock = (boat) => (boat.seenAtLock ? boat.lock.state : "");
+  const quiet = (boat) => atLock(boat) === "passed" || (!boat.seenAtLock && Date.now() / 1000 - boat.last_heard > QUIET_SECONDS);
+  const doing = (boat) => {
+    if (atLock(boat)) return { waiting: "Waiting for the lock", locking: "Locking through", passed: "Went through the lock" }[atLock(boat)];
+    return boat.status && boat.status !== "Under way" ? boat.status : moving(boat) ? "Under way" : "Stopped";
+  };
+  const bound = (passage) => (passage.direction === "up" ? "upriver" : passage.direction === "down" ? "downriver" : "");
   // A course within 90 degrees of the river's upriver bearing is heading up.
   const direction = (boat) => {
+    if (boat.seenAtLock) return bound(boat.lock);
     if (!moving(boat) || typeof boat.course !== "number") return "";
     const up = (RIVERS[boat.river] || RIVERS.allegheny).up;
     const off = Math.abs(((boat.course - up + 540) % 360) - 180);
@@ -141,17 +172,54 @@
   const riverKey = (settings) => (settings.river === "all" || RIVERS[settings.river] ? settings.river : "allegheny");
 
   // The boats on the widget's river: each boat the source has heard is put on
-  // whichever river's course it is nearest.
+  // whichever river's course it is nearest. Then the lock records: a boat
+  // already heard is given its last passage, and one never heard is put at
+  // the lock it was last logged at, if that was lately or it is there still.
   async function boatsOf(load, settings) {
     const data = await load(settings.source || "river_boats");
     if (!Array.isArray(data?.vessels)) throw new Error("No boat data yet");
-    if (!data.vessels.length && data.problem) throw new Error(data.problem);
     const key = riverKey(settings);
-    const boats = data.vessels.map((boat) => ({ ...boat, river: riverOf(boat) })).filter((boat) => key === "all" || boat.river === key);
+    const heard = data.vessels.map((boat) => ({ ...boat, river: riverOf(boat) }));
+    // The lock records are an extra: without them the boats heard still show.
+    const logged = await load(settings.locks || "river_locks").catch(() => null);
+    const passages = Array.isArray(logged?.passages) ? logged.passages : [];
+    const seen = new Set();
+    const waiting = {};
+    const now = Date.now() / 1000;
+    for (const passage of passages) {
+      const lock = LOCKS[passage.lock];
+      const id = passage.mmsi ?? passage.name;
+      // The list is newest first, so the first passage of a boat is its last.
+      if (!lock || !id || seen.has(id)) continue;
+      seen.add(id);
+      const known = heard.find((boat) => boat.mmsi === passage.mmsi);
+      if (known) {
+        known.lock = passage;
+        continue;
+      }
+      const when = passage.ended ?? passage.started ?? passage.arrived;
+      if (passage.state === "passed" && now - when > LOCK_SECONDS) continue;
+      // Several at one lock are set a little apart, so each can be tapped.
+      const place = (waiting[passage.lock] = (waiting[passage.lock] ?? -1) + 1);
+      heard.push({
+        mmsi: id,
+        name: passage.name,
+        kind: "Towboat",
+        lat: lock.lat + place * 0.004,
+        lon: lock.lon,
+        river: lock.river,
+        last_heard: when,
+        lock: passage,
+        seenAtLock: true,
+      });
+    }
+    if (!heard.length && data.problem) throw new Error(data.problem);
+    const boats = heard.filter((boat) => key === "all" || boat.river === key);
     return { boats, data };
   }
 
   const RIVER_SETTING = { key: "river", label: "River", type: "select", default: "allegheny", options: RIVER_OPTIONS };
+  const LOCKS_SETTING = { key: "locks", label: "Lock records from", type: "source", kind: "lockages", default: "river_locks" };
 
   const PAGE_STYLES = `
     .boat-page-head { display: flex; align-items: center; gap: 1rem; }
@@ -164,10 +232,11 @@
     return async (content, close) => {
       const { boats } = await boatsOf(load, settings);
       const boat = boats.find((other) => other.mmsi === mmsi);
+      const passage = boat?.lock;
       if (!boat) throw new Error("That boat has stopped reporting or left the river.");
       const head = element("div", "boat-page-head");
       const badge = element("div", "boat-page-badge");
-      badge.append(icon(boat.kind === "Sailboat" ? "sailboat" : moving(boat) ? "ship" : "anchor"));
+      badge.append(icon(boat.kind === "Sailboat" ? "sailboat" : moving(boat) || atLock(boat) === "passed" ? "ship" : "anchor"));
       const what = element("div");
       what.append(element("div", "boat-page-name", nameOf(boat)), element("div", "muted", `${kindOf(boat)} · ${nearestTown(boat)}`));
       head.append(badge, what);
@@ -181,7 +250,9 @@
           ["Length", boat.length ? feet(boat.length) : undefined],
           ["Beam", boat.beam ? feet(boat.beam) : undefined],
           ["Bound for", boat.destination || undefined],
-          ["Last heard", ago(boat.last_heard)],
+          ["Barges", passage && typeof passage.barges === "number" ? String(passage.barges) : undefined],
+          ["Last lock", passage ? [LOCKS[passage.lock]?.name, bound(passage), ago(passage.ended ?? passage.started ?? passage.arrived)].filter(Boolean).join(", ") : undefined],
+          [boat.seenAtLock ? "Logged" : "Last heard", ago(boat.last_heard)],
         ])
       );
       const plain = (text) => String(text ?? "").replace(/[^A-Za-z0-9 .-]/g, "").trim();
@@ -196,17 +267,21 @@
           })
         );
       }
+      // The Corps does not always know a boat's MMSI; without one there is no page to open.
+      const numbered = typeof boat.mmsi === "number";
+      if (numbered) buttons.append(actionButton("Vessel page", () => open(`https://www.marinetraffic.com/en/ais/details/ships/mmsi:${Number(mmsi)}`), "button primary"));
+      const where = (RIVERS[boat.river] || RIVERS.allegheny).label;
       buttons.append(
-        actionButton("Vessel page", () => open(`https://www.marinetraffic.com/en/ais/details/ships/mmsi:${Number(mmsi)}`), "button primary"),
-        actionButton("Ask Clank about it", () => ask(`Tell me about the boat ${plain(nameOf(boat))}, MMSI ${Number(mmsi)}, on the Allegheny River. What kind of boat is it and who runs it?`))
+        actionButton("Ask Clank about it", () => ask(`Tell me about the boat ${plain(nameOf(boat))}${numbered ? `, MMSI ${Number(mmsi)}` : ""}, on the ${where}. What kind of boat is it and who runs it?`))
       );
       const list = element("div");
       list.append(
         ...[
-          ["MMSI", String(boat.mmsi)],
+          ["MMSI", numbered ? String(boat.mmsi) : ""],
           ["Call sign", boat.callsign],
-          ["Transponder", boat.class === "A" ? "Class A, commercial" : "Class B, small craft"],
-          ["Position", `${boat.lat.toFixed(4)}, ${boat.lon.toFixed(4)}`],
+          ["Transponder", boat.seenAtLock ? "" : boat.class === "A" ? "Class A, commercial" : "Class B, small craft"],
+          ["Position", boat.seenAtLock ? "" : `${boat.lat.toFixed(4)}, ${boat.lon.toFixed(4)}`],
+          ["Known from", boat.seenAtLock ? "The lock keeper's log; no receiver hears it" : ""],
         ]
           .filter(([, value]) => value)
           .map(([label, value]) => listRow({ main: label, aside: value }))
@@ -218,10 +293,20 @@
   function boatRow(boat, onTap) {
     const main = element("span");
     main.append(element("strong", "", nameOf(boat)), `  ${kindOf(boat)} · ${nearestTown(boat)}`);
+    // A boat not heard for a while, or only logged at a lock, says how long ago.
+    const aside = atLock(boat) === "passed"
+      ? [bound(boat.lock), ago(boat.last_heard)].filter(Boolean).join(", ")
+      : atLock(boat)
+        ? doing(boat).toLowerCase()
+        : quiet(boat)
+          ? `heard ${ago(boat.last_heard)}`
+          : moving(boat)
+            ? direction(boat) || "moving"
+            : doing(boat).toLowerCase();
     return listRow({
-      figure: moving(boat) ? boat.speed.toFixed(1) : "0",
+      figure: boat.seenAtLock ? "" : moving(boat) ? boat.speed.toFixed(1) : "0",
       main,
-      aside: moving(boat) ? direction(boat) || "moving" : doing(boat).toLowerCase(),
+      aside,
       onTap,
     });
   }
@@ -235,6 +320,7 @@
     settings: [
       RIVER_SETTING,
       { key: "source", label: "Boats from", type: "source", kind: "vessels", default: "river_boats" },
+      LOCKS_SETTING,
       { key: "labels", label: "Show names", type: "toggle", default: true },
     ],
     styles: `
@@ -244,6 +330,7 @@
       .river-map-key { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; color: var(--muted); font-size: 0.85rem; }
       .river-map-key .go { color: var(--accent); }
       .river-map-key .stop { color: var(--peach); }
+      .river-map-key .old { color: var(--muted); }
       @media (orientation: portrait) {
         .river-map.full { flex-direction: column; }
         .river-map.full .river-map-side { width: auto; max-height: 45%; }
@@ -277,7 +364,8 @@
 
       refresh(30, async () => {
         const { boats } = await boatsOf(load, settings);
-        const under = boats.filter(moving);
+        const under = boats.filter((boat) => moving(boat) && !quiet(boat));
+        const old = boats.filter(quiet);
         setTitle(`${title}: ${boats.length ? `${boats.length} ${boats.length === 1 ? "boat" : "boats"}` : "no boats reporting"}`);
         // A boat that was not on the river before is worth a glance.
         const ids = new Set(boats.map((boat) => boat.mmsi));
@@ -296,7 +384,7 @@
           lon: boat.lon,
           shape: moving(boat) ? "arrow" : "dot",
           heading: boat.heading ?? boat.course ?? 0,
-          colour: boat === chosen ? "text" : moving(boat) ? "accent" : "peach",
+          colour: boat === chosen ? "text" : quiet(boat) ? "muted" : moving(boat) ? "accent" : "peach",
           size: boat === chosen ? 1.6 : 1,
           label: named || boat === chosen ? nameOf(boat) : "",
           onTap: maximized ? () => openBoat(boat) : undefined,
@@ -305,7 +393,7 @@
         if (!box.contains(node)) box.append(node);
         if (maximized) {
           const legend = element("div", "river-map-key");
-          for (const [className, glyph, text] of [["go", "navigation-2", "Under way"], ["stop", "anchor", "Stopped or moored"]]) {
+          for (const [className, glyph, text] of [["go", "navigation-2", "Under way"], ["stop", "anchor", "Stopped, moored or at a lock"], ["old", "clock", "Where it was last heard or logged"]]) {
             const entry = element("span", className);
             entry.append(icon(glyph), ` ${text}`);
             legend.append(entry);
@@ -323,7 +411,8 @@
           side.append(
             facts([
               ["Under way", String(under.length)],
-              ["Stopped", String(boats.length - under.length)],
+              ["Stopped", String(boats.length - under.length - old.length)],
+              ["Last known", old.length ? String(old.length) : undefined],
               ["Fastest", fastest ? `${nameOf(fastest)}, ${fastest.speed.toFixed(1)} kn` : undefined],
             ]),
             legend,
@@ -344,6 +433,7 @@
     settings: [
       RIVER_SETTING,
       { key: "source", label: "Boats from", type: "source", kind: "vessels", default: "river_boats" },
+      LOCKS_SETTING,
       { key: "count", label: "Rows", type: "number", default: 8 },
     ],
     styles: `
@@ -374,8 +464,11 @@
           wrap.append(message("No boats reporting on the river right now"));
           return body.replaceChildren(wrap);
         }
-        const under = all.filter(moving).length;
-        wrap.append(element("div", "river-boats-count", `${under} under way, ${all.length - under} stopped · speeds in knots`));
+        const old = all.filter(quiet).length;
+        const under = all.filter((boat) => moving(boat) && !quiet(boat)).length;
+        const parts = [`${under} under way`, `${all.length - under - old} stopped`];
+        if (old) parts.push(`${old} last known`);
+        wrap.append(element("div", "river-boats-count", `${parts.join(", ")} · speeds in knots`));
         const rows = element("div");
         const sorted = [...all].sort(ORDERS[order]);
         const chosen = picked("boat");

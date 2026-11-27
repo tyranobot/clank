@@ -11,6 +11,7 @@ import shutil
 import time
 from pathlib import Path
 
+from desk_display import history, state
 from desk_display.config import Settings
 from desk_display.dashboards import TRASH_DIRECTORY
 
@@ -32,6 +33,34 @@ ROUTINE = ("GET /api/data/", "GET /client/", "PUT /api/screen/", "GET /api/alarm
 ROUTINE += ("GET /api/spotify/callback",)
 # The tablet app's service asks for work a few times a minute, all day.
 ROUTINE += ("GET /api/shell/next",)
+
+# Everything Clank writes for himself, apart from the voice models, which are
+# large and never change, and folders a development session made for its own
+# work. Each thing has its own limit; this is the sum they must stay under.
+OWN_BUDGET_BYTES = 1000**3
+FIXED_FOLDERS = ("kokoro", "wake")
+# What Clank himself keeps in the cache folder. Anything else there was put
+# by a person or a development session, and is reported, never removed.
+OWN_NAMES = (
+    "logs",
+    "state",
+    "savepoints",
+    "screen-browser",
+    "preview-browser",
+    "history.db",
+    "history.db-wal",
+    "history.db-shm",
+    "alarms.json",
+    "voice-session.json",
+    "spotify-account.json",
+    "spotify-heard.json",
+    "homekit.json",
+    "clank.apk",
+)
+# With less than this free on the disk, history stops being written. The
+# snapshots that carry things across a restart still are: they are small and
+# overwrite themselves. The Computer dashboard warns before it comes to this.
+STOP_HISTORY_FREE_BYTES = 10 * 1000**3
 
 log = logging.getLogger("uvicorn.error")
 
@@ -90,6 +119,8 @@ def tidy(settings: Settings) -> list[str]:
             if path.is_file() and now - path.stat().st_mtime > TRASH_DAYS * DAY_SECONDS:
                 path.unlink()
                 done.append(f"emptied {path.name} from the trash")
+    done.extend(state.tidy())
+    done.extend(history.STORE.tidy())
     for name in BROWSER_FOLDERS:
         folder = settings.cache_dir / name
         if folder.is_dir() and folder_size(folder) > MAX_BROWSER_BYTES:
@@ -111,9 +142,81 @@ def usage(settings: Settings) -> dict[str, float]:
     return sizes
 
 
+def storage(settings: Settings) -> dict:
+    """What Clank's storage comes to, against its limits, in megabytes: his
+    own writing, the fixed models, and whatever else is in the cache folder."""
+    sizes = usage(settings)
+    cache_names = (
+        {path.name for path in settings.cache_dir.iterdir()}
+        if settings.cache_dir.is_dir()
+        else set()
+    )
+    saved = {
+        f"{name}.json" for name, source in settings.sources.items() if source.options.get("persist")
+    }
+    own = {
+        name: size
+        for name, size in sizes.items()
+        if name in OWN_NAMES or name in saved or "/" in name
+    }
+    fixed = {name: sizes[name] for name in FIXED_FOLDERS if name in sizes}
+    other = {
+        name: sizes[name]
+        for name in cache_names
+        if name in sizes and name not in own and name not in fixed
+    }
+    try:
+        free = shutil.disk_usage(settings.cache_dir).free
+    except OSError:
+        free = None
+    return {
+        "own_mb": round(sum(own.values()), 1),
+        "own_budget_mb": OWN_BUDGET_BYTES // 10**6,
+        "over_budget": sum(own.values()) * 1e6 > OWN_BUDGET_BYTES,
+        "own": own,
+        "models_mb": round(sum(fixed.values()), 1),
+        # Not Clank's: a development session's work, to be deleted by whoever made it.
+        "other": other,
+        "snapshots_mb": round(state.size() / 1e6, 1),
+        "snapshots_limit_mb": state.MAX_FOLDER_BYTES // 2**20,
+        "history_mb": round(history.STORE.size() / 1e6, 1),
+        "history_limit_mb": history.MAX_BYTES // 2**20,
+        "history_paused": history.STORE.paused,
+        "disk_free_gb": None if free is None else round(free / 1e9, 1),
+        "history_stops_below_gb": STOP_HISTORY_FREE_BYTES // 1000**3,
+    }
+
+
+def watch_disk(settings: Settings) -> None:
+    """Stop writing history while the disk is nearly full, and start again
+    when it is not. Cheap enough to do every minute."""
+    try:
+        free = shutil.disk_usage(settings.cache_dir).free
+    except OSError:
+        return
+    low = free < STOP_HISTORY_FREE_BYTES
+    if low != history.STORE.paused:
+        history.STORE.paused = low
+        if low:
+            log.warning(
+                "housekeeping: under %d GB free; history is not being written",
+                STOP_HISTORY_FREE_BYTES // 1000**3,
+            )
+        else:
+            log.info("housekeeping: the disk has room again; history is being written")
+
+
 def run(settings: Settings) -> None:
     try:
         for line in tidy(settings):
             log.info("housekeeping: %s", line)
+        found = storage(settings)
+        if found["over_budget"]:
+            log.warning(
+                "housekeeping: Clank's own files come to %s MB, over the %s MB they should stay under: %s",
+                found["own_mb"],
+                found["own_budget_mb"],
+                found["own"],
+            )
     except OSError as error:
         log.warning("housekeeping could not finish: %s", error)

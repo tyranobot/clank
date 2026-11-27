@@ -5,11 +5,13 @@ itself, and how it is signed in, is desk_display/spotify.py.
 Options:
   what  "player" (what is playing, where, and every device awake; the
         default), "playlists" (the person's own and followed playlists) or
-        "recent" (the songs played lately, newest first)
+        "recent" (the songs played lately, newest first) or "liked" (the
+        songs saved to Liked Songs, newest first)
 
 Actions, each taking a JSON object:
   play      {} carries on; {uri} plays that; {query, kind} plays the best
-            match (kind: track, album, artist or playlist). All take {device}:
+            match (kind: track, album, artist or playlist; kind liked plays
+            the person's Liked Songs). All take {device}:
             an id, or some of a device's name
   pause, next, previous
   transfer  {device, play}: move the music to another device
@@ -34,6 +36,8 @@ async def fetch(source: Source, context: FetchContext, key: str) -> dict:
         return await account.playlists()
     if source.options.get("what") == "recent":
         return await account.recent()
+    if source.options.get("what") == "liked":
+        return await account.liked()
     return await account.player()
 
 

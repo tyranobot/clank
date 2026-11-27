@@ -2,12 +2,12 @@ import glob, wave, sys, numpy as np, torch, torch.nn as nn
 from openwakeword.utils import AudioFeatures
 torch.manual_seed(0); np.random.seed(0); torch.set_num_threads(8)
 d = np.load("data/feats.npz"); val = np.load("data/val.npy")
-acav = np.memmap("data/acav.f16", dtype="<f2", mode="r", shape=(1400000, 16, 96))
+acav = np.memmap("data/acav.part", dtype="<f2", mode="r", offset=128, shape=(1400000, 16, 96))
 def windows(frames, stride):
     idx = np.arange(0, len(frames)-16, stride); return np.stack([frames[i:i+16] for i in idx])
 cut = int(len(val)*0.75)
 val_tr, val_te = windows(val[:cut], 3), windows(val[cut:], 1)
-Xp = torch.tensor(d["tr_pos"]); Xn = torch.tensor(np.concatenate([d["tr_adv"], d["tr_bg"], val_tr]))
+Xp = torch.tensor(d["tr_pos"]); Xr = torch.tensor(d["tr_real"]); REAL = int(sys.argv[3]) if len(sys.argv) > 3 else 64; Xn = torch.tensor(np.concatenate([d["tr_adv"], d["tr_bg"], val_tr]))
 HID, DROP = int(sys.argv[1]), float(sys.argv[2])
 class Net(nn.Module):
     def __init__(s):
@@ -26,9 +26,9 @@ hard = None
 for ep in range(EPOCHS):
     net.train()
     for _ in range(STEPS):
-        pi = torch.randint(0, len(Xp), (256,)); ni = torch.randint(0, len(Xn), (384,))
+        pi = torch.randint(0, len(Xp), (256 - REAL,)); ri = torch.randint(0, len(Xr), (REAL,)); ni = torch.randint(0, len(Xn), (384,))
         ai = np.sort(np.random.randint(0, len(acav), 640)); xa = torch.tensor(np.asarray(acav[ai], dtype=np.float32))
-        parts = [Xp[pi], Xn[ni], xa]
+        parts = [Xp[pi], Xr[ri], Xn[ni], xa]
         if hard is not None: parts.append(hard[torch.randint(0, len(hard), (256,))])
         x = torch.cat(parts); y = torch.zeros(len(x)); y[:256] = 1
         x = x + 0.05*torch.randn_like(x)*x.std()
@@ -41,11 +41,14 @@ for ep in range(EPOCHS):
         hi = np.argsort(sa)[-12000:]; hn = np.argsort(sn)[-12000:]
         hard = torch.cat([torch.tensor(np.asarray(acav[sub[hi]], dtype=np.float32)), Xn[hn]])
         print(f"epoch {ep+1} loss {loss.item():.3f} | of 250k everyday windows over 0.5: {(sa>0.5).sum()} | val held-out over 0.5: {(score(val_te)>0.5).sum()}", flush=True)
-torch.save(net.state_dict(), f"data/net_{HID}_{DROP}.pt")
+TAG = f"{HID}_{DROP}_{REAL}"
+torch.save(net.state_dict(), f"data/net_{TAG}.pt")
+class Sure(nn.Module):
+    def __init__(s, n): super().__init__(); s.n = n
+    def forward(s, x): return torch.sigmoid(s.n(x))
+net.eval(); torch.onnx.export(Sure(net), torch.zeros(1, 16, 96), f"data/hey-clank_{TAG}.onnx", input_names=["x"], output_names=["y"], dynamo=False)
 F = AudioFeatures(inference_framework="onnx", ncpu=4)
-def frames_of(path):
-    with wave.open(path) as w: x = np.frombuffer(w.readframes(10**9), dtype=np.int16)
-    return F.embed_clips(x[None, :], batch_size=1)[0]
+def frames_of(x): return F.embed_clips(x[None, :], batch_size=1)[0]
 def events(scores, thr, need=2):
     """Separate detections: 'need' frames in a row over the threshold, at least 1.5 s apart."""
     n = 0; last = -100; run = 0
@@ -53,12 +56,11 @@ def events(scores, thr, need=2):
         run = run + 1 if s > thr else 0
         if run >= need and i - last > 19: n += 1; last = i
     return n
-real = {p.split("/")[-1]: score(windows(frames_of(p), 1)) for p in sorted(glob.glob("/private/tmp/claude-501/-Users-tylerwilson-Desktop-personal-projects-clank/214a6593-e692-454c-9369-f668d6243fca/scratchpad/real/r*.wav"))}
-np.save("data/real_scores.npy", real, allow_pickle=True)
-print("threshold | held-out voices 20/10/5/0 dB | other TTS engines 20/10/5/0 | false: sound-alikes, noise windows, general per hour | real voice: r02 r03 (want 1, 5), false on 14 min of TV")
+with wave.open("real/session1.wav") as w: sess = np.frombuffer(w.readframes(10**9), dtype=np.int16)
+tv_said = score(windows(frames_of(sess[186*16000:]), 1)); tv_only = score(windows(frames_of(sess[106*16000:186*16000]), 1)); quiet = score(windows(frames_of(sess[38*16000:106*16000]), 1))
+print("threshold | held-out synthetic voices 20/10/5/0 dB | held-out real clips 20/10/5/0 | false: sound-alikes, noise windows, general per hour | over the TV (10 said) | TV alone, 80 s | quiet session (about 22 said, mostly trained on)")
 for thr in (0.3, 0.5, 0.7, 0.85, 0.95):
     te = [f"{(score(d[f'te_pos_{s}'])>thr).mean()*100:.0f}" for s in (20,10,5,0)]
-    kp = [f"{(score(d[f'kp_pos_{s}'])>thr).mean()*100:.0f}" for s in (20,10,5,0)]
+    re = [f"{(score(d[f'te_real_{s}'])>thr).mean()*100:.0f}" for s in (20,10,5,0)]
     fa_val = events(score(val_te), thr) / (len(val_te)*0.08/3600)
-    others = sum(events(s, thr) for n, s in real.items() if n not in ("r02.wav", "r03.wav"))
-    print(f"{thr:.2f} | {'/'.join(te)}% | {'/'.join(kp)}% | {(score(d['te_adv'])>thr).mean()*100:.1f}%, {(score(d['te_bg'])>thr).mean()*100:.2f}%, {fa_val:.1f}/h | {events(real['r02.wav'], thr)} {events(real['r03.wav'], thr)}, {others}")
+    print(f"{thr:.2f} | {'/'.join(te)}% | {'/'.join(re)}% | {(score(d['te_adv'])>thr).mean()*100:.1f}%, {(score(d['te_bg'])>thr).mean()*100:.2f}%, {fa_val:.1f}/h | {events(tv_said, thr)} | {events(tv_only, thr)} | {events(quiet, thr)}")

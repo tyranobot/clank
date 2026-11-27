@@ -12,4 +12,8 @@ What mattered:
 - **Background from the real room.** A general keyword spotter that worked on clean synthetic voices heard none of six real attempts over a television.
 - **Real recordings to judge by.** The scores that decided the threshold came from the user saying the phrase in their own room, not from synthetic tests, which were optimistic.
 
+- **The real speaker.** The first model heard 96% of clean synthetic voices and about half of the user's own attempts. Twenty-two recordings of the user, each placed 400 times over backgrounds and making up a quarter of the positives in every batch, took that to 9 of 10 over a television.
+
+The recordings are cut from what the tablet's microphone sends (`debug` under `[voice.wake]`, then `/api/wake/recent`), kept under `.cache/`, and deleted once the model is built. `3_train.py` takes the hidden size, the dropout and how many of each batch's 256 positives are real (`128 0.3 64` made the present model), and writes the `.onnx` file.
+
 To train for a different phrase or other voices, change the phrase lists in step 1 and add recordings of the real speakers as extra positive clips in step 2.

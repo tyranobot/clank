@@ -1,0 +1,11 @@
+{
+  "title": "House",
+  "flavor": "mocha",
+  "widgets": [
+    { "id": "inside", "type": "house-temperature", "x": 0, "y": 0, "w": 4, "h": 5, "portraitRows": 4, "portraitOrder": 1, "settings": {} },
+    { "id": "day", "type": "house-day", "x": 4, "y": 0, "w": 8, "h": 5, "portraitRows": 3, "portraitOrder": 2, "settings": {} },
+    { "id": "humidity", "type": "house-humidity", "x": 0, "y": 5, "w": 3, "h": 3, "portraitRows": 3, "portraitOrder": 5, "settings": {} },
+    { "id": "system", "type": "house-system", "x": 3, "y": 5, "w": 5, "h": 3, "portraitRows": 2, "portraitOrder": 3, "settings": {} },
+    { "id": "outside", "type": "house-outside", "x": 8, "y": 5, "w": 4, "h": 3, "portraitRows": 2, "portraitOrder": 4, "settings": {} }
+  ]
+}

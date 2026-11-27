@@ -1,0 +1,10 @@
+{
+  "title": "Stocks",
+  "flavor": "mocha",
+  "widgets": [
+    { "id": "stock-1", "type": "stock", "x": 0, "y": 0, "w": 6, "h": 4, "portraitOrder": 1, "portraitRows": 3, "settings": { "source": "stock_quote" } },
+    { "id": "stock-2", "type": "stock", "x": 6, "y": 0, "w": 6, "h": 4, "portraitOrder": 2, "portraitRows": 3, "settings": { "source": "stock_quote" } },
+    { "id": "stock-3", "type": "stock", "x": 0, "y": 4, "w": 6, "h": 4, "portraitOrder": 3, "portraitRows": 3, "settings": { "source": "stock_quote" } },
+    { "id": "stock-4", "type": "stock", "x": 6, "y": 4, "w": 6, "h": 4, "portraitOrder": 4, "portraitRows": 3, "settings": { "source": "stock_quote" } }
+  ]
+}

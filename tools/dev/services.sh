@@ -62,6 +62,14 @@ for p in d.get('client_problems', [])[-3:]: print('  ', p['at'], p['client'], p[
         tail -400 "$logs/server.log" 2>/dev/null | grep -c "ws/listen\" \[accepted\]" | sed 's/^/hands-free connections opened lately: /'
     fi
     echo "disk used by .cache: $(du -sh "$project/.cache" 2>/dev/null | cut -f1) (see docs/storage.md)"
+    curl -s -m 5 "http://127.0.0.1:${port:-8765}/api/storage" 2>/dev/null | python3 -c "
+import json, sys
+d = json.load(sys.stdin)
+print(f\"  Clank's own files: {d['own_mb']} MB of {d['own_budget_mb']} MB\" + (' (OVER)' if d['over_budget'] else ''))
+print(f\"  snapshots {d['snapshots_mb']} of {d['snapshots_limit_mb']} MB, history {d['history_mb']} of {d['history_limit_mb']} MB\" + (', history PAUSED: the disk is nearly full' if d['history_paused'] else ''))
+print(f\"  voice models: {d['models_mb']} MB; disk free: {d['disk_free_gb']} GB\")
+for name, size in sorted(d['other'].items(), key=lambda one: -one[1]):
+    if size >= 1: print(f\"  not Clank's, left in .cache by a person or a session: {name}, {size} MB\")" 2>/dev/null
     serve=$(tailscale serve status 2>/dev/null | head -1)
     echo "tailscale serve: ${serve:-not serving}"
 }

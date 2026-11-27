@@ -12,8 +12,7 @@
       "settings": {
         "show": "top",
         "count": 12
-      },
-      "tab": "Meta"
+      }
     },
     {
       "id": "rising",
@@ -25,8 +24,7 @@
       "settings": {
         "show": "rising",
         "count": 5
-      },
-      "tab": "Meta"
+      }
     },
     {
       "id": "falling",
@@ -38,8 +36,7 @@
       "settings": {
         "show": "falling",
         "count": 5
-      },
-      "tab": "Meta"
+      }
     },
     {
       "id": "team",
@@ -47,27 +44,6 @@
       "x": 8,
       "y": 0,
       "w": 4,
-      "h": 8,
-      "settings": {},
-      "tab": "Meta"
-    },
-    {
-      "id": "scout",
-      "type": "champions-scout",
-      "tab": "Battle",
-      "x": 0,
-      "y": 0,
-      "w": 12,
-      "h": 8,
-      "settings": {}
-    },
-    {
-      "id": "record",
-      "type": "champions-record",
-      "tab": "Record",
-      "x": 0,
-      "y": 0,
-      "w": 12,
       "h": 8,
       "settings": {}
     }
@@ -86,10 +62,5 @@
       "do": "mark",
       "widget": "meta"
     }
-  ],
-  "tabs": [
-    "Meta",
-    "Battle",
-    "Record"
   ]
 }

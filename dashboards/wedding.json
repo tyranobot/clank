@@ -1,0 +1,10 @@
+{
+  "title": "Wedding",
+  "flavor": "mocha",
+  "widgets": [
+    { "id": "next", "type": "wedding-next", "x": 0, "y": 0, "w": 4, "h": 4, "settings": {}, "portraitOrder": 1, "portraitRows": 3 },
+    { "id": "money", "type": "wedding-money", "x": 0, "y": 4, "w": 4, "h": 4, "settings": {}, "portraitOrder": 2, "portraitRows": 3 },
+    { "id": "schedule", "type": "wedding-schedule", "x": 4, "y": 0, "w": 4, "h": 8, "settings": {}, "portraitOrder": 3 },
+    { "id": "items", "type": "wedding-items", "x": 8, "y": 0, "w": 4, "h": 8, "settings": {}, "portraitOrder": 4 }
+  ]
+}

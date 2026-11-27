@@ -32,6 +32,16 @@
     return rank >= 1 && rank <= 25 ? rank : null;
   }
 
+  // Where a game falls among the others: two ranked teams first, then one,
+  // then none, and the higher the ranks the sooner. Leagues without
+  // rankings all weigh the same, so they keep the order of their times.
+  function matchupWeight(event) {
+    const ranks = event.competitions[0].competitors.map(rankOf);
+    const ranked = ranks.filter(Boolean);
+    const best = ranked.length ? Math.min(...ranked) : 26;
+    return (2 - ranked.length) * 100 + best;
+  }
+
   function nameWithRank(side) {
     const rank = rankOf(side);
     return rank ? `#${rank} ${side.team.displayName}` : side.team.displayName;
@@ -224,6 +234,119 @@
     return card;
   }
 
+  // ---- The Top 25 beside the games, from a "rankings" source ----
+
+  // How far a team moved since last week's poll: up, down, new, or held.
+  function movement(team) {
+    if (!team.previous) return { word: "New", className: "new" };
+    const change = team.previous - team.rank;
+    if (change > 0) return { word: `▲${change}`, className: "up" };
+    if (change < 0) return { word: `▼${-change}`, className: "down" };
+    return { word: "–", className: "held" };
+  }
+
+  // The game this week that a team is in, if the scoreboard has one.
+  function gameOf(events, teamId) {
+    return events.find((event) => event.competitions[0].competitors.some((side) => side.team.id === teamId));
+  }
+
+  function isMarked(team, settings) {
+    const conference = settings.conference?.trim().toLowerCase();
+    return Boolean(conference) && team.conference?.toLowerCase() === conference;
+  }
+
+  // One ranked team: its place, its badge, its record, and a dot when its game is on now.
+  function rankRow(team, settings, events, onTap) {
+    const row = element(onTap ? "button" : "div", `rank-row${isMarked(team, settings) ? " marked" : ""}`);
+    if (onTap) {
+      row.type = "button";
+      row.addEventListener("click", onTap);
+    }
+    row.append(element("span", "rank-place", String(team.rank)));
+    if (team.logo) row.append(badge(team.logo, 48));
+    const game = gameOf(events, team.id);
+    const name = element("span", "rank-name", settings.short ? team.abbr ?? team.name : team.name);
+    if (game?.status.type.state === "in") name.prepend(element("span", "rank-live"));
+    row.append(name, element("span", "rank-record", team.record ?? ""));
+    const moved = movement(team);
+    row.append(element("span", `rank-move ${moved.className}`, moved.word));
+    return row;
+  }
+
+  // One ranked team in full: where it stands, how it got there, and its game this week.
+  function teamPage(team, poll, league, { load, detail, ask, number }) {
+    return async (content) => {
+      const head = element("div", "rank-head");
+      if (team.logo) head.append(badge(team.logo, 160));
+      const words = element("div");
+      words.append(element("div", "rank-head-name", `#${team.rank} ${team.name}`), element("div", "muted", [team.mascot, team.conference].filter(Boolean).join(" · ")));
+      head.append(words);
+      content.append(head);
+      const moved = movement(team);
+      content.append(
+        facts([
+          ["Record", team.record],
+          ["Last week", team.previous ? `#${team.previous}` : "Unranked"],
+          ["Moved", moved.className === "held" ? "Held its place" : moved.word],
+          ["Poll points", team.points ? new Intl.NumberFormat().format(team.points) : undefined],
+          ["First-place votes", team.firstPlace || undefined],
+        ])
+      );
+      content.append(element("p", "muted", `${poll.name}, ${poll.week}.`));
+      const { events = [] } = league ? await load(league) : {};
+      const event = gameOf(events, team.id);
+      if (event) {
+        const game = event.competitions[0];
+        const { away, home } = sides(game);
+        const state = event.status.type.state;
+        const score = state === "pre" ? "" : `${away.team.abbreviation} ${away.score} · ${home.team.abbreviation} ${home.score}`;
+        const list = element("div", "rank-games");
+        list.append(
+          element("div", "rank-section", "This week"),
+          listRow({ figure: statusLabel(event), main: `${nameWithRank(away)} at ${nameWithRank(home)}`, aside: score, onTap: () => detail(event.shortName ?? event.name, gamePage(league, event.id, { load, ask, number }), { live: true }) })
+        );
+        content.append(list);
+      } else {
+        content.append(element("p", "muted", "No game for this team on the scoreboard this week."));
+      }
+    };
+  }
+
+  // The Top 25 column. Filling the screen, it offers each poll, points and
+  // first-place votes, and who else had votes; every team opens its own page.
+  function rankingsColumn(data, events, league, state, context) {
+    const { settings, maximized, detail } = context;
+    const polls = data.polls ?? [];
+    if (!polls.length) return message("No poll this week");
+    const poll = polls.find((item) => item.name === state.poll) ?? polls[0];
+    const column = element("div", "scores-top25");
+    const heading = element("div", "rank-section", `${poll.short ?? poll.name} · ${poll.week}`);
+    column.append(heading);
+    if (maximized && polls.length > 1) {
+      column.append(choice(polls.map((item) => [item.name, item.short ?? item.name]), poll.name, (name) => {
+        state.poll = name;
+        state.draw();
+      }));
+    }
+    const list = element("div", "rank-list");
+    for (const team of poll.ranks ?? []) {
+      const open = () => detail(`#${team.rank} ${team.name}`, teamPage(team, poll, league, context), { live: true });
+      const row = rankRow(team, { ...settings, short: !maximized }, events, open);
+      if (maximized && team.firstPlace) row.querySelector(".rank-record").textContent = `${team.record} (${team.firstPlace})`;
+      list.append(row);
+    }
+    column.append(list);
+    if (maximized && poll.others?.length) {
+      column.append(element("div", "rank-section", "Also receiving votes"));
+      column.append(element("p", "rank-others", poll.others.map((team) => `${team.name} ${Math.round(team.points)}`).join(", ")));
+    }
+    if (maximized && poll.dropped?.length) {
+      column.append(element("div", "rank-section", "Dropped out"));
+      column.append(element("p", "rank-others", poll.dropped.map((team) => `${team.name} (was ${team.previous})`).join(", ")));
+    }
+    return column;
+  }
+
   function isWanted(event, settings) {
     const state = event.status.type.state;
     if (settings.show === "live" && state !== "in") return false;
@@ -244,6 +367,9 @@
       { key: "teams", personal: true, label: "Only these teams", type: "text", default: "", placeholder: "e.g. BUF, KC", hint: "Abbreviations; blank for all" },
       { key: "odds", label: "Show betting lines", type: "toggle", default: true },
       { key: "title", label: "Title", type: "text", default: "", placeholder: "e.g. SEC", hint: "Blank for the league's name" },
+      { key: "top25", label: "Show the Top 25", type: "toggle", default: false, hint: "For college leagues" },
+      { key: "rankings", label: "Top 25 from", type: "source", kind: "rankings" },
+      { key: "conference", personal: true, label: "Mark a conference", type: "text", default: "", placeholder: "e.g. SEC", hint: "Its teams stand out in the Top 25" },
     ],
     styles: `
       .games { display: grid; grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr)); gap: 0.6rem; }
@@ -276,11 +402,39 @@
       .scores-periods td, .scores-periods th { text-align: center; }
       .scores-periods td:first-child, .scores-periods th:first-child { text-align: left; }
       .scores-periods .total, .scores-periods .winner td:first-child { font-weight: 600; }
+      .scores-split { display: grid; grid-template-columns: 1fr minmax(11rem, 36%); gap: 0.8rem; height: 100%; }
+      .scores-split > * { min-height: 0; overflow-y: auto; scrollbar-width: none; }
+      @container (max-width: 26rem) { .scores-split { grid-template-columns: 1fr; grid-template-rows: 1fr 1fr; } }
+      .scores-top25 { display: flex; flex-direction: column; gap: 0.15rem; }
+      .rank-section { margin: 0.3rem 0 0.2rem; color: var(--muted); font-size: 0.75rem; font-weight: 600; text-transform: uppercase; letter-spacing: 0.04em; }
+      .scores-top25 .choice { margin-bottom: 0.3rem; }
+      .rank-list { display: flex; flex-direction: column; }
+      .rank-row { display: flex; align-items: center; gap: 0.45rem; width: 100%; min-height: 1.9rem; padding: 0.15rem 0.3rem; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: none; color: var(--text); font: inherit; font-size: 0.9rem; text-align: left; cursor: pointer; }
+      .rank-row img { width: 1.15rem; height: 1.15rem; object-fit: contain; }
+      .rank-place { width: 1.4rem; color: var(--muted); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; }
+      .rank-row.marked .rank-place { color: var(--accent); }
+      .rank-row.marked .rank-name { font-weight: 600; }
+      .rank-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+      .rank-live { display: inline-block; width: 0.45rem; height: 0.45rem; margin-right: 0.35rem; border-radius: 50%; background: var(--red); vertical-align: middle; animation: pulse 1.4s ease-in-out infinite; }
+      .rank-record { color: var(--muted); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+      .rank-move { width: 2rem; font-size: 0.72rem; font-weight: 600; text-align: right; font-variant-numeric: tabular-nums; }
+      .rank-move.up { color: var(--green); }
+      .rank-move.down { color: var(--red); }
+      .rank-move.new { color: var(--accent); }
+      .rank-move.held { color: var(--muted); }
+      .rank-others { margin: 0; color: var(--muted); font-size: 0.82rem; line-height: 1.4; }
+      .rank-head { display: flex; align-items: center; gap: 1rem; margin-bottom: 0.8rem; }
+      .rank-head img { width: 4rem; height: 4rem; object-fit: contain; }
+      .rank-head-name { font-size: 1.5rem; font-weight: 600; }
+      .rank-games { margin-top: 0.8rem; }
     `,
-    render({ body, settings, refresh, detail, ask, sources, setTitle, load, number, notice }) {
+    render(context) {
+      const { body, settings, refresh, detail, ask, sources, setTitle, load, number, notice, maximized } = context;
       // The score of each live game when it was last drawn, to tell when one changes.
       const lastScores = new Map();
-      refresh(20, async () => {
+      // Which poll the Top 25 shows, kept while the widget is open.
+      const top25 = { poll: null, draw: () => {} };
+      const draw = async () => {
         const leagues = await sources("scoreboard");
         const league = settings.source ? leagues.find((source) => source.name === settings.source) : leagues[0];
         if (!league) throw new Error(settings.source ? `The league "${settings.source}" is not loaded. If it was just added, restart the server.` : "No scoreboard sources are configured");
@@ -288,8 +442,29 @@
         const { events = [] } = await load(league.name);
         const wanted = events
           .filter((event) => isWanted(event, settings))
-          .sort((a, b) => STATE_ORDER[a.status.type.state] - STATE_ORDER[b.status.type.state] || new Date(a.date) - new Date(b.date));
-        if (!wanted.length) return body.replaceChildren(message("No games to show"));
+          .sort((a, b) => STATE_ORDER[a.status.type.state] - STATE_ORDER[b.status.type.state] || matchupWeight(a) - matchupWeight(b) || new Date(a.date) - new Date(b.date));
+        // The Top 25 sits beside the games when asked for; a poll that will
+        // not load says so in its own column and leaves the games alone.
+        let rankings = null;
+        if (settings.top25) {
+          const polls = await sources("rankings");
+          const poll = settings.rankings ? polls.find((source) => source.name === settings.rankings) : polls[0];
+          try {
+            if (!poll) throw new Error("No Top 25 source is loaded");
+            rankings = rankingsColumn(await load(poll.name), events, league.name, top25, context);
+          } catch (error) {
+            rankings = message(error.message);
+          }
+        }
+        const place = (games) => {
+          if (!rankings) return body.replaceChildren(games);
+          const split = element("div", "scores-split");
+          const left = element("div");
+          left.append(games);
+          split.append(left, rankings);
+          body.replaceChildren(split);
+        };
+        if (!wanted.length) return place(message("No games to show"));
         const scored = new Set();
         for (const event of wanted) {
           if (event.status.type.state !== "in") continue;
@@ -300,10 +475,12 @@
         const games = element("div", "games");
         const open = (event) => detail(event.shortName ?? event.name, gamePage(league.name, event.id, { load, ask, number }), { live: true });
         games.append(...wanted.map((event) => gameCard(event, settings, open, number, scored.has(event.id))));
-        body.replaceChildren(games);
+        place(games);
         // A score in a live game is the thing worth a glance.
         if (scored.size) notice();
-      });
+      };
+      top25.draw = draw;
+      refresh(20, draw);
     },
   });
 }

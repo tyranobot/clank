@@ -129,7 +129,7 @@
           return body.replaceChildren(wrap);
         }
         if (data.history.times.length > 1) {
-          wrap.append(chart("busy", { x: data.history.times, axes: true, series: [{ label: "Processor", unit: "%", values: data.history.cpu, colour: "blue", fill: true }] }));
+          wrap.append(chart("busy", { x: data.history.times, axes: true, window: "2h", range: [0, 100], series: [{ label: "Processor", unit: "%", values: data.history.cpu, colour: "blue", fill: true }] }));
         } else {
           wrap.append(element("p", "muted", "The chart fills in as the server watches: a point every half minute, two hours in all."));
         }
@@ -177,7 +177,7 @@
           return body.replaceChildren(wrap);
         }
         if (data.history.times.length > 1) {
-          wrap.append(chart("used", { x: data.history.times, axes: true, series: [{ label: "Memory", unit: "%", values: data.history.memory, colour: "mauve", fill: true }] }));
+          wrap.append(chart("used", { x: data.history.times, axes: true, window: "2h", range: [0, 100], series: [{ label: "Memory", unit: "%", values: data.history.memory, colour: "mauve", fill: true }] }));
         }
         wrap.append(
           facts([
@@ -189,7 +189,7 @@
         );
         const rows = element("div");
         rows.append(...programRows(data, "memory", 10, (program) => detail(program.name, programPage(program.name, settings.source, load), { live: true })));
-        wrap.append(element("h3", "", "Largest programs"), rows);
+        wrap.append(element("h3", "", "Where it goes"), memoryBar(data), memoryLegend(data), element("h3", "", "Largest programs"), rows);
         body.replaceChildren(wrap);
       });
     },
@@ -232,14 +232,20 @@
           return body.replaceChildren(wrap);
         }
         if (data.history.times.length > 1) {
-          const megabits = (values) => values.map((value) => (value * 8) / 1e6);
+          // In the unit the figures above use: the one the busiest moment
+          // of the two hours is written in, so the scale and the facts agree.
+          const most = Math.max(...data.history.received, ...data.history.sent, 1);
+          const [inUnit, unitName] = sized(most);
+          const scaled = (values) => values.map((value) => (value == null ? null : (value * inUnit) / most));
           wrap.append(
             chart("flow", {
               x: data.history.times,
               axes: true,
+              window: "2h",
+              zero: true,
               series: [
-                { label: "In", unit: " Mb/s", values: megabits(data.history.received), colour: "teal", fill: true },
-                { label: "Out", unit: " Mb/s", values: megabits(data.history.sent), colour: "peach" },
+                { label: "In", unit: ` ${unitName}/s`, values: scaled(data.history.received), colour: "teal", fill: true },
+                { label: "Out", unit: ` ${unitName}/s`, values: scaled(data.history.sent), colour: "peach" },
               ],
             })
           );
@@ -328,6 +334,146 @@
         body.replaceChildren(picker, rows);
       };
       refresh(5, draw);
+    },
+  });
+
+  // Where the memory in use goes: the served models, the display server (with
+  // the models it holds), and everything else, as parts of the whole.
+  function memoryParts(data) {
+    const served = data.services.filter((one) => one.up && one.memory).reduce((sum, one) => sum + one.memory, 0);
+    const server = data.server.memory || 0;
+    const rest = Math.max(data.memory.used - served - server, 0);
+    return [
+      ["models", "Served models", served, "mauve"],
+      ["server", "Display server", server, "blue"],
+      ["rest", "Everything else", rest, "peach"],
+      ["free", "Free", Math.max(data.memory.total - data.memory.used, 0), "overlay"],
+    ];
+  }
+
+  function memoryBar(data) {
+    const bar = element("div", "computer-split");
+    for (const [key, , bytes, colour] of memoryParts(data)) {
+      const part = element("div", `computer-split-${key}`);
+      part.style.width = `${(100 * bytes) / data.memory.total}%`;
+      part.style.background = `var(--${colour})`;
+      bar.append(part);
+    }
+    return bar;
+  }
+
+  function memoryLegend(data) {
+    const legend = element("div", "computer-legend");
+    for (const [, label, bytes, colour] of memoryParts(data)) {
+      const item = element("span", "");
+      const swatch = element("i", "");
+      swatch.style.background = `var(--${colour})`;
+      item.append(swatch, `${label} ${memorySize(bytes)}`);
+      legend.append(item);
+    }
+    return legend;
+  }
+
+  // The short name of a model: what follows its maker's name.
+  const modelName = (model) => (model ? model.split("/").pop() : "");
+
+  // The page a tap on a served model opens.
+  function modelPage(name, source, load) {
+    return async (content) => {
+      const data = await load(source);
+      const now = Date.now() / 1000;
+      if (name === "server") {
+        content.replaceChildren(
+          facts([
+            ["Memory", memorySize(data.server.memory)],
+            ["Of all memory", share((100 * data.server.memory) / data.memory.total)],
+            ["Up for", lasting(now - data.server.started_at)],
+          ]),
+          element("h3", "", "Models it holds"),
+          ...((data.server.models || []).length ? data.server.models.map((model) => listRow({ main: model })) : [message("None are named in the config")]),
+          element("p", "muted", "These run inside the display server, so their memory is counted in its own.")
+        );
+        return;
+      }
+      const service = data.services.find((one) => one.name === name);
+      if (!service) return content.replaceChildren(message(`${name} is no longer listed`));
+      const program = data.processes.find((one) => one.name === name);
+      content.replaceChildren(
+        facts([
+          ["Model", service.model],
+          ["State", service.up ? "Running" : "Not answering"],
+          ["Memory", service.memory ? memorySize(service.memory) : undefined],
+          ["Of all memory", service.memory ? share((100 * service.memory) / data.memory.total) : undefined],
+          ["Of the processor", program ? share(program.cpu) : undefined],
+          ["Programs", service.processes ? String(service.processes) : undefined],
+          ["Up for", service.started_at ? lasting(now - service.started_at) : undefined],
+        ]),
+        element("p", "muted", service.up && !service.memory ? "Its memory can be measured once the server has restarted with the new reading." : "Memory counts the program serving it and every program that one started.")
+      );
+    };
+  }
+
+  registerWidget("computer-models", {
+    name: "Served models",
+    description: "The models this computer is serving, whether each is up and how much memory it holds, with where all the memory in use goes.",
+    accent: "var(--mauve)",
+    title: "Models",
+    size: [6, 4],
+    settings: [SOURCE],
+    styles: `${STYLES}
+      .computer-models-head .computer-figure { font-size: min(20cqh, 12cqw); white-space: nowrap; }
+      .computer-split { display: flex; height: 0.7rem; margin: 3cqh 0 0.45rem; border-radius: 999px; overflow: hidden; background: var(--overlay); }
+      .computer-split > div { height: 100%; }
+      .computer-legend { display: flex; flex-wrap: wrap; gap: 0.2rem 1rem; color: var(--muted); font-size: max(0.75rem, min(5cqh, 2.6cqw)); }
+      .computer-legend i { display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 0.35rem; border-radius: 50%; }
+      .computer-models-rows { margin-top: 2.5cqh; }
+      .computer-models .computer-dot { display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 0.5rem; border-radius: 50%; background: var(--green); }
+      .computer-models .computer-dot.down { background: var(--red); }
+      .computer-model-sub { display: block; color: var(--muted); font-size: 0.8em; }
+      .maximized .computer-models-head .computer-figure { font-size: min(12cqh, 8cqw); }
+      .maximized .computer-split { height: 1.1rem; }
+      .maximized .computer-legend { font-size: 0.95rem; }
+    `,
+    render({ body, settings, refresh, load, maximized, number, detail }) {
+      refresh(5, async () => {
+        const data = await load(settings.source);
+        const serving = data.services;
+        const held = serving.filter((one) => one.up && one.memory).reduce((sum, one) => sum + one.memory, 0);
+        const wrap = element("div", "computer computer-models");
+        const head = element("div", "computer-models-head");
+        const figure = element("div", "computer-figure");
+        const [value, unit] = sized(held, 1024);
+        figure.append(number("held", value, { format: value >= 100 ? whole : tenth }), element("small", "", `${unit} in models`));
+        const up = serving.filter((one) => one.up).length;
+        const measured = serving.some((one) => one.memory);
+        const under = measured ? `${up} of ${serving.length} serving · ${share(data.memory.percent)} of memory in use` : "Measured once the server restarts";
+        head.append(figure, element("div", "computer-under", under));
+        wrap.append(head, memoryBar(data), memoryLegend(data));
+        const open = (name) => (maximized ? () => detail(name === "server" ? "Display server" : name, modelPage(name, settings.source, load), { live: true }) : undefined);
+        const rows = element("div", "computer-models-rows");
+        for (const service of serving) {
+          const main = element("span", "");
+          main.append(element("span", service.up ? "computer-dot" : "computer-dot down"), service.name, element("span", "computer-model-sub", modelName(service.model)));
+          const aside = !service.up ? "not answering" : service.memory ? `${memorySize(service.memory)} · ${share((100 * service.memory) / data.memory.total)}` : "running";
+          rows.append(listRow({ main, aside, onTap: open(service.name) }));
+        }
+        const main = element("span", "");
+        const inside = data.server.models || [];
+        main.append(element("span", "computer-dot"), "Display server", element("span", "computer-model-sub", inside.length ? inside.join(" · ") : "Clank himself"));
+        rows.append(listRow({ main, aside: `${memorySize(data.server.memory)} · ${share((100 * data.server.memory) / data.memory.total)}`, onTap: open("server") }));
+        wrap.append(rows);
+        if (maximized) {
+          wrap.append(
+            facts([
+              ["In use", memorySize(data.memory.used)],
+              ["Installed", memorySize(data.memory.total)],
+              ["Kept by the system", data.memory.wired ? memorySize(data.memory.wired) : undefined],
+              ["Swap in use", data.memory.swap_total ? memorySize(data.memory.swap_used) : undefined],
+            ])
+          );
+        }
+        body.replaceChildren(wrap);
+      });
     },
   });
 

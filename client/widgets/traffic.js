@@ -647,7 +647,7 @@
 
   registerWidget("traffic-map", {
     name: "Pittsburgh traffic map",
-    description: "A map of the traffic. Of the city: PennDOT's drive-time signs coloured by how they stand, and new incidents. Or kept to the commute: the drive one way, with the jammed stretches marked.",
+    description: "A map of the traffic. Of the city: PennDOT's drive-time signs colored by how they stand, and new incidents. Or kept to the commute: the drive one way, with the jammed stretches marked.",
     accent: "var(--green)",
     title: "Traffic map",
     size: [7, 8],

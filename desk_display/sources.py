@@ -5,6 +5,7 @@ to fetch the data; this module only decides when a cached copy is still good.
 """
 
 import asyncio
+import contextlib
 import hashlib
 import json
 import re
@@ -14,6 +15,8 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import httpx
+
+from desk_display import history, state
 
 # A failed fetch is retried after this long, however slow the source's refresh is.
 FAILURE_RETRY_SECONDS = 60
@@ -93,6 +96,12 @@ def key_digest(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
 
+# The numbers of a source that keeps history are noted this often at most.
+HISTORY_SECONDS = 60
+# A copy kept from the last run of the server is shown for no longer than this.
+REMEMBERED_SECONDS = 24 * 3600
+
+
 class SourceCache:
     """Fetched data per source. A source with `persist = true` in the config also
     keeps its copy in `cache_dir`, so a restart does not fetch it again; that is
@@ -121,6 +130,8 @@ class SourceCache:
         self.refreshing: dict[str, asyncio.Task] = {}
         # slot -> a digest of the data last fetched, to tell when it changes
         self.fingerprints: dict[str, str] = {}
+        # source -> when its numbers were last put into the history store
+        self.noted: dict[str, float] = {}
         # Called after a background refresh with the source's name, when the
         # data was fetched, and whether it differs from what was held.
         self.refreshed: Callable[[str, float, bool], Awaitable[None]] | None = None
@@ -135,6 +146,8 @@ class SourceCache:
         for source in sources.values():
             if source.options.get("persist"):
                 self.load_saved(source)
+            else:
+                self.remember(source.name)
 
     def replace(self, sources: dict[str, Source], variables: dict[str, object]) -> dict:
         """Take a newly read set of sources and variables without a restart.
@@ -166,7 +179,32 @@ class SourceCache:
         for name in added:
             if sources[name].options.get("persist"):
                 self.load_saved(sources[name])
+            else:
+                self.remember(name)
+        for name in removed:
+            state.let_go(f"source.{name}")
         return {"added": added, "removed": removed, "changed": changed}
+
+    def remember(self, name: str) -> None:
+        """Start with the copies the last run of the server held for a source,
+        so a display has something to show at once after a restart, and keep
+        this run's for the next. A copy read back is stale by its own time, so
+        the first request for it also fetches it again."""
+        before = state.recall(f"source.{name}", within=REMEMBERED_SECONDS)
+        if isinstance(before, dict):
+            for slot, saved in before.items():
+                if slot.split("?")[0] == name and slot not in self.entries:
+                    with contextlib.suppress(TypeError):
+                        self.entries[slot] = Entry(**saved)
+        state.keep(f"source.{name}", lambda: self.held_for(name), every=state.SLOW_SAVE_SECONDS)
+
+    def held_for(self, name: str) -> dict | None:
+        held = {
+            slot: asdict(entry)
+            for slot, entry in self.entries.items()
+            if slot.split("?")[0] == name and entry.fetched_at is not None and not entry.failed
+        }
+        return held or None
 
     def saved_path(self, source: Source) -> Path:
         return self.cache_dir / f"{source.name}.json"
@@ -288,17 +326,44 @@ class SourceCache:
             raise SourceError(entry.error)
         return {"data": entry.data, "fetched_at": entry.fetched_at}
 
+    async def start_standing(self) -> None:
+        """Read once every source that says `always`: one that gathers what
+        it serves over time (boats heard on a radio feed) and so has to be
+        going before anybody looks. Called as the server starts and whenever
+        the sources are reloaded."""
+        for name, source in list(self.sources.items()):
+            if source.options.get("always") is True:
+                with contextlib.suppress(KeyError, SourceError):
+                    await self.get(name)
+
     def store(self, slot: str, entry: Entry) -> bool:
         """Keep a fetched copy. True if its data differs from the copy before."""
         self.entries[slot] = entry
         if entry.fetched_at is None:
             return False
+        self.note_history(slot, entry)
         digest = hashlib.sha256(
             json.dumps(entry.data, sort_keys=True, default=str).encode()
         ).hexdigest()
         changed = self.fingerprints.get(slot) not in (None, digest)
         self.fingerprints[slot] = digest
         return changed
+
+    def note_history(self, slot: str, entry: Entry) -> None:
+        """Put the numbers a source says to keep into the history store: from
+        its plain copy only, when the copy is new, and no more often than its
+        `history_seconds` (a minute unless it says otherwise)."""
+        source = self.sources.get(slot)
+        if source is None or source.options.get("history") is not True or entry.failed:
+            return
+        gap = source.options.get("history_seconds", HISTORY_SECONDS)
+        gap = max(float(gap), 1) if isinstance(gap, int | float) else HISTORY_SECONDS
+        if entry.fetched_at - self.noted.get(slot, 0) < gap:
+            return
+        self.noted[slot] = entry.fetched_at
+        history.STORE.record_from(
+            slot, source.options.get("history_fields"), entry.data, entry.fetched_at
+        )
 
     def refresh_soon(self, slot: str) -> None:
         """Fetch a slot again in the background, unless that is already under way."""
@@ -333,6 +398,11 @@ class SourceCache:
         fetched when somebody asks."""
         while True:
             now = time.time()
+            # A source that keeps history is read whether or not anybody is
+            # looking, or its past would have holes wherever nobody was.
+            for name, source in self.sources.items():
+                if source.options.get("history") is True and not source.options.get("persist"):
+                    self.watched[name] = (name, {}, now)
             for slot, (name, values, asked) in list(self.watched.items()):
                 source = self.sources.get(name)
                 watch = max(WATCH_SECONDS, WATCH_PERIODS * source.refresh_seconds) if source else 0

@@ -8,6 +8,7 @@
   const PLAYER = "spotify";
   const PLAYLISTS = "spotify_playlists";
   const RECENT = "spotify_recent";
+  const LIKED = "spotify_liked";
 
   // Spotify's kinds of device, as icons.
   const DEVICE_ICONS = {
@@ -359,6 +360,29 @@
         const data = await load(RECENT);
         if (!data.connected) return body.replaceChildren(message(data.why));
         if (!data.songs.length) return body.replaceChildren(message("Nothing played lately"));
+        const list = element("div", "sp-lists");
+        list.append(...data.songs.slice(0, maximized ? MAXIMIZED_COUNT : settings.count).map((song) => playRow(song, action, toast)));
+        body.replaceChildren(list);
+      });
+    },
+  });
+
+  registerWidget("spotify-liked", {
+    name: "Spotify liked songs",
+    description: "The songs you liked most recently, newest first. Tap one to play it.",
+    accent: "var(--green)",
+    title: "Recently liked",
+    size: [4, 4],
+    settings: [{ key: "count", label: "How many to show", type: "number", default: 5, min: 1, max: 50, step: 1 }],
+    styles: `${SHARED_STYLES}${ROW_STYLES}
+      .sp-lists { display: flex; flex-direction: column; height: 100%; overflow: hidden; }
+      .maximized .sp-lists { overflow-y: auto; }
+    `,
+    render({ body, settings, refresh, load, action, toast, maximized }) {
+      refresh(120, async () => {
+        const data = await load(LIKED);
+        if (!data.connected) return body.replaceChildren(message(data.why));
+        if (!data.songs.length) return body.replaceChildren(message("No liked songs yet"));
         const list = element("div", "sp-lists");
         list.append(...data.songs.slice(0, maximized ? MAXIMIZED_COUNT : settings.count).map((song) => playRow(song, action, toast)));
         body.replaceChildren(list);

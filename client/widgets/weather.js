@@ -74,7 +74,7 @@
         const graph = chart(`day-${index}`, {
           x: hours.map((hour) => hour.at / 1000),
           axes: true,
-          series: [{ label: "Temperature", values: hours.map((hour) => hour.heat), colour: "sky", fill: true }],
+          series: [{ label: "Temperature", unit: "°", values: hours.map((hour) => hour.heat), colour: "sky", fill: true }],
         });
         graph.classList.add("weather-day-chart");
         const strip = element("div", "weather-hours");

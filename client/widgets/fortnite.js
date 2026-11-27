@@ -102,6 +102,7 @@
           wrap.append(chart("day", {
             x: seconds(daySeries),
             axes: true,
+            measure: "Players",
             series: [
               { label: "In game", values: values(daySeries), colour: "blue", fill: true },
               { label: "In a match", values: daySeries.map((point) => matchSeries.find((m) => m.timestamp === point.timestamp)?.value ?? null), colour: "mauve" },
@@ -163,7 +164,7 @@
         if (!maximized) return body.replaceChildren(grid);
         const peaks = data.peakCCU.filter((point) => point.value != null);
         const wrap = element("div", "fnbr-wrap");
-        wrap.append(grid, chart("br", { x: seconds(peaks), axes: true, series: [{ label: "Peak players", values: values(peaks), colour: "mauve", fill: true }] }));
+        wrap.append(grid, chart("br", { x: seconds(peaks), axes: true, measure: "Players", series: [{ label: "Peak players", values: values(peaks), colour: "mauve", fill: true }] }));
         body.replaceChildren(wrap);
       });
     },

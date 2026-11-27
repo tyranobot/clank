@@ -1,4 +1,4 @@
-/* The panel Clank's Android app lays over another app (a game): one tab of a
+/* The panel Clank's Android app lays over a streaming app: one tab of a
    dashboard, with a line at the top for what Clank is doing and saying. */
 
 html,
@@ -27,6 +27,8 @@ header {
 #said {
   flex: 1;
   min-width: 0;
+  max-height: 9.5rem;
+  overflow-y: auto;
   font-size: 0.9rem;
   line-height: 1.35;
 }

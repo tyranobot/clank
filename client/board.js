@@ -293,6 +293,9 @@ function actionButton(label, onTap, className = "button") {
 
 // A row of choices of which one is picked: a chart's range, which list to
 // show. `options` is [[value, label], ...]; onPick is given the value.
+// On a widget filling the screen, the first row showing is also gone through
+// by swiping sideways (see swipeChoices); put data-noswipe on anything of
+// your own there that needs a sideways drag.
 function choice(options, current, onPick) {
   const row = element("div", "choice");
   for (const [value, label] of options) {
@@ -807,6 +810,7 @@ function mount(widget) {
     const close = iconButton("close", "Back to the dashboard", restoreWidget);
     close.classList.add("maximize-close");
     node.append(close);
+    swipeChoices(instance);
   }
   // A tap on a small widget makes it fill the screen; once it does, taps reach
   // what is inside it. Scrolling never counts as a tap, and buttons and form
@@ -843,6 +847,71 @@ function mount(widget) {
   } catch (error) {
     body.replaceChildren(message(error.message));
   }
+}
+
+// A widget filling the screen whose page has a row of choices (Month, Week,
+// Day; one river or another) is gone through with a sideways swipe as well as
+// by tapping the row: a swipe to the left picks the next choice, to the right
+// the one before, and stops at either end. While there is such a row the
+// widget keeps sideways swipes for itself (see .widget.swipes in the
+// stylesheet); without one they still move between dashboards. A swipe that
+// starts on a map, a chart, a field or something that scrolls sideways is
+// left to that.
+const SWIPE_MIN_PX = 60;
+const SWIPE_MAX_MS = 700;
+const SWIPE_LEFT_ALONE = ".kit-map, .uplot, input, textarea, select, [data-noswipe]";
+
+function swipeChoices(instance) {
+  const { node } = instance;
+  // The row that a swipe works: the first one showing on the top page.
+  const row = () => {
+    const page = instance.details.at(-1)?.content ?? instance.body;
+    return [...page.querySelectorAll(".choice")].find((found) => found.offsetParent && found.children.length > 1) ?? null;
+  };
+  // Looked for once a frame at most, however much the widget redraws.
+  let due = false;
+  const watch = new MutationObserver(() => {
+    if (due) return;
+    due = true;
+    requestAnimationFrame(() => {
+      due = false;
+      node.classList.toggle("swipes", row() !== null);
+    });
+  });
+  watch.observe(node, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+  const scrollsSideways = (target) => {
+    for (let at = target; at && at !== node; at = at.parentElement) {
+      if (at.scrollWidth > at.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(at).overflowX)) return true;
+    }
+    return false;
+  };
+  let began = null;
+  node.addEventListener("pointerdown", (event) => {
+    began = null;
+    if (!event.isPrimary || !row() || event.target.closest(SWIPE_LEFT_ALONE) || scrollsSideways(event.target)) return;
+    began = { x: event.clientX, y: event.clientY, at: Date.now() };
+  });
+  node.addEventListener("pointercancel", () => (began = null));
+  node.addEventListener("pointerup", (event) => {
+    const from = began;
+    began = null;
+    if (!from || Date.now() - from.at > SWIPE_MAX_MS) return;
+    const across = event.clientX - from.x;
+    const down = event.clientY - from.y;
+    if (Math.abs(across) < SWIPE_MIN_PX || Math.abs(across) < 1.5 * Math.abs(down)) return;
+    // Lifting the finger must not also press whatever it ended on.
+    const swallow = (click) => {
+      click.stopPropagation();
+      click.preventDefault();
+    };
+    document.addEventListener("click", swallow, true);
+    setTimeout(() => document.removeEventListener("click", swallow, true), 50);
+    const options = [...(row()?.children ?? [])];
+    const now = options.findIndex((option) => option.getAttribute("aria-pressed") === "true");
+    const next = options[now + (across < 0 ? 1 : -1)];
+    // Pressed after the swallowing is over, so that this press goes through.
+    if (now >= 0 && next) setTimeout(() => next.click(), 60);
+  });
 }
 
 // Filling the screen with a widget, and putting it back, redraws it at its new
@@ -1354,7 +1423,7 @@ async function openSettings(instance) {
     { key: "showTitle", label: "Show title", type: "toggle", default: true },
     {
       key: "accent",
-      label: "Accent colour",
+      label: "Accent color",
       type: "select",
       default: "",
       options: [["", "Default"], ...ACCENTS.map((name) => [name, name[0].toUpperCase() + name.slice(1)])],
@@ -1413,22 +1482,32 @@ async function deleteDashboard() {
   if (!response.ok) toast("Could not delete the dashboard");
 }
 
-// Every dashboard in the order it has along the display, each with a handle
-// to drag it to another place. Letting go saves the order, and every display
-// follows at once.
+// The dashboards of the group in view, in the order they have along the
+// display, each with a handle to drag it to another place. Letting go saves
+// the order, and every display follows at once. Only this group's dashboards
+// change places: the others stay where they are among them. The list comes
+// from the display itself, which already holds it, so nothing is waited for.
 const ORDER_EDGE_PX = 48;
+const ORDER_ANSWER_MS = 400;
 
 function dashboardOrder() {
   const wrap = element("div", "field stacked");
   const list = element("div", "order-list");
-  wrap.append(element("span", "", "Order of the dashboards"), list);
+  const heading = element("span", "", "Order of the dashboards");
+  wrap.append(heading, list);
   let dashboards = [];
+  // Every dashboard, as the display has them: the group's are moved within it.
+  let all = [];
 
   const save = async () => {
+    const places = all.map((name, at) => (dashboards.some((one) => one.name === name) ? at : -1)).filter((at) => at >= 0);
+    const next = [...all];
+    places.forEach((at, nth) => (next[at] = dashboards[nth].name));
+    all = next;
     const response = await fetch("/api/order", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ order: dashboards.map((dashboard) => dashboard.name) }),
+      body: JSON.stringify({ order: next }),
     }).catch(() => null);
     if (!response?.ok) toast("Could not save the order");
   };
@@ -1499,13 +1578,33 @@ function dashboardOrder() {
     );
   };
 
-  fetch("/api/dashboards")
-    .then((response) => response.json())
-    .then((reply) => {
-      dashboards = reply.dashboards;
-      draw();
-    })
-    .catch(() => list.replaceChildren(element("span", "muted", "Could not list the dashboards")));
+  const fill = (members, every, group) => {
+    dashboards = members;
+    all = every;
+    heading.textContent = group && group !== "All" ? `Order of the dashboards in ${group}` : "Order of the dashboards";
+    draw();
+  };
+  // Alone in a window, with no display around it, the server is asked.
+  const askServer = () =>
+    fetch("/api/dashboards")
+      .then((response) => response.json())
+      .then((reply) => fill(reply.dashboards, reply.dashboards.map((one) => one.name)))
+      .catch(() => list.replaceChildren(element("span", "muted", "Could not list the dashboards")));
+  if (window.parent === window) askServer();
+  else {
+    const late = setTimeout(() => {
+      window.removeEventListener("message", answered);
+      askServer();
+    }, ORDER_ANSWER_MS);
+    function answered(event) {
+      if (event.origin !== location.origin || event.data?.type !== "order") return;
+      clearTimeout(late);
+      window.removeEventListener("message", answered);
+      fill(event.data.members, event.data.all, event.data.group);
+    }
+    window.addEventListener("message", answered);
+    window.parent.postMessage({ type: "order?" }, location.origin);
+  }
   return wrap;
 }
 
@@ -1641,7 +1740,7 @@ function openBoardSettings() {
       })
     );
 
-    const flavorField = { key: "flavor", label: "Colours", type: "select", options: FLAVORS };
+    const flavorField = { key: "flavor", label: "Colors", type: "select", options: FLAVORS };
     content.append(
       buildField(flavorField, layout.flavor ?? "mocha", (value) => {
         layout.flavor = value;
@@ -1827,6 +1926,12 @@ async function inspect() {
     }
     if (smallest < SMALL_TEXT_PX) findings.push(`${name} has text as small as ${Math.round(smallest)} px, too small to read across a desk`);
     if (cut) findings.push(`${name} has ${cut} piece${cut === 1 ? "" : "s"} of text cut off at the side with no "…"`);
+    // A chart says in its own node what is wrong with its scales (see the kit).
+    for (const graph of body.querySelectorAll(".kit-chart")) {
+      if (graph.dataset.problem) findings.push(`${name} has a chart that was not drawn: ${graph.dataset.problem.replace("This chart is not drawn: ", "")}`);
+      else if (graph.dataset.scales === "ends" && (maximizedId || instance.details.length)) findings.push(`${name} has a chart with room for its scales and none shown: give it axes: true`);
+      else if (graph.dataset.scales === "full" && Number(graph.dataset.marks) < 2) findings.push(`${name} has a chart with fewer than two marks on its time scale: it covers too short a time, or is too narrow`);
+    }
     if (maximizedId) {
       const small = tappable(instance).filter((node) => node.getBoundingClientRect).filter((node) => {
         const box = node.getBoundingClientRect();

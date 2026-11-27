@@ -109,7 +109,7 @@
       // done about it.
       const alarmPage = (id) => (content, close) => {
         const alarm = alarms.find((other) => other.id === id);
-        if (!alarm) throw new Error("That one has finished or been cancelled.");
+        if (!alarm) throw new Error("That one has finished or been canceled.");
         const timer = alarm.kind === "timer";
         const at = new Date(alarm.at * 1000);
         page = { id, clock: element("div", "alarm-page-clock"), bar: null };

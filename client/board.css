@@ -93,6 +93,8 @@ button {
   font-size: 0.9rem;
   line-height: 1.4;
   text-align: center;
+  /* A long address in a message breaks to fit a narrow tile. */
+  overflow-wrap: anywhere;
 }
 
 .center {
@@ -223,6 +225,7 @@ button.list-row:active {
   flex-wrap: wrap;
   gap: 0.6rem;
 }
+.button-row[hidden] { display: none; }
 
 /* Edit mode */
 
@@ -680,25 +683,11 @@ button.list-row:active {
 
 /* ---- Look and motion ---- */
 
-/* A glow behind the widgets, in two of the flavour's colours. It holds still:
-   it used to drift, and on the tablet that one endless animation of a layer
-   larger than the screen cost more than everything else put together (stalls
-   of a quarter of a second, several a second, with a dozen dashboards open). */
-body {
-  --glow-a: color-mix(in srgb, var(--mauve) 20%, transparent);
-  --glow-b: color-mix(in srgb, var(--blue) 18%, transparent);
-}
-
-body::before {
-  content: "";
-  position: fixed;
-  inset: -25%;
-  z-index: -1;
-  background:
-    radial-gradient(38% 42% at 24% 28%, var(--glow-a), transparent 70%),
-    radial-gradient(42% 46% at 78% 72%, var(--glow-b), transparent 70%);
-  pointer-events: none;
-}
+/* The page behind the widgets is one plain colour, the same as the display's
+   strip of buttons under it. There used to be a glow here in two of the
+   flavour's colours: too faint to notice behind the tiles, a layer larger
+   than the screen for the tablet to draw, and where it met the strip it
+   ended in a line. */
 
 .widget {
   border: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
@@ -784,7 +773,9 @@ button.list-row:active,
   height: auto;
   padding: 1.4rem 1.6rem;
   background: var(--surface);
-  box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--crust) 80%, transparent);
+  /* The rest of the board is covered in the page's own background, not a
+     darker shade, so the edge above the dock stays as it is on a dashboard. */
+  box-shadow: 0 0 0 100vmax var(--bg);
   animation: maximize-in 0.28s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 
@@ -895,10 +886,80 @@ button.list-row:active,
 /* A chart fills whatever box the widget gives it. */
 .kit-chart {
   position: relative;
+  display: flex;
   flex: 1;
+  flex-direction: column;
   width: 100%;
   min-height: 0;
   overflow: hidden;
+}
+
+.kit-chart-plot {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+}
+
+/* Above a chart: what its numbers are, and which line is which. */
+.kit-chart-head {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.2rem 1.2rem;
+  padding-bottom: 0.3rem;
+  color: var(--muted);
+  font-size: 0.8rem;
+  line-height: 1.4;
+}
+
+.kit-chart-head[hidden],
+.kit-chart-foot[hidden] {
+  display: none;
+}
+
+.kit-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 1rem;
+  margin-left: auto;
+}
+
+.kit-chart-key {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+
+/* On a tile: when the chart starts and ends, and its top and bottom. */
+.kit-chart-foot {
+  display: flex;
+  flex: none;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.5;
+}
+
+.kit-chart-end {
+  position: absolute;
+  left: 0;
+  padding: 0 0.3rem;
+  border-radius: 0.3rem;
+  background: color-mix(in srgb, var(--surface) 70%, transparent);
+  color: var(--muted);
+  font-size: 0.72rem;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.kit-chart-end.high {
+  top: 0;
+}
+
+.kit-chart-end.low {
+  bottom: 0;
 }
 
 /* The line a finger moves across a chart, and what it reads there. */
@@ -1047,6 +1108,15 @@ button.list-row:active,
 }
 
 /* A row of choices, one picked. */
+
+/* A widget filling the screen with a row of choices on it is swiped through
+   sideways, so the browser leaves sideways movement to the board there. */
+.widget.maximized.swipes,
+:where(.widget.maximized.swipes) * {
+  /* Everything inside as well: a list that scrolls is asked only about what
+     is inside it. Said without weight, so a map or a slider keeps its own. */
+  touch-action: pan-y;
+}
 
 .choice {
   display: inline-flex;
