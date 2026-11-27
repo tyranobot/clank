@@ -1,0 +1,159 @@
+#!/bin/sh
+# Clank, from one command. Run it from anywhere:
+#
+#   ./clank setup          first time on a computer: install, settings, models
+#   ./clank start          start everything that is not running, from any state
+#   ./clank stop
+#   ./clank restart        stop and start Clank's server (after a change, or a hang)
+#   ./clank status         what is running, and whether he is ready
+#   ./clank doctor         check every part, and say how to mend what fails
+#   ./clank logs           watch what the server is saying
+#   ./clank autostart on   start Clank whenever this computer starts (off, status)
+#
+# After a crash, a power cut or a restart of the computer, `./clank start` is
+# all there is to do. README.md has the rest.
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+cd "$here" || exit 1
+# Found here even when started at login, when the PATH holds very little.
+PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$PATH"
+export PATH
+services="$here/tools/dev/services.sh"
+logs="$here/.cache/logs"
+port=$(sed -n 's/^port *= *\([0-9]*\).*/\1/p' "$here/config.toml" | head -1)
+port=${port:-8765}
+base="http://127.0.0.1:$port"
+agent="$HOME/Library/LaunchAgents/dev.clank.start.plist"
+
+need_uv() {
+    command -v uv >/dev/null 2>&1 && return
+    echo "Clank needs uv, which installs and runs his Python."
+    echo "  macOS:  brew install uv"
+    echo "  any:    curl -LsSf https://astral.sh/uv/install.sh | sh"
+    echo "Then run this again."
+    exit 1
+}
+
+up() { curl -sf -o /dev/null -m 3 "$1"; }
+
+# One field of the server's answer about Clank's voice, or nothing.
+voice() { curl -s -m 3 "$base/api/voice" 2>/dev/null | python3 -c "
+import json, sys
+try:
+    d = json.load(sys.stdin)
+    print(d['$1'] if '$1' != 'waiting' else ', '.join(d['waiting']))
+except Exception:
+    pass" 2>/dev/null; }
+
+# Wait until Clank has checked his voice, his hearing and his thinking.
+wait_ready() {
+    printf "Getting Clank ready"
+    for _ in $(seq 1 60); do
+        [ "$(voice ready)" = "True" ] && { echo; echo "Clank is ready."; return 0; }
+        printf "."; sleep 2
+    done
+    echo; echo "Clank is running but not ready yet: waiting for $(voice waiting)."
+    echo "Give it another minute, then run: ./clank doctor"
+    return 1
+}
+
+where() {
+    echo "Open the display:"
+    echo "  on this computer   $base"
+    served=$(tailscale serve status 2>/dev/null | sed -n 's/^\(https:[^ ]*\).*/\1/p' | head -1)
+    [ -n "$served" ] && echo "  on your devices    $served"
+}
+
+start() {
+    need_uv
+    if [ ! -d "$here/.venv" ] || [ ! -f "$here/config.local.toml" ]; then
+        echo "This looks like a first start. Run ./clank setup first."; exit 1
+    fi
+    # A server that is there but answers nothing is cleared away first, so
+    # that starting works from any state a crash may have left.
+    # It is given a few seconds: one just stopped, or just started, is neither.
+    for _ in 1 2 3 4 5 6; do
+        up "$base/" && break
+        pgrep -f "python -m desk_display" >/dev/null 2>&1 || break
+        sleep 2
+    done
+    if ! up "$base/" && pgrep -f "python -m desk_display" >/dev/null 2>&1; then
+        echo "Clank's server is stuck; clearing it away."
+        pkill -9 -f "python -m desk_display"; sleep 1
+    fi
+    "$services" start server
+    # Speech-to-text is started here only when it is the local one this
+    # script knows how to start; any other is the person's to run.
+    if [ -x "${VLLM_HOME:-$HOME/vllm}/bin/vllm" ]; then "$services" start whisper; fi
+    up "$base/" || { echo "Clank's server did not start. Run: ./clank doctor"; exit 1; }
+    wait_ready; ready=$?
+    where
+    return $ready
+}
+
+autostart() {
+    case "$(uname -s)" in
+    Darwin) ;;
+    *)  echo "Starting by itself is built for macOS only so far."
+        echo "On Linux, have your session run this at login: $here/clank start"
+        exit 1 ;;
+    esac
+    case "${1:-status}" in
+    on)
+        mkdir -p "$(dirname "$agent")" "$logs"
+        cat > "$agent" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>dev.clank.start</string>
+    <key>ProgramArguments</key>
+    <array><string>/bin/sh</string><string>$here/clank</string><string>start</string></array>
+    <key>RunAtLoad</key><true/>
+    <key>AbandonProcessGroup</key><true/>
+    <key>StandardOutPath</key><string>$logs/autostart.log</string>
+    <key>StandardErrorPath</key><string>$logs/autostart.log</string>
+</dict>
+</plist>
+PLIST
+        launchctl bootout "gui/$(id -u)" "$agent" 2>/dev/null
+        launchctl bootstrap "gui/$(id -u)" "$agent" \
+            && echo "Clank will start whenever you log in to this computer." \
+            && echo "For a computer nobody sits at, turn on automatic login in System Settings," \
+            && echo "so that a power cut ends with Clank running again." ;;
+    off)
+        launchctl bootout "gui/$(id -u)" "$agent" 2>/dev/null
+        rm -f "$agent"
+        echo "Clank no longer starts by himself." ;;
+    status)
+        [ -f "$agent" ] && echo "Clank starts whenever you log in." || echo "Clank does not start by himself. Turn it on with: ./clank autostart on" ;;
+    *) echo "usage: ./clank autostart on | off | status"; exit 2 ;;
+    esac
+}
+
+case "${1:-help}" in
+    setup)
+        need_uv
+        echo "Installing what Clank's server is made of (a few minutes the first time)."
+        uv sync --quiet || { echo "That failed; the lines above say why."; exit 1; }
+        uv run --quiet python tools/clank_setup.py setup ;;
+    doctor|check) need_uv; uv run --quiet python tools/clank_setup.py doctor ;;
+    start) start ;;
+    stop) "$services" stop ;;
+    restart)
+        need_uv
+        # Refused if the new code or settings would not start, so that a
+        # mistake does not leave him down.
+        uv run --quiet python -m desk_display --check >/dev/null 2>"$logs/check.log" || {
+            echo "Not restarting: the server would not start as things stand."
+            tail -5 "$logs/check.log"; exit 1; }
+        "$services" stop server; start ;;
+    status)
+        "$services" status
+        if up "$base/"; then
+            [ "$(voice ready)" = "True" ] && echo "Clank: ready" || echo "Clank: NOT ready, waiting for $(voice waiting)"
+        fi ;;
+    logs) mkdir -p "$logs"; touch "$logs/server.log"; tail -n 40 -f "$logs/server.log" ;;
+    autostart) autostart "${2:-status}" ;;
+    *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' ;;
+esac

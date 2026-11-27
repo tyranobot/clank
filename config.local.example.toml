@@ -32,6 +32,38 @@
 # The Odds API key (the-odds-api.com), for the odds_* sources.
 # odds_api_key = "..."
 
+# Lets Clank find, read and edit the files you own in Google Drive. The address
+# of the Apps Script web app you deploy from tools/google-drive-bridge.gs.
+# Treat it like a password.
+# drive_bridge_url = "https://script.google.com/macros/s/.../exec"
+
+# A PIN for locking a group of dashboards on the displays (four digits, as
+# text), and a passphrase that lets Clank into them when said to him.
+# [locks]
+# pin = "0000"
+# passphrase = ["two ordinary words"]
+
+# Speech-to-text somewhere other than this computer's port 8011: any server
+# that speaks the OpenAI transcription API.
+# [voice.stt]
+# url = "http://127.0.0.1:8011/v1/audio/transcriptions"
+# model = "openai/whisper-large-v3-turbo"
+
+# The browser that draws dashboards so Clank can see his work. Needed only
+# when "google-chrome" is not a command on this computer, as on macOS: copy
+# the whole `command` list from [screen] in config.toml and replace its first
+# line with the browser's full path.
+# [screen]
+# command = [
+#     "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+#     "--headless=new", "--disable-gpu", "--enable-unsafe-swiftshader", "--hide-scrollbars",
+#     "--no-first-run", "--disable-background-networking", "--disable-component-update",
+#     "--disable-sync", "--disable-extensions",
+#     "--user-data-dir={profile}", "--window-size={width},{height}",
+#     "--force-device-scale-factor=2", "--timeout=8000",
+#     "--screenshot={output}", "{url}",
+# ]
+
 [sources.branches]
 # Folders to search for git repositories, and/or explicit repository paths.
 scan_dirs = ["~/code"]

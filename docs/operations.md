@@ -12,7 +12,19 @@ What has to be running, how to check it, and what has gone wrong before. The fir
 
 Text-to-speech and the wake phrase run inside the display server.
 
-`tools/dev/services.sh` does the first two properly:
+**`./clank` is the one command for a person** (`README.md` lists what it does):
+
+```
+./clank setup          # first time: install, settings file, hearing models, and a check of every part
+./clank start          # start what is down, from any state, and wait until Clank is ready
+./clank restart        # stop and start the server, refused if the new version would not start
+./clank doctor         # test each part as Clank uses it, and say how to mend what fails
+./clank autostart on   # macOS: start at login (a launchd agent that runs `./clank start` once)
+```
+
+`start` clears away a server that is there but answers nothing, which is what a crash can leave. It starts Whisper only when it is the local vLLM one (`~/vllm`, or `VLLM_HOME`); a speech-to-text server anywhere else is the person's to run. `setup` and `doctor` are `tools/clank_setup.py`: `setup` fetches the three hearing models (about 3 MB, sizes checked) and makes `config.local.toml` from the example. Starting at login is not the same as restarting after a crash: nothing brings the server back by itself while the computer stays up, because that would apply changed code with no person involved (see "Restarting, and who may").
+
+Underneath it, for development sessions, `tools/dev/services.sh` does the first two properly:
 
 ```
 tools/dev/services.sh status            # what is up, whether a restart is waiting, what is failing
@@ -26,7 +38,6 @@ It starts each one detached with a clean environment and appends to `.cache/logs
 - **No `CLAUDE*` variables.** A server started from inside a Claude Code session would pass that session's variables to Clank's own runs. (`voice.py` strips them as well.)
 - **The right `PATH`.** Clank's runs call whichever `claude` is first on the server's `PATH`, so it must include where Claude Code is installed (`~/.local/bin` for the native installer).
 
-None of it starts by itself after a reboot yet. Until that is built, run `tools/dev/services.sh start` after one.
 
 ## Restarting, and who may
 

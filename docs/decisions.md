@@ -37,7 +37,7 @@ Why things are the way they are. Read this before undoing a choice or re-trying 
 | Buttons that change outside services | Actions a source declares in the config, run only by a tap on a display. Clank may declare ones that reach the public internet; ones that reach this computer or the home network must be in `config.local.toml` | Clank can already send a stored key to any public address through a source's URL, so a public POST adds little; a POST into the home network (a lock, a router) is a new power, and stays a person's decision |
 | Alerts | Shown only: a mark, a banner, or the display switching when idle. Never spoken, and Clank never starts a conversation himself | The user's choice (23 November 2026): he speaks only when spoken to |
 | Which model answers | A fast model (Haiku) takes every request first with fewer tools and no way to change a file; it hands building, undo, notes and pressing inside apps to the full one (Opus), which then keeps that conversation | The user's choice (26 November 2026). The fast model decides, not a classifier: it has to read the request anyway, and keywords misroute mishearings. Handing the turn over, not spawning a helper, gives the full model the person's own words and the whole conversation. The weaker model is also the one reading email and web text, so it is the one that cannot write |
-| Auto-start | Thin per-OS installers (launchd, systemd, Task Scheduler), not yet written | The only OS-specific code the repository should hold |
+| Starting, and starting by itself | One command, `./clank`, sets up, starts from any state, checks and repairs. On macOS `./clank autostart on` adds a launchd agent that runs `./clank start` once at login. Nothing restarts a crashed server while the computer stays up | A person should never need to know which programs there are. Bringing a crashed server back automatically would load whatever code is on disk with no person and no check, which is what the Restart button exists to prevent. systemd and Task Scheduler are not written: launchd is the only one that could be tested |
 | Chart scales | The kit works out every chart's marks from a fixed list of clock and calendar steps, requires a label on every series and a unit or a `measure`, and refuses to draw without them. Callers say what the data is (`window`, `every`, `bars`, `range`), never how to mark it (2026-11-25) | The chart library chose odd marks and wrote dates its own way ("11/25/26"), numbers had no unit, and lines shared a chart with nothing saying which was which. Widgets built one at a time, least of all by voice, cannot be trusted to get this right |
 
 ## What was tried and did not work
@@ -66,7 +66,7 @@ Why things are the way they are. Read this before undoing a choice or re-trying 
 
 ## What is left
 
-1. **Auto-start** for the display server and Whisper after a reboot.
+1. **Starting at login on Linux and Windows.** `./clank autostart` is macOS only.
 2. **Listening while another app is in front.** Today the wake phrase only works while the display is on screen. The Android app would need a foreground service that keeps the microphone, and a way to come back ("Hey Clank, come back").
 3. **Opening a stream at the game itself.** `open_link` opens whatever a link leads to; which of the tablet's streaming apps accept a link straight to a live event is untested.
 4. **A better wake model.** Retrain with recordings of the people who actually use it; twenty repetitions each would help more than anything synthetic.

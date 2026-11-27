@@ -110,6 +110,7 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `dashboards/*.local.json` | Not tracked: what each layout's widgets keep, and what a person has put in them |
 | `models/hey-clank.onnx` | The wake phrase model |
 | `android/` | The Android app that wraps the display |
+| `clank`, `tools/clank_setup.py` | The one command a person runs: set up, start from any state, restart, check every part, start at login (`README.md`) |
 | `tools/dev/` | Helpers for development sessions (what the skills call) |
 | `tools/*.gs` | Google Apps Scripts the user deploys for calendar, mail and Drive |
 | `config.toml` | Tracked settings: server, sources, voice, Clank's prompt and tools |

@@ -17,7 +17,7 @@ The short version: **nothing Clank writes may grow without a limit that is writt
 | HomeKit pairing keys | `.cache/homekit.json` | Under 1 KB a device | Written only by `tools/homekit_pair.py`, run by a person; at most 8 devices (`MAX_DEVICES`) |
 | Copies fetched with a display's own values (a location, a stock symbol) | Memory only | Small | The most recent 100 that no display is watching; `MAX_VALUE_SLOTS` in `sources.py` |
 | Sources marked `persist` (APIs that charge) | `.cache/<source>.json` | Under 1 MB | One file per source, overwritten |
-| Server and speech-to-text logs | `.cache/logs/*.log` | Under 1 MB | Routine requests are not logged at all. A log over 10 MB is cut to its newest 1 MB, daily |
+| Server and speech-to-text logs, and what `./clank` writes at login and before a restart (`autostart.log`, `check.log`) | `.cache/logs/*.log` | Under 1 MB | Routine requests are not logged at all. A log over 10 MB is cut to its newest 1 MB, daily |
 | Wake phrase debug recordings | `.cache/logs/wake-*.wav` | None unless debugging | One 1 MB file per display, overwritten, and deleted after 2 days |
 | Save points for undo | `.cache/savepoints/` | 2 MB | The newest 30; `KEEP` in `savepoints.py` |
 | The load of this computer, for the Computer dashboard's charts | Memory only | Small | The last 60 samples and 240 half-minute averages (two hours); `RECENT_SAMPLES` and `HISTORY_POINTS` in `providers/computer.py` |
