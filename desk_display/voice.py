@@ -264,6 +264,10 @@ class VoiceSettings:
     tts_voice: str
     # 1 is the voice's natural pace; higher is faster.
     tts_speed: float
+    # The voice's character: semitones higher or lower, and how much of a
+    # metallic ring it has, 0 to 1 (see speech.py).
+    tts_pitch: float
+    tts_robot: float
     max_recording_bytes: int
 
 
@@ -359,7 +363,12 @@ class VoiceAssistant:
         self.pass_token = ""
         self.load_state()
         self.speaker = create_speaker(
-            settings.tts_engine, settings.tts_model_dir, settings.tts_voice, settings.tts_speed
+            settings.tts_engine,
+            settings.tts_model_dir,
+            settings.tts_voice,
+            settings.tts_speed,
+            settings.tts_pitch,
+            settings.tts_robot,
         )
 
     def load_state(self) -> None:

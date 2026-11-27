@@ -373,8 +373,14 @@ debug = false
 [voice.tts]
 engine = "pocket"
 model_dir = ".cache/kokoro"
-voice = "alba"
+voice = "charles"
 speed = 1.0
+# The voice's character, whatever the engine. `pitch` is semitones higher (or,
+# below zero, lower); it quickens the voice by the same measure. `robot`, from
+# 0 to 1, is how much of a metallic ring it has. Both at 0 leave the voice as
+# the engine made it.
+pitch = 2.0
+robot = 0.35
 
 # Lets Claude see the display. When a voice request starts, and again shortly
 # after any dashboard or client file changes, the dashboard on screen is drawn

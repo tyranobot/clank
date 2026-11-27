@@ -99,6 +99,8 @@ def parse_voice(table: dict, base: Path, config_path: Path) -> VoiceSettings:
         tts_model_dir=(base / tts["model_dir"]).expanduser().resolve(),
         tts_voice=tts["voice"],
         tts_speed=tts["speed"],
+        tts_pitch=float(tts.get("pitch", 0)),
+        tts_robot=float(tts.get("robot", 0)),
         max_recording_bytes=table["max_recording_bytes"],
     )
 

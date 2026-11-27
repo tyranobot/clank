@@ -81,6 +81,10 @@ Normal timings here: words heard about 3 seconds after the request ends, first s
 | Wake phrase features | `.cache/wake/melspectrogram.onnx`, `embedding_model.onnx` | openWakeWord's GitHub releases (v0.5.1) |
 | Speech detector | `.cache/wake/silero_vad.onnx` | sherpa-onnx's GitHub releases (`asr-models`) |
 
+## Clank's voice
+
+Under `[voice.tts]`: `voice` is one of the engine's built-in names (for Pocket TTS: alba, charles, paul, george, michael, peter_yearsley, stuart_bell, jean and others, all fetched with the model), `pitch` raises it in semitones and `robot` (0 to 1) adds a metallic ring. Restart to apply. After a change, `./clank start` must still end in "Clank is ready": his own voice saying so is what speech-to-text is tested on.
+
 ## Devices
 
 - Displays reach the server through `tailscale serve`, which supplies the HTTPS that browsers need for the microphone. The server itself listens on localhost only.

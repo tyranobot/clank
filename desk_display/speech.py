@@ -9,6 +9,12 @@
           Hugging Face cache, the first time it is used; model_dir is unused.
 
 Models load on first use, so the server starts quickly.
+
+Whatever the engine, the voice can then be given a character: `pitch` raises
+or lowers it (in semitones; it also quickens or slows by the same measure,
+as a record played faster does), and `robot`, from 0 to 1, lays a metallic
+ring over it, as of a voice from inside a small tin body. Both are plain
+arithmetic on the sound, so they work the same everywhere.
 """
 
 import io
@@ -93,10 +99,78 @@ class PocketSpeaker:
         return buffer.getvalue()
 
 
+# The widest change of pitch that still sounds like speech.
+MAX_PITCH = 6.0
+# The metallic ring: the voice again, a few thousandths of a second late,
+# several times over and fainter each time. That short a delay is heard as
+# a resonance, not an echo; two of different lengths keep it from humming
+# on one note.
+RING_DELAYS = (0.0031, 0.0047)
+RING_REPEATS = 5
+
+
+def in_character(wav: bytes, pitch: float, robot: float) -> bytes:
+    """A WAV file again, higher or lower by `pitch` semitones and with as
+    much of a metallic ring as `robot` (0 to 1) says."""
+    pitch = max(-MAX_PITCH, min(MAX_PITCH, pitch))
+    robot = max(0.0, min(1.0, robot))
+    if not pitch and not robot:
+        return wav
+    with wave.open(io.BytesIO(wav), "rb") as wav_file:
+        rate = wav_file.getframerate()
+        channels = wav_file.getnchannels()
+        samples = numpy.frombuffer(wav_file.readframes(wav_file.getnframes()), dtype=numpy.int16)
+    sound = samples.astype(numpy.float32) / INT16_PEAK
+    if channels > 1:
+        sound = sound.reshape(-1, channels).mean(axis=1)
+    if pitch and len(sound) > 1:
+        # Played faster, a sound is higher: read it at a quicker step.
+        step = 2 ** (pitch / 12)
+        places = numpy.arange(0, len(sound) - 1, step)
+        sound = numpy.interp(places, numpy.arange(len(sound)), sound).astype(numpy.float32)
+    if robot:
+        ring = numpy.zeros_like(sound)
+        for seconds in RING_DELAYS:
+            delay = max(1, int(seconds * rate))
+            for repeat in range(1, RING_REPEATS + 1):
+                late = delay * repeat
+                if late >= len(sound):
+                    break
+                ring[late:] += sound[:-late] * (0.7**repeat)
+        sound = sound * (1 - 0.35 * robot) + ring * (0.45 * robot)
+    # No louder than it came, and never past what the file can hold.
+    peak = float(numpy.abs(sound).max()) if len(sound) else 0.0
+    before = float(numpy.abs(samples).max()) / INT16_PEAK if len(samples) else 0.0
+    if peak > 0:
+        sound = sound * (min(before, 1.0) / peak)
+    buffer = io.BytesIO()
+    with wave.open(buffer, "wb") as wav_file:
+        wav_file.setnchannels(1)
+        wav_file.setsampwidth(2)
+        wav_file.setframerate(rate)
+        wav_file.writeframes((numpy.clip(sound, -1, 1) * INT16_PEAK).astype(numpy.int16).tobytes())
+    return buffer.getvalue()
+
+
+class CharacterSpeaker:
+    """Any engine's voice, given a character on its way out."""
+
+    def __init__(self, speaker, pitch: float, robot: float) -> None:
+        self.speaker = speaker
+        self.pitch = pitch
+        self.robot = robot
+
+    def speak(self, text: str) -> bytes:
+        return in_character(self.speaker.speak(text), self.pitch, self.robot)
+
+
 SPEAKERS = {"piper": PiperSpeaker, "kokoro": KokoroSpeaker, "pocket": PocketSpeaker}
 
 
-def create_speaker(engine: str, model_dir: Path, voice: str, speed: float):
+def create_speaker(
+    engine: str, model_dir: Path, voice: str, speed: float, pitch: float = 0, robot: float = 0
+):
     if engine not in SPEAKERS:
         raise ValueError(f"Unknown speech engine in config: {engine}")
-    return SPEAKERS[engine](model_dir, voice, speed)
+    speaker = SPEAKERS[engine](model_dir, voice, speed)
+    return CharacterSpeaker(speaker, pitch, robot) if pitch or robot else speaker
