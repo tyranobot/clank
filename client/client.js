@@ -1,3 +1,20 @@
+// On an iPhone or iPad the page is all there is, and a page can do one thing
+// with the device's other apps: go to an address. Each app answers to a
+// scheme of its own (nflx://), which opens it with no touch, and to its
+// ordinary web address, which opens the app only when a finger taps the link.
+// So the scheme is tried first, where one is known to work, and a button
+// with the web address is put on screen when the phone has not left.
+const ON_PHONE =
+  /iPhone|iPad|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+
+// What this device can do with its other apps: everything Clank's Android
+// app allows, what a phone's page can, or nothing.
+function shellKind() {
+  if (window.ClankShell) return "android";
+  return ON_PHONE ? "phone" : "";
+}
+
 // Thin client: keeps one iframe per dashboard in a swipeable strip. A page
 // (free-form HTML) is reloaded when its file changes; a layout (widget board)
 // is told to re-read its file so it can update in place.
@@ -1306,6 +1323,9 @@ function currentView() {
     height: Math.round(view?.height ?? window.innerHeight),
     // Whether his voice is off here, so that nothing is spoken.
     quiet: quiet ? "1" : "",
+    // What this device can do with its other apps, so that what is asked
+    // for here opens here.
+    shell: shellKind(),
   };
 }
 
@@ -1777,8 +1797,144 @@ fetch("/api/voice")
 // The answer when the installed app is older than the ability asked for.
 const OLD_SHELL = "update";
 
+// The apps Clank can name on a phone. A page cannot see which are installed.
+// `scheme` is given only where it is known to open the app; `hosts` are the
+// web addresses the app takes as its own; `search` is the path of its
+// results for a search, under either.
+const PHONE_APPS = [
+  { name: "Netflix", home: "https://www.netflix.com/", scheme: "nflx://www.netflix.com/", hosts: ["netflix.com"], search: "search?q=" },
+  { name: "YouTube", home: "https://www.youtube.com/", scheme: "youtube://www.youtube.com/", hosts: ["youtube.com", "youtu.be"], search: "results?search_query=" },
+  { name: "Spotify", home: "https://open.spotify.com/", scheme: "spotify://", hosts: ["open.spotify.com"], search: "search/" },
+  { name: "Maps", home: "https://maps.apple.com/", scheme: "maps://", hosts: ["maps.apple.com"], search: "?q=" },
+  { name: "Google Maps", home: "https://www.google.com/maps", hosts: ["google.com/maps", "maps.google.com"], search: "/search/?api=1&query=" },
+  { name: "Hulu", home: "https://www.hulu.com/", hosts: ["hulu.com"], search: "search?q=" },
+  { name: "Disney+", home: "https://www.disneyplus.com/", hosts: ["disneyplus.com"], search: "search?q=" },
+  { name: "Prime Video", home: "https://www.primevideo.com/", hosts: ["primevideo.com", "amazon.com/gp/video"], search: "search?phrase=" },
+  { name: "Max", home: "https://play.max.com/", hosts: ["max.com"], search: "search?q=" },
+  { name: "Peacock", home: "https://www.peacocktv.com/", hosts: ["peacocktv.com"] },
+  { name: "Paramount+", home: "https://www.paramountplus.com/", hosts: ["paramountplus.com"], search: "search/?q=" },
+  { name: "Apple TV", home: "https://tv.apple.com/", hosts: ["tv.apple.com"], search: "search?term=" },
+  { name: "YouTube TV", home: "https://tv.youtube.com/", hosts: ["tv.youtube.com"] },
+  { name: "ESPN", home: "https://www.espn.com/watch/", hosts: ["espn.com"] },
+  { name: "YouTube Music", home: "https://music.youtube.com/", hosts: ["music.youtube.com"], search: "search?q=" },
+  { name: "Apple Music", home: "https://music.apple.com/", hosts: ["music.apple.com"], search: "search?term=" },
+];
+
+function phoneApp(name) {
+  return PHONE_APPS.find((app) => app.name.toLowerCase() === String(name).toLowerCase());
+}
+
+// The apps that take this web address as their own, most particular first.
+function phoneAppsFor(url) {
+  let where;
+  try {
+    const parsed = new URL(url);
+    where = parsed.hostname.replace(/^www\./, "") + parsed.pathname;
+  } catch {
+    return [];
+  }
+  const host = where.split("/")[0];
+  return PHONE_APPS.filter((app) =>
+    app.hosts.some((own) => (own.includes("/") ? where.startsWith(own) : host === own || host.endsWith(`.${own}`))),
+  ).sort((a, b) => Math.max(...b.hosts.map((own) => own.length)) - Math.max(...a.hosts.map((own) => own.length)));
+}
+
+// The same place under the app's own scheme, where it has one.
+function inScheme(app, url) {
+  if (!app?.scheme) return "";
+  if (url === app.home) return app.scheme;
+  const parsed = new URL(url);
+  return app.scheme + (parsed.pathname + parsed.search).replace(/^\//, "");
+}
+
+const outside = document.getElementById("outside");
+const outsideLink = document.getElementById("outside-go");
+let outsideTimer = null;
+
+function hideOutside() {
+  clearTimeout(outsideTimer);
+  outside.hidden = true;
+}
+
+document.getElementById("outside-close").addEventListener("click", hideOutside);
+// A tap on it has done its work once the phone has gone to the app.
+outsideLink.addEventListener("click", () => setTimeout(hideOutside, 500));
+
+// Go to an address outside the display: by the app's scheme at once where
+// one is known, and otherwise, or when the phone is still here a moment
+// later, by a button a finger can tap. Answers true once the phone has left
+// for the app, and "tap" when the button is waiting.
+function openOnPhone(url, app) {
+  return new Promise((resolve) => {
+    const direct = inScheme(app, url);
+    const offer = () => {
+      document.getElementById("outside-name").textContent = app ? `Open ${app.name}` : "Open the link";
+      outsideLink.href = url;
+      outside.hidden = false;
+      clearTimeout(outsideTimer);
+      outsideTimer = setTimeout(hideOutside, 120000);
+      resolve("tap");
+    };
+    if (!direct) return offer();
+    const left = () => document.visibilityState === "hidden";
+    const gone = () => {
+      if (!left()) return;
+      clearTimeout(waiting);
+      document.removeEventListener("visibilitychange", gone);
+      resolve(true);
+    };
+    const waiting = setTimeout(() => {
+      document.removeEventListener("visibilitychange", gone);
+      if (left()) resolve(true);
+      else offer();
+    }, 2500);
+    document.addEventListener("visibilitychange", gone);
+    location.href = direct;
+  });
+}
+
+// What a phone's page does with a request from Clank about its other apps.
+async function answerOnPhone(message) {
+  if (message.action === "list_apps") return PHONE_APPS.map((app) => ({ name: app.name, package: app.name }));
+  if (message.action === "link_apps") return phoneAppsFor(String(message.url ?? "")).map((app) => app.name);
+  if (message.action === "open_app") {
+    const app = phoneApp(message.package);
+    return app ? openOnPhone(app.home, app) : false;
+  }
+  if (message.action === "open_link") {
+    const url = String(message.url ?? "");
+    if (!/^https:\/\//.test(url)) return false;
+    return openOnPhone(url, phoneApp(message.package) ?? phoneAppsFor(url)[0]);
+  }
+  if (message.action === "search_app") {
+    const app = phoneApp(message.package);
+    if (!app?.search) return false;
+    const home = app.home.replace(/\/$/, "");
+    const path = app.search.startsWith("/") || app.search.startsWith("?") ? app.search : `/${app.search}`;
+    return openOnPhone(home + path + encodeURIComponent(String(message.query ?? "")), app);
+  }
+  return null;
+}
+
+function sendShellAnswer(id, result) {
+  fetch("/api/shell/answer", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ id, result }),
+  }).catch(() => {});
+}
+
 function answerShell(message) {
   const shell = window.ClankShell;
+  if (!shell && ON_PHONE) {
+    answerOnPhone(message)
+      .catch((error) => {
+        reportProblem(`phone ${message.action} failed: ${error.message}`);
+        return null;
+      })
+      .then((result) => sendShellAnswer(message.id, result));
+    return;
+  }
   if (!shell) return;
   let result = null;
   try {
@@ -1796,11 +1952,7 @@ function answerShell(message) {
   } catch (error) {
     reportProblem(`shell ${message.action} failed: ${error.message}`);
   }
-  fetch("/api/shell/answer", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ id: message.id, result }),
-  }).catch(() => {});
+  sendShellAnswer(message.id, result);
 }
 
 // ---- Dimming after dark ----
@@ -2128,7 +2280,7 @@ setInterval(() => {
 
 function connect() {
   const scheme = location.protocol === "https:" ? "wss" : "ws";
-  const socket = new WebSocket(`${scheme}://${location.host}/ws`);
+  const socket = new WebSocket(`${scheme}://${location.host}/ws?shell=${shellKind()}`);
   liveSocket = socket;
   lastHeard = Date.now();
   socket.addEventListener("open", () => {

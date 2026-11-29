@@ -328,6 +328,25 @@ BRAIN_CHECK_SECONDS = 90
 GAVE_PASSPHRASE = "(The person gave their passphrase and said nothing else.)"
 # The name under which Claude's tools are handed `pass_token`.
 PASS_VARIABLE = "CLANK_PASS"
+# The address of the display the person is talking through, for the tools
+# that open that device's other apps.
+DEVICE_VARIABLE = "CLANK_DEVICE"
+# Said when the request before came from a phone and this one does not.
+LEFT_PHONE_NOTE = (
+    " This request did not come from the person's phone: they are at another display"
+    " now, and the tablet tools act on the tablet again."
+)
+# Said with every request that comes from a phone.
+PHONE_NOTE = (
+    " The person is talking to you through their phone, an iPhone, and not the tablet:"
+    " keep what you show fit for a small upright screen. The tablet tools act on the"
+    " phone here. open_link, open_app and search_app open the phone's own apps;"
+    " list_apps gives the apps you can name there, though it cannot tell which are"
+    " installed, and its names stand in for packages. Nothing can look or press"
+    " inside another app on a phone, so open the app as close to the thing as a link"
+    " gets and say in a few words what to tap; the phone leaves you when the app"
+    " opens, and come_back cannot bring it back."
+)
 
 
 class VoiceAssistant:
@@ -349,6 +368,10 @@ class VoiceAssistant:
         # The conversation in progress, for a display to show again after its
         # panel has been closed: [{heard, reply, at, typed}], oldest first.
         self.exchanges: list[dict] = []
+        # The display the request in hand came from: {client, shell}.
+        self.device: dict = {}
+        # Whether the request before this one came from a phone.
+        self.was_on_phone = False
         # Set by the server: rules that deny Claude's tools more than the
         # config does just now, and words for him about why (see locks.py).
         self.kept_out: Callable[[], tuple[list[str], str]] = lambda: ([], "")
@@ -505,6 +528,7 @@ class VoiceAssistant:
                     "env": {
                         "PYTHONPATH": str(project),
                         **({PASS_VARIABLE: self.pass_token} if self.let_in else {}),
+                        DEVICE_VARIABLE: str(self.device.get("client", "")),
                     },
                 }
         return servers
@@ -536,6 +560,10 @@ class VoiceAssistant:
                 " The person has turned your voice off on this display: your reply will"
                 " be read on screen, not heard."
             )
+        if self.device.get("shell") == "phone":
+            context += PHONE_NOTE
+        elif self.was_on_phone:
+            context += LEFT_PHONE_NOTE
         context += self.kept_out()[1]
         context += note
         # A new conversation starts with the notes kept from earlier ones.
@@ -677,6 +705,7 @@ class VoiceAssistant:
         named: re.Pattern | None = None,
         doubt: str = "",
         interrupted: bool = False,
+        device: dict | None = None,
     ) -> AsyncIterator[dict]:
         """The events of `turn`, with a "working" event whenever it has been quiet
         for a while. Closing this stream stops the turn, Claude included, so
@@ -686,7 +715,7 @@ class VoiceAssistant:
         async def run() -> None:
             try:
                 async for event in self.turn(
-                    recording, dashboard, must_hear, typed, quiet, named, doubt, interrupted
+                    recording, dashboard, must_hear, typed, quiet, named, doubt, interrupted, device
                 ):
                     events.put_nowait(event)
             finally:
@@ -716,6 +745,7 @@ class VoiceAssistant:
         named: re.Pattern | None = None,
         doubt: str = "",
         interrupted: bool = False,
+        device: dict | None = None,
     ) -> AsyncIterator[dict]:
         """Events for one exchange: transcript, text deltas, audio per sentence, done.
 
@@ -738,6 +768,8 @@ class VoiceAssistant:
         and words that only say to stop end the turn the same quiet way.
         """
         async with self.lock:
+            self.was_on_phone = self.device.get("shell") == "phone"
+            self.device = device or {}
             try:
                 if typed is not None:
                     heard = typed.strip()

@@ -53,6 +53,12 @@ Why things are the way they are. Read this before undoing a choice or re-trying 
 - **Keeping the project on the Desktop.** iCloud removed local copies of its files when the disk filled (`docs/operations.md`).
 - **Setting an alarm in Android's Clock app from the page.** A web page cannot.
 
+## The iPhone is a page, not an app (29 November 2026)
+
+The user asked for everything Clank does on the tablet to be there on their iPhone. On Android the extras come from an app with an accessibility service. iOS has no such thing: no app there may list the others, read another's screen, press in it or draw over it, so those parts cannot be had at any price. What an iPhone app could add over the page is a microphone and sound with no first touch, and opening an app's ordinary web links without a tap. It would need Xcode on the server computer and the user's Apple ID, and with a free Apple ID it has to be installed again from the computer every seven days. So the page was made to do what a page can: requests to open apps go to the device the person is talking through, and the phone's page opens them by scheme, or with a button to tap. The app is left for the user to decide on (see "What is left").
+
+Not yet seen on the real phone: all of this was tried with a desktop browser calling itself an iPhone, which cannot open another app. Which schemes open without a touch, and whether the Home Screen page listens with no touch once the microphone is allowed, want checking in the hand.
+
 ## Measured, so nobody has to guess
 
 - Wake phrase on the user's own recordings: four of five real attempts heard, no false wakes in 16 minutes of television, at `threshold = 0.5` with two looks in a row. Lowered to 0.3 on 2026-11-21 because the phrase was being missed on the tablet day to day; this has not been measured against television. The log now has a `nearly woke` line with the model's score whenever it was somewhat sure and did not wake, which is what to read before moving the threshold again.
@@ -77,6 +83,8 @@ Why things are the way they are. Read this before undoing a choice or re-trying 
 8. **Voice cloning** for Pocket TTS, which needs a Hugging Face login for gated weights.
 10. **A brain that is not Claude Code** (an idea kept for later, November 2026). Make the brain a pluggable part: keep `claude -p` as one, and add an "endpoint" brain, our own agent loop against any OpenAI-style address, with our own file tools and the same fence (no shell, nothing outside the folder, no `config.local.toml` or `.cache/`), using the same MCP tool servers. Then choose per request: quick commands to a small local model, building to whichever model is trusted with it. The plumbing is about a week; the cost is capability, since building a dashboard takes a long playbook, hundreds of lines of code and twenty-odd tool calls, and reading his own drawings needs a model that sees. First step: far enough to run a question, a small edit and a full build against one open model, and compare.
 9. **A README, a licence and installers** for macOS, Linux and Windows. The README must say that each person needs their own Claude login; sharing one subscription through the app is not allowed.
+
+11. **An iPhone app**, if the page is not enough: a thin wrapper like the Android one, for a microphone and sound with no first touch and for opening web links in their apps without a tap. Needs Xcode and an Apple ID; see the decision of 29 November 2026.
 
 ## Open questions for the user
 

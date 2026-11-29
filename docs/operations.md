@@ -91,6 +91,21 @@ Under `[voice.tts]`: `voice` is one of the engine's built-in names (for Pocket T
 - Behind `tailscale serve` the server sees each device's tailnet address. A new device must be added to `allowed_clients` in `config.local.toml`, then the server restarted; until then it is refused.
 - On the tablet the display runs in the Android app (`android/README.md`). In a browser everything works except opening other apps.
 
+### An iPhone
+
+There is no iPhone app; the phone uses the display's page, kept on the Home Screen so it opens full screen like one.
+
+1. Tailscale on the phone, signed in to the same account, and the phone's Tailscale address in `allowed_clients`.
+2. In Safari, open the display's `https://` address, then Share, **Add to Home Screen**. Open Clank from the icon from then on.
+3. Tap the talk button once and allow the microphone. To stop the phone asking again each time: Settings, Apps, Safari, Microphone, **Allow**.
+
+What is the same as the tablet: every dashboard, typing and talking to Clank, his voice, alarms and alerts while the page is open, locked groups, and opening apps (below). What differs, because iOS does not let a page or any app do it:
+
+- Clank cannot look or press inside another app on a phone, and no Clank button is drawn over one. He opens the app as near to the thing as a link gets and says what to tap.
+- An app opens by itself only where its scheme is in the page's table (Netflix, YouTube, Spotify and Apple Maps so far); for the rest a button appears and one tap opens it. Which apps he can name is that table, `PHONE_APPS` in `client/client.js`; he cannot see which are installed.
+- iOS may want one touch on the page after it is opened before it will listen for "Hey Clank" or play sound, and it stops both when the page is not in front. Alarms therefore ring on the phone only while Clank is open.
+- What is asked for on the phone opens on the phone; what is asked for on the tablet opens on the tablet.
+
 ## Connecting Spotify
 
 Needs Spotify Premium on the account that does step 1. Done once; the sign-in then lasts six months.

@@ -102,6 +102,10 @@ SHELL_ACTIONS = (
     "app_back",
 )
 SHELL_TIMEOUT_SECONDS = 8
+# What a display says it can do with the other apps on its device: "android"
+# inside Clank's Android app, "phone" for a page on an iPhone or iPad, which
+# can open apps and links and nothing more.
+SHELL_KINDS = ("android", "phone")
 # The tablet app's own service asks for requests like this: each ask waits up
 # to this long for one, and the service counts as there while it has asked
 # within the second figure.
@@ -200,6 +204,15 @@ def display_of(connection: Request | WebSocket) -> str | None:
     return found if found and DISPLAY_NAME.match(found) else None
 
 
+def device_of(connection: Request | WebSocket, shell: object) -> dict:
+    """The display a request came from, for Clank: its address, and what it
+    says it can do with its device's other apps."""
+    return {
+        "client": connection.client.host if connection.client else "",
+        "shell": shell if shell in SHELL_KINDS else "",
+    }
+
+
 class Hub:
     """The set of connected display clients."""
 
@@ -207,6 +220,18 @@ class Hub:
         self.clients: set[WebSocket] = set()
         # Which display each connection is, where it said.
         self.displays: dict[WebSocket, str | None] = {}
+        # Each connection's address, and what it can do with its device's
+        # other apps (one of SHELL_KINDS, or "").
+        self.shells: dict[WebSocket, tuple[str, str]] = {}
+
+    def phones(self, address: str) -> list[WebSocket]:
+        """The pages open on the phone at this address."""
+        return [client for client in self.clients if self.shells.get(client) == (address, "phone")]
+
+    async def send(self, clients: list[WebSocket], message: dict) -> None:
+        for client in clients:
+            with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+                await client.send_json(message)
 
     async def broadcast_each(self, make: Callable[[str | None], dict | None]) -> None:
         """Send every display its own message: `make` is given the display
@@ -1166,12 +1191,27 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         The app's service takes the request if it is there (it asks at
         /api/shell/next), because Android keeps it running while another app
         is in front. Otherwise the display's page does, which can open apps
-        but cannot see or press inside them."""
+        but cannot see or press inside them.
+
+        With `device`, the address of the display the person is talking
+        through: when that is a phone, its own page is asked, so that what
+        they ask for opens in their hand and not on the tablet. A phone can
+        open apps and links; no app on one may look or press inside another."""
         body = await read_json_body(request)
         action = body.get("action")
         if action not in SHELL_ACTIONS:
             return json_error("Unknown action", 400)
+        device = str(body.pop("device", "") or "")
         by_service = time.time() - courier["seen"] < COURIER_ALIVE_SECONDS
+        phones = hub.phones(device) if device else []
+        if phones and action.startswith("app_"):
+            return json_error(
+                "On a phone nothing can look or press inside another app. Open the app "
+                "or a link in it, and tell the person what to tap from there.",
+                503,
+            )
+        if phones:
+            by_service = False
         if action.startswith("app_") and not by_service:
             return json_error(
                 "Tapping inside apps is not on. On the tablet it is in Settings, under "
@@ -1183,8 +1223,15 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         shell_answers[ask_id] = answer
         if by_service:
             courier["asks"].put_nowait({"id": ask_id, **body})
+        elif phones:
+            await hub.send(phones, {"type": "shell", "id": ask_id, **body})
         else:
-            await hub.broadcast({"type": "shell", "id": ask_id, **body})
+            # Never a phone the person is not at: it would open things in a
+            # pocket.
+            others = [
+                client for client in hub.clients if hub.shells.get(client, ("", ""))[1] != "phone"
+            ]
+            await hub.send(others, {"type": "shell", "id": ask_id, **body})
         try:
             result = await asyncio.wait_for(answer, SHELL_TIMEOUT_SECONDS)
         except TimeoutError:
@@ -1285,7 +1332,9 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             dashboard = request.query_params.get("dashboard")
             # The display has Clank's voice turned off: nothing is spoken.
             quiet = request.query_params.get("quiet") == "1"
-            async for event in assistant.turn_with_notices(recording, dashboard, quiet=quiet):
+            async for event in assistant.turn_with_notices(
+                recording, dashboard, quiet=quiet, device=device_of(request, query.get("shell"))
+            ):
                 yield json.dumps(event) + "\n"
 
         return StreamingResponse(events(), media_type="application/x-ndjson", headers=NO_CACHE)
@@ -1326,7 +1375,9 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             dashboard = None
 
         async def events():
-            async for event in assistant.turn_with_notices(b"", dashboard, typed=text):
+            async for event in assistant.turn_with_notices(
+                b"", dashboard, typed=text, device=device_of(request, body.get("shell"))
+            ):
                 yield json.dumps(event) + "\n"
 
         return StreamingResponse(events(), media_type="application/x-ndjson", headers=NO_CACHE)
@@ -1476,6 +1527,11 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         display = display_of(websocket)
         hub.clients.add(websocket)
         hub.displays[websocket] = display
+        shell = websocket.query_params.get("shell", "")
+        hub.shells[websocket] = (
+            websocket.client.host if websocket.client else "unknown",
+            shell if shell in SHELL_KINDS else "",
+        )
         try:
             await websocket.send_json(dashboards_message(display))
             await websocket.send_json({"type": "alarms", "alarms": alarm_clock.describe()})
@@ -1488,6 +1544,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         finally:
             hub.clients.discard(websocket)
             hub.displays.pop(websocket, None)
+            hub.shells.pop(websocket, None)
 
     async def listen(websocket: WebSocket) -> None:
         """A display's open microphone. Sound arrives as binary messages
@@ -1582,6 +1639,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                 # Words overheard after a reply are never taken on trust.
                 doubt=UNSURE_NOTE if woken else FOLLOW_NOTE if followed else "",
                 interrupted=interrupted,
+                device=device_of(websocket, view.get("shell")),
             ):
                 await websocket.send_json(event)
                 if event["type"] == "nothing":

@@ -78,6 +78,8 @@ The server only listens on the computer itself. Other devices reach it through T
 
 In a browser everything works except opening the tablet's other apps. For that, and for a microphone that listens without a first touch, there is an Android app: `android/README.md`.
 
+An iPhone or iPad uses the page: open it in Safari, then Share, **Add to Home Screen**. There Clank can open apps for you, though not look or press inside them, which iOS allows nobody. `docs/operations.md` has the steps and the differences.
+
 ## Making it yours
 
 Everything personal goes in `config.local.toml`, which git never sees. `config.local.example.toml` lists what can go there, each with a line on where to get it:

@@ -1,14 +1,17 @@
 """Tools for using the other apps on the display's tablet, served over MCP on stdio.
 
-They work only where the display runs inside Clank's Android app (android/),
+They work fully where the display runs inside Clank's Android app (android/),
 which can do what a web page in a browser cannot: see which apps are installed
 and open them. Each tool asks the running display server, which asks the
-tablet and waits for its answer.
+tablet and waits for its answer. When the person is talking through a phone,
+its page is asked instead: it can open apps and links there and nothing more
+(see "The tablet's other apps" in docs/architecture.md).
 
 Run by hand: python -m desk_display.tablet_tools --config config.toml
 """
 
 import argparse
+import os
 import time
 from pathlib import Path
 
@@ -24,6 +27,8 @@ SETTLE_SECONDS = 1.5
 MAX_WAIT_SECONDS = 5
 # Clank's own Android app, which opening brings the display back to the front.
 OWN_PACKAGE = "dev.clank.shell"
+# The address of the display the request came from (see voice.py).
+DEVICE = os.environ.get("CLANK_DEVICE", "")
 INSTRUCTIONS = """\
 These open other apps on the tablet the display runs on. Opening one puts it
 in front of the display, and you cannot be heard again until the person comes
@@ -111,6 +116,14 @@ service the person watches a show on, when they have said, belongs there
 too."""
 
 
+# What a phone answers when it would not open something without a touch.
+TAP = "tap"
+ON_SCREEN = (
+    "The phone would not open it without a touch, so a button for it is on the "
+    "screen. Tell the person to tap it."
+)
+
+
 class TabletError(ToolError):
     """The tablet could not do what was asked; the message is fit to say aloud."""
 
@@ -121,7 +134,11 @@ def create_server(base_url: str) -> MCPServer:
     def ask(action: str, **details: object) -> object:
         try:
             response = httpx.post(
-                base_url + "/api/shell", json={"action": action, **details}, timeout=TIMEOUT_SECONDS
+                base_url + "/api/shell",
+                # Which display the person is talking through, so that a
+                # phone's own apps are the ones opened when they are at it.
+                json={"action": action, "device": DEVICE, **details},
+                timeout=TIMEOUT_SECONDS,
             )
             answer = response.json()
         except (httpx.HTTPError, ValueError):
@@ -144,9 +161,10 @@ def create_server(base_url: str) -> MCPServer:
     @server.tool()
     def open_app(package: str) -> str:
         """Open an installed app, by the package name from list_apps."""
-        if not ask("open_app", package=package):
+        opened = ask("open_app", package=package)
+        if not opened:
             raise TabletError("That app is not installed on the tablet.")
-        return "Opened. It is in front of the display now."
+        return ON_SCREEN if opened == TAP else "Opened. It is in front of the display now."
 
     @server.tool()
     def open_link(url: str, package: str = "") -> str:
@@ -156,7 +174,10 @@ def create_server(base_url: str) -> MCPServer:
         chooses. Only http and https links."""
         if not url.startswith(("https://", "http://")):
             raise TabletError("Only web links can be opened.")
-        if not ask("open_link", url=url, package=package):
+        opened = ask("open_link", url=url, package=package)
+        if opened == TAP:
+            return ON_SCREEN
+        if not opened:
             if package:
                 raise TabletError("That app does not take that link. Try link_apps on it.")
             raise TabletError("Nothing on the tablet could open that link.")
@@ -175,8 +196,11 @@ def create_server(base_url: str) -> MCPServer:
     def search_app(package: str, query: str) -> str:
         """Open an app on its own search results for a name: a show, a film,
         a team. For when no link to the thing itself can be found."""
-        if not ask("search_app", package=package, query=query[:200]):
+        opened = ask("search_app", package=package, query=query[:200])
+        if not opened:
             raise TabletError("That app cannot be opened on a search. Use open_app.")
+        if opened == TAP:
+            return ON_SCREEN
         return "Opened on its search results. It is in front of the display now."
 
     @server.tool()

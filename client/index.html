@@ -45,6 +45,15 @@
     </button>
   </div>
 
+  <!-- On a phone, something Clank is opening in another app that the phone
+       would not open without a touch: a tap on it goes there. -->
+  <div id="outside" role="status" hidden>
+    <a id="outside-go" target="_blank" rel="noopener"><span id="outside-name"></span><span id="outside-hint">Tap to open</span></a>
+    <button type="button" id="outside-close" aria-label="Dismiss">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12 M18 6L6 18"/></svg>
+    </button>
+  </div>
+
   <!-- After dark the display dims: a veil over everything but a ringing alarm. -->
   <div id="veil" hidden></div>
 
