@@ -59,6 +59,10 @@ The user asked for everything Clank does on the tablet to be there on their iPho
 
 Not yet seen on the real phone: all of this was tried with a desktop browser calling itself an iPhone, which cannot open another app. Which schemes open without a touch, and whether the Home Screen page listens with no touch once the microphone is allowed, want checking in the hand.
 
+## Eye tracking was tried and dropped (30 November 2026)
+
+The user asked whether they could navigate by looking at things. A trial page ran MediaPipe's face landmarker on the tablet's front camera and fitted where the eyes were to places on the screen. The tablet was fast enough (35 looks a second on its graphics chip). Straight after calibrating it missed by 1.5 cm left to right and picked the right third of the screen 8 times in 9. Once the person shifted in their seat it missed by 4.5 cm, picked the right third 2 times in 9 and put places out of order, and one look at the middle did not mend it. Up and down was poor throughout, and a glance past the edge with the eyes alone could not be told from reading. Only the way the head faces was dependable (57 degrees turned away against 0.1 of jitter, with no calibration). The user wanted nothing built on that, so the page and the library were removed.
+
 ## Measured, so nobody has to guess
 
 - Wake phrase on the user's own recordings: four of five real attempts heard, no false wakes in 16 minutes of television, at `threshold = 0.5` with two looks in a row. Lowered to 0.3 on 2026-11-21 because the phrase was being missed on the tablet day to day; this has not been measured against television. The log now has a `nearly woke` line with the model's score whenever it was somewhat sure and did not wake, which is what to read before moving the threshold again.
