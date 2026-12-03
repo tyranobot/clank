@@ -101,7 +101,7 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `desk_display/locks.py` | Groups of dashboards locked with a PIN: what is locked, which displays have one open, and the passphrase that lets Clank in |
 | `desk_display/spotify.py` | The Spotify account: its sign-in, what is playing, and control of it |
 | `desk_display/*_tools.py` | Clank's tools, each an MCP server started per request: `workshop` (building), `calendar`, `drive`, `alarms`, `tablet` (other apps), `spotify` |
-| `client/index.html`, `client.js`, `client.css` | The shell: frames, dock, talk button, voice on and off, hands-free, conversation panel, alarm screen |
+| `client/index.html`, `client.js`, `client.css` | The shell: frames, dock, talk button, voice and hearing on and off, hands-free, conversation panel, alarm screen |
 | `client/board.html`, `board.js`, `board.css` | The widget board: grid, edit mode, settings forms |
 | `client/widgets/*.js` | Widget types, loaded automatically |
 | `client/dashboard.js`, `dashboard.css`, `palette.css`, `type.css` | Shared helpers, base styles, every colour, the typeface |

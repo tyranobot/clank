@@ -910,6 +910,7 @@ function stopClank() {
   if (!turnComplete) endWorking(false);
   turnComplete = true;
   setVoiceState("idle");
+  settleEar();
   lingerThenClose();
 }
 
@@ -1024,7 +1025,7 @@ document.getElementById("answer-close").addEventListener("click", closePanel);
 // "playback" ("AudioSession category is not compatible with audio capture").
 function setAudioSession(type) {
   if (!navigator.audioSession) return;
-  navigator.audioSession.type = type === "playback" && (ear || earWanted) ? "play-and-record" : type;
+  navigator.audioSession.type = type === "playback" && (ear || hearing()) ? "play-and-record" : type;
 }
 
 // A moment of silence as a WAV file, used to start the speaker from a touch.
@@ -1538,12 +1539,88 @@ compose.addEventListener("submit", (event) => {
 // request on a new device is a tapped one; from then on listening starts by
 // itself whenever the page opens.
 
-// The server offers hands-free listening.
+// The server offers hands-free listening, and the phrase it listens for.
 let earWanted = false;
+let wakePhrase = "";
 // The open microphone: { socket, context, stream }.
 let ear = null;
 let earOpening = false;
 let earRetryMs = 1000;
+
+// ---- His hearing, on or off ----
+//
+// A button in the dock shuts this display's microphone, and opens it again.
+// Shut, nothing in the room reaches the server and the wake phrase does
+// nothing here. A tap on Clank's button still works: it opens the microphone
+// for that one request and lets it go when the request has been said. The
+// choice is kept on the display, like the one about his voice.
+
+const EARS_KEY = "desk-display.ears-off";
+const earsButton = document.getElementById("ears");
+let earsOff = false;
+try {
+  earsOff = localStorage.getItem(EARS_KEY) === "1";
+} catch {
+  // Storage can be unavailable (private window); he simply listens.
+}
+
+// This display is to listen for the wake phrase.
+function hearing() {
+  return earWanted && !earsOff;
+}
+
+function showEars() {
+  earsButton.setAttribute("aria-pressed", String(!earsOff));
+  earsButton.setAttribute("aria-label", earsOff ? "Clank is not listening. Turn his hearing on" : "Clank is listening. Turn his hearing off");
+}
+
+// Let the microphone go at once. A request that came through it may still be
+// being answered, and its events come back along the same connection, so
+// that stays until he has finished: closing it would stop his work.
+function shutEar() {
+  if (!ear || ear.spent) return;
+  ear.spent = true;
+  ear.stream.getTracks().forEach((track) => track.stop());
+  ear.context.close().catch(() => {});
+  showArmed();
+  // He was waiting to be told something through it: there will be nothing.
+  if (earOpen() && talkButton.dataset.state === "listening" && recorder?.state !== "recording") {
+    earSend({ type: "cancel" });
+    handleEarEvent({ type: "nothing" });
+  }
+  settleEar();
+}
+
+// Close what is left of a microphone that was let go, once nothing is coming
+// back along it, and open a new one if his hearing was turned on again.
+function settleEar() {
+  if (!ear?.spent || !turnComplete || talkButton.dataset.state !== "idle") return;
+  closeEar();
+  if (hearing()) openEar();
+  else setAudioSession("playback");
+}
+
+earsButton.addEventListener("click", () => {
+  earsOff = !earsOff;
+  showEars();
+  try {
+    localStorage.setItem(EARS_KEY, earsOff ? "1" : "");
+  } catch {
+    // Kept until the page is closed, then.
+  }
+  if (earsOff) {
+    shutEar();
+    showNotice("Clank is not listening. Tap his button to talk.");
+    lingerThenClose();
+  } else {
+    settleEar();
+    // The touch on the button lets the browser ask about the microphone.
+    openEar(true);
+    showNotice(`Clank is listening${wakePhrase ? ` for "${wakePhrase}"` : ""}.`);
+    lingerThenClose();
+  }
+  showReady();
+});
 
 function earOpen() {
   return ear?.socket.readyState === WebSocket.OPEN;
@@ -1580,7 +1657,7 @@ let microphone = "";
 function notReady(toTalk = true) {
   if (!connected) return "this display is not connected to the server";
   if (!serverReady) return serverWaiting.join(", and ") || "he is starting";
-  if (toTalk && earWanted && window.AudioWorkletNode && !earOpen()) {
+  if (toTalk && hearing() && window.AudioWorkletNode && !earOpen()) {
     if (microphone === "denied") return "this display is not allowed to use the microphone";
     if (microphone === "prompt") return "allow the microphone when asked, then tap again";
     return "the microphone is connecting";
@@ -1629,7 +1706,7 @@ function closeEar() {
 }
 
 async function openEar(fromTap = false) {
-  if (ear || earOpening || !earWanted || !window.AudioWorkletNode) return;
+  if (ear || earOpening || !hearing() || !window.AudioWorkletNode) return;
   earOpening = true;
   try {
     // Never the cause of a permission prompt, unless a tap asked: that
@@ -1662,7 +1739,7 @@ async function openEar(fromTap = false) {
     const socket = new WebSocket(`${scheme}://${location.host}/ws/listen`);
     ear = { socket, context, stream };
     pieces.port.onmessage = (event) => {
-      if (socket.readyState === WebSocket.OPEN) socket.send(event.data);
+      if (socket.readyState === WebSocket.OPEN && !ear?.spent) socket.send(event.data);
     };
     context.addEventListener("statechange", showArmed);
     socket.addEventListener("open", () => {
@@ -1735,6 +1812,7 @@ function handleEarEvent(event) {
     setVoiceState("idle");
     if (panelLog.childElementCount) lingerThenClose(true);
     else closePanel();
+    settleEar();
   } else if (event.type === "heard") {
     beginTurn();
     setVoiceState("thinking");
@@ -1747,6 +1825,9 @@ function handleEarEvent(event) {
 // Once a reply has been heard out: listen for the answer if Clank asked
 // something, otherwise for the wake phrase again.
 function afterReply() {
+  // His hearing was turned off while he answered: the microphone is long
+  // gone, and now so is the connection.
+  if (ear?.spent) return settleEar();
   if (!earOpen()) return;
   // A typed exchange stays silent: an answer to his question is typed too.
   if (replyLine?.textContent.trim().endsWith("?") && !typing()) {
@@ -1763,7 +1844,7 @@ function afterReply() {
 // A page that was hidden may have had its microphone taken away.
 document.addEventListener("visibilitychange", () => {
   if (document.visibilityState !== "visible") return;
-  ear?.context.resume().catch(() => {});
+  if (!ear?.spent) ear?.context.resume().catch(() => {});
   openEar();
 });
 
@@ -1778,6 +1859,10 @@ fetch("/api/voice")
     talkButton.hidden = !voice.enabled;
     voiceButton.hidden = !voice.enabled;
     earWanted = Boolean(voice.wake);
+    wakePhrase = String(voice.wake_phrase ?? "");
+    // The button for his hearing, wherever there is hearing to turn off.
+    earsButton.hidden = !(voice.enabled && earWanted && window.AudioWorkletNode);
+    showEars();
     takeVoiceReady(voice);
     if (voice.wake_phrase) talkButton.setAttribute("aria-label", `Talk to Clank, or say "${voice.wake_phrase}"`);
     openEar();

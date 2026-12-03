@@ -170,7 +170,7 @@ body {
     --dock-side: 16px;
   }
 
-  #dock:has(#stop:not([hidden])) :is(#type, #voice, #restart, #working-text) {
+  #dock:has(#stop:not([hidden])) :is(#type, #voice, #ears, #restart, #working-text) {
     display: none;
   }
 
@@ -975,7 +975,8 @@ body {
 
 #talk,
 #type,
-#voice {
+#voice,
+#ears {
   position: relative;
   display: grid;
   place-items: center;
@@ -1000,7 +1001,8 @@ body {
 /* A larger invisible area around the button so it is easy to hit. */
 #talk::before,
 #type::before,
-#voice::before {
+#voice::before,
+#ears::before {
   content: "";
   position: absolute;
   inset: -10px;
@@ -1008,7 +1010,8 @@ body {
 
 #talk:active,
 #type:active,
-#voice:active {
+#voice:active,
+#ears:active {
   transform: scale(0.92);
 }
 
@@ -1018,23 +1021,24 @@ body {
   color: var(--muted);
 }
 
-/* His voice: quiet like the conversation button while it is on, and plainly
-   marked while it is off. */
-#voice {
+/* His voice and his hearing: quiet like the conversation button while they
+   are on, and plainly marked while they are off. */
+#voice,
+#ears {
   border-color: var(--line);
   color: var(--muted);
 }
 
-#voice .off,
-#voice[aria-pressed="false"] .on {
+:is(#voice, #ears) .off,
+:is(#voice, #ears)[aria-pressed="false"] .on {
   display: none;
 }
 
-#voice[aria-pressed="false"] .off {
+:is(#voice, #ears)[aria-pressed="false"] .off {
   display: block;
 }
 
-#voice[aria-pressed="false"] {
+:is(#voice, #ears)[aria-pressed="false"] {
   border-color: color-mix(in srgb, var(--peach) 60%, transparent);
   color: var(--peach);
 }
@@ -1101,7 +1105,8 @@ body {
 
 #talk svg,
 #type svg,
-#voice svg {
+#voice svg,
+#ears svg {
   width: 17px;
   height: 17px;
   fill: none;

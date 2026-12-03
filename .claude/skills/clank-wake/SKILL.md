@@ -14,7 +14,7 @@ tools/dev/services.sh status
 grep -E 'ws/listen|wake phrase|woke, but|reports:' .cache/logs/server.log | tail -20
 ```
 
-- No recent `/ws/listen` connection from the tablet's address: the page has not opened its microphone. Look for `hands-free listening could not start` among the problems reported. On screen, the talk button shows a steady ring when listening is on.
+- No recent `/ws/listen` connection from the tablet's address: the page has not opened its microphone. First see whether his hearing was turned off there: the microphone button in the dock, crossed out while it is off. Look for `hands-free listening could not start` among the problems reported. On screen, the talk button shows a steady ring when listening is on.
 - `nearly woke, as sure as 0.34 of the 0.30 needed` lines show how sure the model was when it did not wake (one look over the threshold is not enough; two in a row are). Real attempts that score just under the threshold say to lower it; attempts that score near zero say the model does not know the voice, and only retraining helps.
 - `wake phrase heard` lines mean detection works and the trouble is later.
 - `wake was strong (peak 0.99, 10 sure looks)` or `wake was weak (...)` says how sure the model was of a wake once the request ended. A strong wake stands whatever the words were; a weak one needs words that sound like the phrase (`WAKE_SOUNDS` in `desk_display/server.py`). Real attempts are nearly always strong, so a run of weak ones points at the room or the microphone.

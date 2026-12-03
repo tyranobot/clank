@@ -27,7 +27,7 @@ cd ~/clank
 
 `./clank setup` installs what the server is made of, makes your own settings file (`config.local.toml`), fetches three small models that hear the wake phrase, and checks every part. Anything missing is marked `FIX` with the next thing to do. Fix it and run setup again; it is safe to run as often as you like.
 
-`./clank start` starts everything and waits until Clank has tested his voice, his hearing and his thinking. Then open the address it prints, in a browser on the same computer. Tap the button with Clank's face and talk, or use the keyboard button to type.
+`./clank start` starts everything and waits until Clank has tested his voice, his hearing and his thinking. Then open the address it prints, in a browser on the same computer. Tap the button with Clank's face and talk, or use the keyboard button to type. The microphone button beside it turns his hearing off on that display, so that nothing is heard until you tap his face, and on again.
 
 On macOS, keep the folder out of Desktop and Documents if they sync to iCloud: files that exist only in the cloud read as empty, and Clank breaks in confusing ways.
 
