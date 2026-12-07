@@ -49,7 +49,7 @@ Development sessions also have project skills in `.claude/skills/`: `clank-servi
 - Colours come only from `client/palette.css`: palette names (`var(--mauve)`) or roles (`var(--accent)`, `var(--surface)`, `var(--muted)`, `var(--text)`, `var(--line)`). Never a literal colour; the four flavours depend on it.
 - Words a person reads on a display, and what Clank says, are spelled the American way (color, center, canceled). Names in code (`colour`, `paletteColour`) stay as they are.
 - No emoji anywhere in the interface. Widgets are built from the kit (`client/kit.js`): rolling numbers, sparklines, charts, maps, Lucide icons, a glow for events. A graph a finger can read (the kit's `chart()`) is always preferred to one that only shows. The playbook says when to use what.
-- The display loads no code from another site. Libraries and fonts live in `client/vendor/`, with their licences. What cannot be kept here (map tiles, a team's badge, a story's picture) is fetched as data to show.
+- The display loads no code from another site. Libraries and fonts live in `client/vendor/`, with their licences. What cannot be kept here (map tiles, a team's badge, a story's picture) is fetched as data to show, by the display or, where it cannot, by the server for it.
 - Never put fetched text into `innerHTML`. Build with `element(tag, className, text)`.
 - Comments and docstrings say what the code is for in plain words, as the existing ones do. Match the file you are in.
 - Python is formatted and checked with ruff (`uv run ruff format desk_display tools/dev`, `uv run ruff check desk_display tools/dev`).
@@ -93,6 +93,7 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `desk_display/sources.py`, `providers/` | The source cache, and one module per source type |
 | `desk_display/dashboards.py` | Listing, validating, saving and trashing dashboards |
 | `desk_display/screen.py` | The picture and report of the screen that Clank reads |
+| `desk_display/relay.py` | Map tiles and pictures fetched for a display that cannot reach the internet itself |
 | `desk_display/alarms.py` | Alarms and timers |
 | `desk_display/alerts.py` | Alerts: watching what the layouts ask to be told about, and raising it on the displays |
 | `desk_display/savepoints.py` | Copies taken as each request starts, for undo |

@@ -17,7 +17,7 @@
 // so the display depends on no other site: NumberFlow (rolling numbers), uPlot
 // (charts), MapLibre (maps), Lucide (icons) and the Inter typeface. The one
 // thing fetched from elsewhere is the map itself, which nobody can keep a copy
-// of: see MAP_TILES. docs/clank-playbook.md says when to use what.
+// of: see MAP_SITE. docs/clank-playbook.md says when to use what.
 
 const SVG_SPACE = "http://www.w3.org/2000/svg";
 const FLASH_MS = 1400;
@@ -95,13 +95,47 @@ function faint(colour, strength = 0.16) {
 // tiles of OpenStreetMap (free, and no key). It was chosen by timing it on the
 // tablet: it holds the screen's full 90 frames a second while the map moves,
 // where a 3D globe engine (Cesium) managed about 30.
-const MAP_TILES = "https://tiles.openfreemap.org/planet";
-const MAP_LETTERS = "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf";
+const MAP_SITE = "https://tiles.openfreemap.org/";
+// The same things through the server, for a display that can reach it but
+// not the map's own site (desk_display/relay.py).
+const MAP_RELAY = `${location.origin}/api/tiles/`;
+const MAP_SITE_WAIT_MS = 3000;
 // A map on a dashboard that has been out of view this long is let go, and
 // made again when the dashboard comes back: each one holds a drawing surface
 // on the graphics chip, and a tablet has only so many.
 const MAP_LET_GO_MS = 30000;
 const MARK_SHAPES = ["dot", "arrow", "square", "triangle"];
+
+// Where this display gets the map from: the map's own site when it answers,
+// which is quickest, and otherwise the server, which fetches it for us.
+// Found out once for each page.
+let mapWay = null;
+function findMapWay() {
+  mapWay ??= (async () => {
+    try {
+      const reply = await fetch(`${MAP_SITE}planet`, { signal: AbortSignal.timeout(MAP_SITE_WAIT_MS), credentials: "omit", referrerPolicy: "no-referrer" });
+      if (reply.ok) return { land: { type: "vector", url: `${MAP_SITE}planet` }, letters: `${MAP_SITE}fonts/{fontstack}/{range}.pbf` };
+    } catch {
+      // No answer from the site: through the server, then.
+    }
+    const reply = await fetch(`${MAP_RELAY}planet`);
+    if (!reply.ok) throw new Error("The map could not be reached");
+    const sheet = await reply.json();
+    return {
+      land: {
+        type: "vector",
+        tiles: sheet.tiles.map((address) => address.replace(MAP_SITE, MAP_RELAY)),
+        minzoom: sheet.minzoom,
+        maxzoom: sheet.maxzoom,
+        attribution: sheet.attribution,
+      },
+      letters: `${MAP_RELAY}fonts/{fontstack}/{range}.pbf`,
+    };
+  })();
+  // A page that found neither tries again the next time a map is wanted.
+  mapWay.catch(() => (mapWay = null));
+  return mapWay;
+}
 
 let mapLibrary = null;
 function loadMapLibrary() {
@@ -131,7 +165,7 @@ function blend(from, into, share) {
 // With `streets`, the roads are drawn brighter, the smaller streets appear a
 // zoom sooner, roads carry their numbers (I-376) and, close in, their names,
 // and neighbourhoods and landmarks are named as the map comes closer.
-function mapStyle(streets = false) {
+function mapStyle(way, streets = false) {
   const base = paletteColour("base");
   const text = paletteColour("text");
   const blue = paletteColour("blue");
@@ -142,9 +176,9 @@ function mapStyle(streets = false) {
   const names = { "text-color": paletteColour("subtext0"), "text-halo-color": base, "text-halo-width": 1.2 };
   return {
     version: 8,
-    glyphs: MAP_LETTERS,
+    glyphs: way.letters,
     sources: {
-      land: { type: "vector", url: MAP_TILES },
+      land: way.land,
       lines: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
       marks: { type: "geojson", data: { type: "FeatureCollection", features: [] } },
     },
@@ -880,12 +914,12 @@ function widgetKit(tile) {
     if (held.map || held.building || !isOnScreen() || !held.node.clientWidth || !held.node.clientHeight) return;
     held.building = true;
     try {
-      const library = await loadMapLibrary();
+      const [library, way] = await Promise.all([loadMapLibrary(), findMapWay()]);
       if (!isOnScreen() || !held.node.isConnected) return;
       const moves = held.wanted.moves === true;
       const made = new library.Map({
         container: held.node,
-        style: mapStyle(held.wanted.streets === true),
+        style: mapStyle(way, held.wanted.streets === true),
         interactive: moves,
         attributionControl: false,
         dragRotate: false,

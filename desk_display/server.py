@@ -60,6 +60,7 @@ from desk_display.dashboards import (
 from desk_display.locks import LOCKS_FILE, Locks, passphrase_pattern
 from desk_display.providers import PROVIDERS
 from desk_display.providers.web import run_declared
+from desk_display.relay import Fetched, Relay, RelayError
 from desk_display.screen import Screen, View, clamp_side
 from desk_display.sources import FetchContext, SourceCache, SourceError
 from desk_display.sun import is_night
@@ -351,6 +352,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         FetchContext(client=http_client, variables=settings.variables),
         settings.cache_dir,
     )
+
+    relay = Relay(http_client)
 
     # Spotify sends a sign-in back to an address on this computer itself,
     # which it allows over plain http and which no other device can reach.
@@ -1423,6 +1426,35 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         asyncio.get_running_loop().call_later(RESTART_DELAY_SECONDS, replace_process)
         return JSONResponse({"ok": True}, headers=NO_CACHE)
 
+    def relayed(fetched: Fetched) -> Response:
+        """What was fetched for a display, as something to show and nothing
+        else: opened by itself it may run nothing and reach nothing."""
+        return Response(
+            fetched.body,
+            media_type=fetched.kind,
+            headers={
+                "Cache-Control": f"private, max-age={fetched.seconds}",
+                "X-Content-Type-Options": "nosniff",
+                "Content-Security-Policy": "sandbox; default-src 'none'",
+            },
+        )
+
+    async def relay_tile(request: Request) -> Response:
+        """A part of the map, fetched for a display that cannot reach the
+        map's own site (see relay.py)."""
+        try:
+            return relayed(await relay.tile(request.path_params["path"]))
+        except RelayError as error:
+            return json_error(str(error), error.status)
+
+    async def relay_picture(request: Request) -> Response:
+        """A picture from another site, by its address in `u`, fetched for a
+        display that could not fetch it itself."""
+        try:
+            return relayed(await relay.picture(request.query_params.get("u", "")))
+        except RelayError as error:
+            return json_error(str(error), error.status)
+
     async def wait(request: Request) -> Response:
         """Answers after the asked-for pause. A page being photographed loads
         this as a resource so that it is not "finished loading", and so not
@@ -1937,6 +1969,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             Route("/api/screen/{name}", screen_report, methods=["PUT"]),
             Route("/api/display-ready", display_ready),
             Route("/api/wait", wait),
+            Route("/api/tiles/{path:path}", relay_tile),
+            Route("/api/picture", relay_picture),
             Route("/dashboards/{name}", dashboard_page),
             WebSocketRoute("/ws", socket),
             WebSocketRoute("/ws/listen", listen),

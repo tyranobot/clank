@@ -36,6 +36,30 @@ window.addEventListener("unhandledrejection", (event) => {
   reportError(`unhandled: ${event.reason?.message ?? event.reason}`);
 });
 
+// ---- Pictures this display cannot fetch ----
+//
+// A team's badge or a story's picture comes straight from its own site. A
+// display that can reach the server but not that site (a tablet whose only
+// working route is the tailnet) asks the server to fetch it instead
+// (desk_display/relay.py). Each picture is tried that way once, before the
+// widget that made it hears that it failed.
+function relayedPicture(address) {
+  return `/api/picture?u=${encodeURIComponent(address)}`;
+}
+document.addEventListener(
+  "error",
+  (event) => {
+    const picture = event.target;
+    if (!(picture instanceof HTMLImageElement) || picture.dataset.relayed) return;
+    if (!picture.src.startsWith("https://") || picture.src.startsWith(`${location.origin}/`)) return;
+    picture.dataset.relayed = "1";
+    event.stopImmediatePropagation();
+    picture.removeAttribute("srcset");
+    picture.src = relayedPicture(picture.src);
+  },
+  true,
+);
+
 // ---- How smoothly this dashboard runs here ----
 //
 // Clank draws his work on the server's computer, which is far quicker than a
@@ -277,8 +301,14 @@ async function shrinkPicture(url, width) {
   } catch {
     const image = new Image();
     image.decoding = "async";
-    image.src = url;
-    await image.decode();
+    try {
+      image.src = url;
+      await image.decode();
+    } catch {
+      // Not from here at all: the server fetches it for us.
+      image.src = relayedPicture(url);
+      await image.decode();
+    }
     return createImageBitmap(image, small);
   }
 }
