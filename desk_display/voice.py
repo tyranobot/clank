@@ -21,7 +21,7 @@ import sys
 import tempfile
 import time
 import wave
-from collections.abc import AsyncIterator, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
@@ -29,6 +29,7 @@ from pathlib import Path
 import httpx
 import numpy
 
+from desk_display import reflexes
 from desk_display.dashboards import is_valid_name
 from desk_display.speech import create_speaker
 
@@ -239,6 +240,9 @@ class VoiceSettings:
     # hands over to `brain_model` what it may not do. Empty: no such model,
     # and `brain_model` answers everything.
     quick_model: str
+    # Whether the plainest requests ("pause", "set a timer for ten minutes")
+    # are done at once by the server, with no model asked (reflexes.py).
+    reflexes: bool
     quick_tools: list[str]
     # Which of the extra tools it has: {server: [tool names]}, ["*"] for all.
     quick_mcp: dict[str, list[str]]
@@ -332,6 +336,9 @@ PASS_VARIABLE = "CLANK_PASS"
 # that open that device's other apps.
 DEVICE_VARIABLE = "CLANK_DEVICE"
 # Said when the request before came from a phone and this one does not.
+# How many plain requests done without Claude he is told of when next asked.
+MAX_ASIDES = 6
+
 LEFT_PHONE_NOTE = (
     " This request did not come from the person's phone: they are at another display"
     " now, and the tablet tools act on the tablet again."
@@ -381,6 +388,15 @@ class VoiceAssistant:
         # conversation ends; `pass_token` is what his tools then show the
         # server, new each time and never shown to him.
         self.may_see: Callable[[str], bool] = lambda name: True
+        # Also set by the server: what does a plain request at once
+        # (reflexes.py). It is given the request, the dashboard in view and
+        # the device, and answers with the reply, or None to leave it to
+        # Claude. `asides` are those done since he last replied, as (what
+        # was asked, what was answered), for him to be told of.
+        self.reflex: Callable[[reflexes.Reflex, str | None, dict], Awaitable[str | None]] | None = (
+            None
+        )
+        self.asides: list[tuple[str, str]] = []
         self.passphrase: re.Pattern | None = None
         self.let_in = False
         self.pass_token = ""
@@ -565,6 +581,12 @@ class VoiceAssistant:
         elif self.was_on_phone:
             context += LEFT_PHONE_NOTE
         context += self.kept_out()[1]
+        if self.asides and self.session_id is not None:
+            done = "; ".join(f'"{asked}" (answered: "{said}")' for asked, said in self.asides)
+            context += (
+                " Since your last reply these plain requests were done at once by the"
+                f" display server, without you: {done}."
+            )
         context += note
         # A new conversation starts with the notes kept from earlier ones.
         notes = self.read_notes() if self.session_id is None else ""
@@ -804,6 +826,43 @@ class VoiceAssistant:
                     self.let_in = True
                     self.pass_token = secrets.token_urlsafe(24)
                     heard = " ".join(self.passphrase.sub(" ", heard).split()) or GAVE_PASSPHRASE
+                # A request so plain that the server does it itself. Only
+                # where the words were plainly for him: tapped, typed, or
+                # begun with the wake phrase, never ones overheard after a reply.
+                found = None
+                if (
+                    self.reflex is not None
+                    and self.settings.reflexes
+                    and heard != GAVE_PASSPHRASE
+                    and (not doubt or named is not None)
+                ):
+                    found = reflexes.read(heard)
+                said = await self.reflex(found, dashboard, self.device) if found else None
+                if said == reflexes.NOTHING and doubt:
+                    # "Never mind", or "stop" with nothing to stop.
+                    yield {"type": "nothing"}
+                    return
+                if said:
+                    yield {"type": "transcript", "text": heard}
+                    yield {"type": "text", "delta": said}
+                    if typed is None and not quiet and said != reflexes.DONE:
+                        event = await self.speech_event(said)
+                        if event:
+                            yield event
+                    self.last_turn_at = time.time()
+                    self.exchanges.append(
+                        {
+                            "heard": heard[:MAX_EXCHANGE_CHARS],
+                            "reply": said,
+                            "at": self.last_turn_at,
+                            "typed": typed is not None,
+                        }
+                    )
+                    del self.exchanges[:-MAX_EXCHANGES]
+                    self.asides = [*self.asides, (heard[:200], said)][-MAX_ASIDES:]
+                    self.save_state()
+                    yield {"type": "done", "steps": 0, "model": "none"}
+                    return
                 # While it is not known whether the words were for him, what
                 # would be sent is kept here instead.
                 held: list[dict] = []
@@ -894,6 +953,8 @@ class VoiceAssistant:
                 if event:
                     yield event
                 self.last_turn_at = time.time()
+                # He has now been told of whatever was done without him.
+                self.asides = []
                 self.exchanges.append(
                     {
                         "heard": heard[:MAX_EXCHANGE_CHARS],

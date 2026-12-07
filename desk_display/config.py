@@ -84,6 +84,7 @@ def parse_voice(table: dict, base: Path, config_path: Path) -> VoiceSettings:
         stt_language=stt["language"],
         brain_model=brain["model"],
         quick_model=quick.get("model", ""),
+        reflexes=bool(brain.get("reflexes", True)),
         quick_tools=list(quick.get("tools", [])),
         quick_mcp={name: list(tools) for name, tools in quick.get("mcp", {}).items()},
         brain_tools=brain["tools"],

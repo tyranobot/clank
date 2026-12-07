@@ -90,6 +90,9 @@ tools = ["Read", "Edit", "Write", "Glob", "Grep", "WebSearch", "WebFetch"]
 # Secrets stay out of reach of a voice in the room.
 denied = ["Read(./config.local.toml)", "Edit(./config.local.toml)", "Read(./.cache/**)", "Edit(./.cache/**)"]
 workdir = "."
+# The plainest requests (pause, next song, a timer, the time, show a dashboard)
+# are done at once by the server, with no model asked: see reflexes.py.
+reflexes = true
 # Seconds of quiet after which the next question starts a new conversation.
 # Longer means better follow-ups but slower, costlier questions late in a long one.
 idle_reset_seconds = 1800

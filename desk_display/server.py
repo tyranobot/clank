@@ -16,6 +16,7 @@ import sys
 import time
 from collections.abc import Callable
 from dataclasses import asdict, replace
+from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -40,7 +41,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocket, WebSocketDisconnect
 from watchfiles import awatch
 
-from desk_display import history, housekeeping, savepoints, spotify, state
+from desk_display import history, housekeeping, reflexes, savepoints, spotify, state
 from desk_display.alarms import AlarmClock, AlarmError
 from desk_display.alerts import LEVELS, Alerts
 from desk_display.config import Settings, load_settings
@@ -60,6 +61,7 @@ from desk_display.dashboards import (
 from desk_display.locks import LOCKS_FILE, Locks, passphrase_pattern
 from desk_display.providers import PROVIDERS
 from desk_display.providers.web import run_declared
+from desk_display.reflexes import Reflex
 from desk_display.relay import Fetched, Relay, RelayError
 from desk_display.screen import Screen, View, clamp_side
 from desk_display.sources import FetchContext, SourceCache, SourceError
@@ -88,6 +90,9 @@ MAX_SCREEN_REPORT_BYTES = 200_000
 # The size a dashboard is drawn at when a device does not say how big it is.
 DEFAULT_VIEW = (1280, 800)
 MAX_WAIT_MS = 10_000
+# What a plain "snooze" and a plain "turn it up" mean (reflexes.py).
+SNOOZE_SECONDS = 9 * 60
+VOLUME_STEP = 15
 # What a display inside Clank's Android app may be asked to do, and how long
 # it has to answer.
 SHELL_ACTIONS = (
@@ -411,6 +416,121 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
     assistant = VoiceAssistant(
         settings.voice, http_client, settings.cache_dir / "voice-session.json"
     )
+
+    async def music(action: str, **given: object) -> bool:
+        """Do one thing to the music; whether it could be done."""
+        try:
+            await source_cache.run_action("spotify", action, given)
+        except (KeyError, SourceError):
+            return False
+        return True
+
+    async def bring_up(name: str, device: dict) -> str | None:
+        """Bring a dashboard into view for a reflex, unless it is locked."""
+        if name in locks.closed_to(device.get("client")) or not clank_may_see(name):
+            return None
+        message = {"type": "show", "name": name, "widget": None, "tab": None, "values": {}}
+        await hub.broadcast_each(
+            lambda display: None if name in locks.closed_to(display) else message
+        )
+        return reflexes.DONE
+
+    async def reflex(found: Reflex, dashboard: str | None, device: dict) -> str | None:
+        """Do a request plain enough to need no thought (reflexes.py). Answers
+        with what to reply, or None where it turns out not to be so plain
+        after all, which leaves it to Claude."""
+        kind, given = found.kind, found.given
+        ringing = [alarm for alarm in alarm_clock.alarms if alarm["ringing"]]
+        timers = [
+            alarm
+            for alarm in alarm_clock.alarms
+            if alarm["kind"] == "timer" and not alarm["ringing"]
+        ]
+        if kind == "nothing":
+            return reflexes.NOTHING
+        if kind in ("stop", "alarm_stop") and ringing:
+            await alarm_clock.stop()
+            return reflexes.DONE
+        if kind == "snooze" and ringing:
+            minutes = given.get("seconds", SNOOZE_SECONDS) / 60
+            await alarm_clock.stop(minutes)
+            return f"Snoozed for {reflexes.say_length(minutes * 60)}."
+        if kind == "stop":
+            # Nothing is ringing, so it is the music that is meant, if any is.
+            try:
+                playing = (await source_cache.get("spotify"))["data"].get("playing")
+            except (KeyError, SourceError):
+                playing = False
+            return reflexes.DONE if playing and await music("pause") else reflexes.NOTHING
+        if kind == "pause":
+            return reflexes.DONE if await music("pause") else None
+        if kind == "resume":
+            return reflexes.DONE if await music("play", query="", kind="track", device="") else None
+        if kind in ("next", "previous"):
+            return reflexes.DONE if await music(kind) else None
+        if kind in ("volume", "volume_up", "volume_down"):
+            percent = given.get("percent")
+            if percent is None:
+                try:
+                    playing_on = (await source_cache.get("spotify"))["data"].get("device")
+                except (KeyError, SourceError):
+                    return None
+                now = (playing_on or {}).get("volume")
+                if not isinstance(now, (int, float)):
+                    return None
+                step = VOLUME_STEP if kind == "volume_up" else -VOLUME_STEP
+                percent = min(max(round(now) + step, 0), 100)
+            return reflexes.DONE if await music("volume", percent=percent) else None
+        if kind == "timer":
+            try:
+                await alarm_clock.add(time.time() + given["seconds"], "", "", "timer")
+            except AlarmError:
+                return None
+            return f"Timer set for {reflexes.say_length(given['seconds'])}."
+        if kind in ("timer_left", "timer_cancel"):
+            if not timers:
+                return "No timer is running."
+            if len(timers) > 1:
+                return None
+            if kind == "timer_cancel":
+                await alarm_clock.cancel(timers[0]["id"])
+                return "Timer canceled."
+            left = max(timers[0]["at"] - time.time(), 0)
+            # To the minute for a long one, to the second near the end.
+            left = round(left / 60) * 60 if left >= 600 else round(left)
+            return (
+                f"{reflexes.say_length(left).capitalize()} left."
+                if left
+                else "It is about to ring."
+            )
+        if kind == "time":
+            return f"It's {reflexes.say_time(datetime.now())}."
+        if kind == "date":
+            return f"It's {reflexes.say_date(datetime.now())}."
+        if kind not in ("home", "show", "next_dashboard", "previous_dashboard"):
+            return None
+        shown = [
+            item
+            for item in list_dashboards(settings.dashboards_dir, settings.first_dashboard)
+            if item.name not in locks.closed_to(device.get("client"))
+        ]
+        if not shown:
+            return None
+        if kind == "home":
+            return await bring_up(shown[0].name, device)
+        if kind == "show":
+            wanted = given["dashboard"]
+            for item in shown:
+                if wanted in (item.name.replace("-", " ").lower(), item.title.lower()):
+                    return await bring_up(item.name, device)
+            return None
+        names = [item.name for item in shown]
+        if dashboard not in names:
+            return None
+        step = 1 if kind == "next_dashboard" else -1
+        return await bring_up(names[(names.index(dashboard) + step) % len(names)], device)
+
+    assistant.reflex = reflex
 
     def kept_from_clank() -> tuple[list[str], str]:
         """Rules that keep Clank's file tools off every dashboard in a locked
