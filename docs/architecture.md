@@ -145,6 +145,7 @@ Each is a Python module that serves tools over MCP on stdio. Claude Code starts 
 - **`alarm_tools.py`**: `set_alarm`, `set_timer`, `list_alarms`, `cancel_alarm`, `stop_alarm`.
 - **`tablet_tools.py`**: `list_apps`, `open_app`, `open_link` (in a named app when asked), `link_apps`, `search_app`, and inside streaming apps and the everyday apps `Hands.java` lists `look_in_app`, `tap_in_app`, `type_in_app`, `scroll_in_app`, `back_in_app`; `come_back` puts the display in front again.
 - **`spotify_tools.py`**: `now_playing`, `devices`, `play`, `pause`, `skip`, `move_to`, `set_volume`, `search`, `my_playlists`, `recently_played`. They read the `spotify` source and run its actions, the same ones the widgets use.
+- **`tv_tools.py`**: `tv_status`, `tv_power`, `tv_volume`, `tv_press`, `tv_apps`, `tv_open_app`, for a Samsung television on the home network (`desk_display/tv.py`). The television is read over plain HTTP on port 8001 and sent a remote's keys over its channel on port 8002, which wants a token that only a person at the set can obtain (`tools/tv_pair.py`, kept in `.cache/tv.json`). The keys that may be sent are a fixed list with no arrows and no OK, since he cannot see its screen; its browser is left out of its apps. It is turned on from off by a wake packet to its network card. These tools speak to the television themselves, not through the display server.
 
 ## Groups locked with a PIN
 

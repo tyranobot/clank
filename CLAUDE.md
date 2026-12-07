@@ -103,7 +103,8 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `desk_display/state.py`, `history.py` | Snapshots that carry what is held in memory across a restart, and the capped store of the past of chosen numbers |
 | `desk_display/locks.py` | Groups of dashboards locked with a PIN: what is locked, which displays have one open, and the passphrase that lets Clank in |
 | `desk_display/spotify.py` | The Spotify account: its sign-in, what is playing, and control of it |
-| `desk_display/*_tools.py` | Clank's tools, each an MCP server started per request: `workshop` (building), `calendar`, `drive`, `alarms`, `tablet` (other apps), `spotify` |
+| `desk_display/tv.py` | A Samsung television on the home network: its state, the keys that may be sent to it, its apps |
+| `desk_display/*_tools.py` | Clank's tools, each an MCP server started per request: `workshop` (building), `calendar`, `drive`, `alarms`, `tablet` (other apps), `spotify`, `tv` |
 | `client/index.html`, `client.js`, `client.css` | The shell: frames, dock, talk button, voice and hearing on and off, hands-free, conversation panel, alarm screen |
 | `client/board.html`, `board.js`, `board.css` | The widget board: grid, edit mode, settings forms |
 | `client/widgets/*.js` | Widget types, loaded automatically |
@@ -142,6 +143,7 @@ Built-in tools: `Read`, `Edit`, `Write`, `Glob`, `Grep`, `WebSearch`, `WebFetch`
 | `drive` | Find and read the files the person owns in Google Drive, make new Docs and Sheets, and add to or change existing ones after a spoken yes. It cannot share, rename, move or delete |
 | `alarms` | Set, list, cancel and silence his own alarms and timers, which ring on the displays |
 | `tablet` | On whichever device the person is talking through. On an iPhone, in its browser page: open one of a short list of apps, or a link or a search in one, with a button to tap where the phone will not open it by itself, and nothing more. On the tablet: list the tablet's apps and open one, or a link in one; inside video streaming apps and a few everyday apps (Maps, clock, calculator, news, music, photos), look at the screen and press it, to put on a show or a live game or read out what only the app knows, then bring the display back. Only where the display runs inside the Android app |
+| `tv` | A Samsung television on the home network, once a person has paired it (`tools/tv_pair.py`): whether it is on, on and off, volume, a few keys of its remote (mute, play, pause, home, back, inputs) and opening one of its apps. No arrows and no OK: he cannot see its screen, so nothing that moves around inside an app |
 | `spotify` | See what is playing on the person's Spotify, play, pause, skip, set the volume, and move the music between their devices. Needs the sign-in in `docs/operations.md` |
 
 He reads the important-email list through the `mail` source and nothing more of the mailbox. He sees the display through `screen-state.json` and `screen.png`. Between conversations he remembers only what is in files: this one, the repository, and `clank-notes.md`.

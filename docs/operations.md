@@ -139,6 +139,16 @@ Clank reads a thermostat over HomeKit on the home network, with no cloud account
 
 It is read-only. Its history is kept in memory, so the charts and the running times start again when the server does.
 
+## Connecting the television
+
+Clank can turn a Samsung television on the home network on and off, change its volume, press a few keys of its remote (mute, play, pause, home, back, the inputs) and open one of its apps. He cannot see its screen, so he is given no arrows and no OK: choosing a show inside an app stays with the remote.
+
+1. Turn the television on and have its remote in your hand.
+2. At this computer: `uv run python tools/tv_pair.py`. The television asks whether to allow "Clank"; choose **Allow**. What it hands back goes to `.cache/tv.json`.
+3. To let him turn it on from off: on the television, Settings, General, Network, Expert Settings, **Power On with Mobile**.
+
+No restart is needed. `uv run python tools/tv_pair.py --forget` undoes it. If the television is given a new address by the router, Clank looks for it on the network and keeps the new one. The input keys (`hdmi1` to `hdmi4`) are sent as the remote's own codes and have not been tried on this model.
+
 ## What has gone wrong before
 
 **Files reading as empty; git saying "not a git repository"; Clank's tools "not connecting".** The project was on the Desktop, which syncs to iCloud Drive. When the disk filled, macOS kept thousands of files only in the cloud. To a sandboxed process those files read as empty. The cure was to move the project and vLLM out of Desktop and Documents and to rebuild both Python environments. If it ever recurs: `find . -type f -flags +dataless | wc -l` counts the affected files, and reading them from an unsandboxed shell brings them back. Keep some disk free.
