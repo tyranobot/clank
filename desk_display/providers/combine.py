@@ -12,9 +12,9 @@ serves. A combined source cannot include another combined source.
 
 import asyncio
 
-import jmespath
 from jmespath.exceptions import JMESPathError
 
+from desk_display.providers.web import selected
 from desk_display.sources import FetchContext, Provider, Source, SourceError
 
 MAX_PARTS = 12
@@ -40,7 +40,7 @@ async def fetch_combined(source: Source, context: FetchContext, key: str) -> obj
     if not expression:
         return data
     try:
-        return jmespath.search(expression, data)
+        return selected(expression, data)
     except JMESPathError as error:
         raise SourceError(f"The select expression is not valid: {error}") from None
 

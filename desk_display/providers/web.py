@@ -16,6 +16,12 @@ Options:
   select           a JMESPath expression (jmespath.org) applied to the reply,
                    to serve only the part a widget needs, in the shape it
                    needs: "events[].{name: name, score: competitions[0].score}"
+                   One function is added to JMESPath's own: local_time(n)
+                   turns a moment counted in seconds or milliseconds since
+                   1970 into words by this computer's clock ("Friday,
+                   December 4, 2026, 5:15 PM"), for anything Clank will
+                   read out, since a day worked out from such a number in
+                   the head is often wrong
   capture_headers  response headers to pass along (an API's quota counters,
                    say). When set, the data is {"body": ..., "headers": {...}}.
   actions          things a button on a display may ask an outside service to
@@ -51,6 +57,7 @@ from urllib.parse import urlsplit
 
 import httpx
 import jmespath
+from jmespath import functions
 from jmespath.exceptions import JMESPathError
 
 from desk_display.sources import (
@@ -111,12 +118,44 @@ def request_key(source: Source, context: FetchContext, client_values: dict) -> s
     return json.dumps({"url": url, "body": body}, sort_keys=True)
 
 
+# A moment counted from 1970 that is bigger than this is in milliseconds:
+# as seconds it would be the year 5138.
+MILLISECONDS_FROM = 1e11
+
+
+class SelectFunctions(functions.Functions):
+    """What a select expression may call beyond JMESPath's own functions."""
+
+    @functions.signature({"types": ["number", "null"]})
+    def _func_local_time(self, moment: float | None) -> str | None:
+        if moment is None:
+            return None
+        try:
+            at = datetime.fromtimestamp(
+                moment / 1000 if abs(moment) > MILLISECONDS_FROM else moment
+            )
+        except (OverflowError, OSError, ValueError):
+            return None
+        hour = at.hour % 12 or 12
+        return (
+            f"{at:%A}, {at:%B} {at.day}, {at.year}, {hour}:{at:%M} {'AM' if at.hour < 12 else 'PM'}"
+        )
+
+
+SELECT_OPTIONS = jmespath.Options(custom_functions=SelectFunctions())
+
+
+def selected(expression: str, data: object) -> object:
+    """`data` as a select expression shapes it."""
+    return jmespath.search(expression, data, options=SELECT_OPTIONS)
+
+
 def shaped(source: Source, data: object) -> object:
     expression = source.options.get("select")
     if not expression:
         return data
     try:
-        return jmespath.search(expression, data)
+        return selected(expression, data)
     except JMESPathError as error:
         raise SourceError(f"The select expression is not valid: {error}") from None
 

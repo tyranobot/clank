@@ -23,7 +23,6 @@ from pathlib import Path
 from urllib.parse import quote, urljoin, urlsplit
 
 import httpx
-import jmespath
 from bs4 import BeautifulSoup
 from jmespath.exceptions import JMESPathError
 from mcp.server.mcpserver import MCPServer
@@ -36,6 +35,7 @@ from desk_display.config import Settings, load_settings
 from desk_display.dashboards import LayoutError, is_valid_name, tab_index, validate_layout
 from desk_display.locks import LOCKS_FILE, Locks
 from desk_display.providers.page import read_page
+from desk_display.providers.web import selected
 from desk_display.sources import SourceError
 
 TIMEOUT_SECONDS = 20
@@ -255,7 +255,7 @@ class Workshop:
             return f"{report}. Not JSON; it begins:\n{text}"
         if select:
             try:
-                data = jmespath.search(select, data)
+                data = selected(select, data)
             except JMESPathError as error:
                 raise WorkshopError(f"The select expression is not valid: {error}") from None
             report += f"\nAfter select, {len(json.dumps(data, default=str))} bytes"

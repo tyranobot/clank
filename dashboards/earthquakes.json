@@ -1,0 +1,12 @@
+{
+  "title": "Earthquakes",
+  "flavor": "mocha",
+  "widgets": [
+    {"id": "map", "type": "quake-map", "x": 0, "y": 0, "w": 7, "h": 5, "portraitOrder": 2, "portraitRows": 4, "settings": {"window": "day"}},
+    {"id": "strongest", "type": "quake-strongest", "x": 7, "y": 0, "w": 5, "h": 3, "portraitOrder": 1, "portraitRows": 2, "settings": {"window": "day"}},
+    {"id": "near", "type": "quake-near", "x": 7, "y": 3, "w": 5, "h": 2, "portraitOrder": 5, "portraitRows": 2, "settings": {}},
+    {"id": "latest", "type": "quake-list", "x": 0, "y": 5, "w": 4, "h": 3, "portraitOrder": 3, "portraitRows": 3, "settings": {"window": "day", "order": "latest"}},
+    {"id": "busy", "type": "quake-activity", "x": 4, "y": 5, "w": 3, "h": 3, "portraitOrder": 4, "portraitRows": 2, "settings": {}},
+    {"id": "significant", "type": "quake-list", "x": 7, "y": 5, "w": 5, "h": 3, "portraitOrder": 6, "portraitRows": 3, "settings": {"window": "significant", "order": "latest", "title": "Significant this month"}}
+  ]
+}

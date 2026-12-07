@@ -28,12 +28,11 @@
     army: { label: "Army news", source: ["news_army_times", "news_task_and_purpose"], build: headlines("Army") },
     quakes: {
       label: "Earthquakes",
-      source: "earthquakes",
+      source: "quakes_day",
       build(feed) {
-        const strongest = [...feed.features].sort((a, b) => b.properties.mag - a.properties.mag)[0];
+        const strongest = (feed.quakes ?? []).filter((quake) => typeof quake.mag === "number").sort((a, b) => b.mag - a.mag)[0];
         if (!strongest) return [];
-        const { mag, place, time } = strongest.properties;
-        return [["Strongest earthquake today", `Magnitude ${mag.toFixed(1)}, ${place} (${timeAgo(time)})`]];
+        return [["Strongest earthquake today", `Magnitude ${strongest.mag.toFixed(1)}, ${strongest.place} (${timeAgo(strongest.time)})`]];
       },
     },
     orbit: {

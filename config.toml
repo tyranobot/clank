@@ -61,6 +61,9 @@ champions_name = "garchomp"
 # Currency pair the exchange-rate widget shows when it does not name one.
 fx_base = "USD"
 fx_quote = "EUR"
+# How far back the earthquake sources that take a date look when none is
+# sent; the earthquake widgets send their own, a year back.
+quake_since = "2026-01-01"
 # Whose Sleeper fantasy football teams the fantasy widgets show. Set it in
 # config.local.toml: sleeper_username = "..."
 # sleeper_username = ""
@@ -808,9 +811,122 @@ client_variables = ["league"]
 url = "https://api.sleeper.app/v1/league/{league}/winners_bracket"
 refresh_seconds = 120
 
-[sources.earthquakes]
-url ="https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_day.geojson"
+# Earthquakes everywhere, from the US Geological Survey (no key). The feeds
+# are made afresh every minute and are what the Survey asks a program to read;
+# each is cut down here to what the earthquake widgets show, as
+# {quakes: [{id, mag, place, time, lat, lon, depth, ...}]} with `time` in
+# milliseconds and `depth` in kilometres. Below about magnitude 4.5 the Survey
+# hears mostly the United States, so the month keeps to 4.5 and up.
+[sources.quakes_day]
+kind = "earthquakes"
+label = "Earthquakes: the past day, magnitude 2.5 and up"
+url = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_day.geojson"
+select = "{quakes: features[].{id: id, mag: properties.mag, place: properties.place, time: properties.time, lat: geometry.coordinates[1], lon: geometry.coordinates[0], depth: geometry.coordinates[2], felt: properties.felt, cdi: properties.cdi, mmi: properties.mmi, alert: properties.alert, status: properties.status, tsunami: properties.tsunami, sig: properties.sig, type: properties.type, scale: properties.magType, url: properties.url}}"
+refresh_seconds = 60
+
+[sources.quakes_week]
+kind = "earthquakes"
+label = "Earthquakes: the past week, magnitude 2.5 and up"
+url = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/2.5_week.geojson"
+select = "{quakes: features[].{id: id, mag: properties.mag, place: properties.place, time: properties.time, lat: geometry.coordinates[1], lon: geometry.coordinates[0], depth: geometry.coordinates[2], felt: properties.felt, cdi: properties.cdi, mmi: properties.mmi, alert: properties.alert, status: properties.status, tsunami: properties.tsunami, sig: properties.sig, type: properties.type, scale: properties.magType, url: properties.url}}"
 refresh_seconds = 300
+
+[sources.quakes_month]
+kind = "earthquakes"
+label = "Earthquakes: the past month, magnitude 4.5 and up"
+url = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/4.5_month.geojson"
+select = "{quakes: features[].{id: id, mag: properties.mag, place: properties.place, time: properties.time, lat: geometry.coordinates[1], lon: geometry.coordinates[0], depth: geometry.coordinates[2], felt: properties.felt, cdi: properties.cdi, mmi: properties.mmi, alert: properties.alert, status: properties.status, tsunami: properties.tsunami, sig: properties.sig, type: properties.type, scale: properties.magType, url: properties.url}}"
+refresh_seconds = 900
+
+# The ones the Survey calls significant: by size, by how many people felt
+# them, and by the damage expected.
+[sources.quakes_significant]
+kind = "earthquakes"
+label = "Earthquakes: significant ones, the past month"
+url = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/significant_month.geojson"
+select = "{quakes: features[].{id: id, mag: properties.mag, place: properties.place, time: properties.time, lat: geometry.coordinates[1], lon: geometry.coordinates[0], depth: geometry.coordinates[2], felt: properties.felt, cdi: properties.cdi, mmi: properties.mmi, alert: properties.alert, status: properties.status, tsunami: properties.tsunami, sig: properties.sig, type: properties.type, scale: properties.magType, url: properties.url}}"
+refresh_seconds = 300
+
+# The few that answer most questions, small enough to read in one go: the
+# strongest of the past day and of the past week, and the month's significant
+# ones, each strongest first, with `when` in words by this computer's clock.
+[sources.quakes_brief]
+type = "combine"
+kind = "earthquakes_brief"
+label = "Earthquakes in brief: the strongest of the past day and week, and the significant of the month. The one to read to answer a question"
+sources = ["quakes_day", "quakes_week", "quakes_significant"]
+select = "{strongest_past_day: reverse(sort_by(quakes_day.quakes[?mag], &mag))[:5].{magnitude: mag, place: place, when: local_time(time), depth_km: depth, id: id}, strongest_past_week: reverse(sort_by(quakes_week.quakes[?mag], &mag))[:8].{magnitude: mag, place: place, when: local_time(time), depth_km: depth, id: id}, significant_past_month: reverse(sort_by(quakes_significant.quakes[?mag], &mag))[:8].{magnitude: mag, place: place, when: local_time(time), depth_km: depth, id: id}}"
+refresh_seconds = 300
+
+# Every earthquake of magnitude 6 and up since a date, from the Survey's
+# catalogue. The widgets send the date (a year back, to the first of a month,
+# so that it changes once a month); `quake_since` under [variables] is the
+# fallback.
+[sources.quakes_year]
+kind = "earthquakes"
+label = "Earthquakes: magnitude 6 and up, the past year"
+client_variables = ["quake_since"]
+url = "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&minmagnitude=6&starttime={quake_since}&orderby=time"
+select = "{quakes: features[].{id: id, mag: properties.mag, place: properties.place, time: properties.time, lat: geometry.coordinates[1], lon: geometry.coordinates[0], depth: geometry.coordinates[2], felt: properties.felt, cdi: properties.cdi, mmi: properties.mmi, alert: properties.alert, status: properties.status, tsunami: properties.tsunami, sig: properties.sig, type: properties.type, scale: properties.magType, url: properties.url}}"
+refresh_seconds = 3600
+
+# Earthquakes within 800 km (500 miles) of a place, small ones included, from
+# the same catalogue. Like the weather, a dashboard may send the device's
+# location; the place under [variables] is the fallback.
+[sources.quakes_near]
+kind = "earthquakes_near"
+label = "Earthquakes within 500 miles"
+client_variables = ["latitude", "longitude", "quake_since"]
+url = "https://earthquake.usgs.gov/fdsnws/event/1/query?format=geojson&latitude={latitude}&longitude={longitude}&maxradiuskm=800&minmagnitude=1&starttime={quake_since}&orderby=time"
+select = "{quakes: features[].{id: id, mag: properties.mag, place: properties.place, time: properties.time, lat: geometry.coordinates[1], lon: geometry.coordinates[0], depth: geometry.coordinates[2], felt: properties.felt, cdi: properties.cdi, mmi: properties.mmi, alert: properties.alert, status: properties.status, tsunami: properties.tsunami, sig: properties.sig, type: properties.type, scale: properties.magType, url: properties.url}}"
+refresh_seconds = 900
+
+# One earthquake in full, for the page a tap on it opens: how hard the ground
+# shook and the Survey's map of it, how many people reported feeling it, the
+# damage expected, how the fault moved, and any tsunami notice. The widgets
+# send the earthquake's id.
+[sources.quake_detail]
+label = "One earthquake"
+client_variables = ["quake_id"]
+url = "https://earthquake.usgs.gov/earthquakes/feed/v1.0/detail/{quake_id}.geojson"
+select = """{id: id, mag: properties.mag, place: properties.place, time: properties.time, updated: properties.updated, \
+lat: geometry.coordinates[1], lon: geometry.coordinates[0], depth: geometry.coordinates[2], felt: properties.felt, \
+cdi: properties.cdi, mmi: properties.mmi, alert: properties.alert, status: properties.status, tsunami: properties.tsunami, \
+sig: properties.sig, type: properties.type, scale: properties.magType, url: properties.url, \
+stations: properties.nst, gap: properties.gap, \
+origin: properties.products.origin[0].properties.{depth_type: \"depth-type\", across: \"horizontal-error\", down: \"vertical-error\", magnitude: \"magnitude-error\"}, \
+shaking: properties.products.shakemap[0].{most: properties.maxmmi, picture: contents.\"download/intensity.jpg\".url}, \
+reports: properties.products.dyfi[0].properties.{count: \"num-responses\", most: maxmmi}, \
+fault: properties.products.\"moment-tensor\"[0].properties.{rake: \"nodal-plane-1-rake\", moment: \"scalar-moment\", seconds: \"sourcetime-duration\"}, \
+rupture: properties.products.\"finite-fault\"[0].properties.{length: \"model-length\", slip: \"maximum-slip\"}, \
+ground: properties.products.\"ground-failure\"[0].properties.{landslides: \"landslide-alert\", liquefaction: \"liquefaction-alert\"}, \
+summary: properties.products.\"general-text\"[0].contents.\"\".bytes, \
+notices: properties.products.\"impact-link\"[].properties.{text: text, url: url}}"""
+refresh_seconds = 300
+
+# Where the plates of the Earth's crust meet, which is where most earthquakes
+# are: lines for the map, from the Survey's own map service (after Bird, 2003).
+# It hands out at most a thousand pieces at a time, so it is asked twice and
+# the answers are joined. They change about never.
+[sources.quake_plates_slip]
+label = "Plate boundaries: where plates slide past"
+url = "https://earthquake.usgs.gov/arcgis/rest/services/eq/map_plateboundaries/MapServer/1/query?where=LABEL%3D%27Transform%20Boundary%27&outFields=LABEL&f=geojson&geometryPrecision=2&maxAllowableOffset=0.1"
+select = "features[].geometry.coordinates"
+refresh_seconds = 604800
+
+[sources.quake_plates_meet]
+label = "Plate boundaries: where plates meet or part"
+url = "https://earthquake.usgs.gov/arcgis/rest/services/eq/map_plateboundaries/MapServer/1/query?where=LABEL%3C%3E%27Transform%20Boundary%27&outFields=LABEL&f=geojson&geometryPrecision=2&maxAllowableOffset=0.1"
+select = "features[].geometry.coordinates"
+refresh_seconds = 604800
+
+[sources.quake_plates]
+type = "combine"
+kind = "plate_boundaries"
+label = "Plate boundaries"
+sources = ["quake_plates_slip", "quake_plates_meet"]
+select = "{lines: [quake_plates_slip, quake_plates_meet][]}"
+refresh_seconds = 604800
 
 [sources.iss]
 url = "https://api.wheretheiss.at/v1/satellites/25544"
