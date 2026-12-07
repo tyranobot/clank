@@ -73,7 +73,8 @@ Adding an app to either list lets Clank read everything in it and press whatever
 ## Limits
 
 - **Only the display's own address is shown.** Any other link opens outside the app, and only that address is given the microphone and `ClankShell`. This matters: `ClankShell` is handed to whatever page the WebView shows.
-- **Once another app is in front, Clank cannot hear.** The page is in the background and Android stops its microphone. Listening in the background needs a foreground service, which is not built.
+- **Hearing while another app is in front is new in 0.13 and has not been seen working on a tablet.** While hearing is on at the display (the microphone button in the dock), the app runs a small service, `Ears.java`, that Android requires of any app using the microphone out of sight; it shows "Clank is listening" in the notification shade and Android's own microphone mark stays lit. The microphone is still the page's: the service holds nothing. It is started only while Clank is in front, so after the tablet restarts Clank has to be opened once. Turning hearing off at the display stops it. If Android refuses the service, or the WebView stops the page's microphone anyway, he hears only while in front, as before.
+- **When the display cannot be reached the app says why**, as far as it can tell: no Wi-Fi (with a button to the Wi-Fi settings), Tailscale off (with a button that opens Tailscale), or connected but the computer not answering. Those two buttons work only on that page; the display's own pages cannot open the settings.
 - **Plain http is allowed**, for an address on the tablet itself or a test emulator. The microphone still needs https or localhost.
 - It has been run on a Galaxy Tab A11+ and in an emulator. Nothing else.
 

@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Clank</string>
+    <string name="ears_channel">Listening</string>
+    <string name="ears_title">Clank is listening</string>
+    <string name="ears_text">For \"Hey Clank\", while other apps are in front. The microphone button on the display turns it off.</string>
     <string name="hands_name">Clank: tap inside other apps</string>
     <string name="hands_description">Lets Clank read the screen and tap inside video streaming apps (Hulu, Netflix and the like) and a few everyday apps (Maps, the clock, the calculator, news, music, photos), so that asking for a game puts it on and asking about traffic gets an answer. A small Clank button shows over the video streaming apps, to open your sports dashboards beside a live game. It takes no pictures of the screen, and nothing is drawn over any other app. It does nothing in any other app, and will not press a button that buys, rents, subscribes, shares, sends or deletes.</string>
 </resources>

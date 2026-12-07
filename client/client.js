@@ -1575,6 +1575,17 @@ function hearing() {
   return earWanted && !earsOff;
 }
 
+// Inside Clank's Android app, the app is told whether hearing is on, so that
+// it keeps the microphone while another app is in front and lets it go when
+// hearing is turned off (Ears.java). An older app has no such thing to tell.
+function tellShellHearing() {
+  try {
+    window.ClankShell?.hearing?.(hearing());
+  } catch {
+    // The app is older than this, or gone: he hears while in front, as before.
+  }
+}
+
 function showEars() {
   earsButton.setAttribute("aria-pressed", String(!earsOff));
   earsButton.setAttribute("aria-label", earsOff ? "Clank is not listening. Turn his hearing on" : "Clank is listening. Turn his hearing off");
@@ -1614,6 +1625,7 @@ earsButton.addEventListener("click", () => {
   } catch {
     // Kept until the page is closed, then.
   }
+  tellShellHearing();
   if (earsOff) {
     shutEar();
     showNotice("Clank is not listening. Tap his button to talk.");
@@ -1967,6 +1979,7 @@ fetch("/api/voice")
     // The button for his hearing, wherever there is hearing to turn off.
     earsButton.hidden = !(voice.enabled && earWanted && window.AudioWorkletNode);
     showEars();
+    tellShellHearing();
     takeVoiceReady(voice);
     if (voice.wake_phrase) talkButton.setAttribute("aria-label", `Talk to Clank, or say "${voice.wake_phrase}"`);
     openEar();

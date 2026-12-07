@@ -7,10 +7,15 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Color;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
 import android.view.WindowInsets;
@@ -42,7 +47,9 @@ public class MainActivity extends Activity {
     static final String ADDRESS = "url";
     private static final int MICROPHONE_REQUEST = 1;
     private static final int LOCATION_REQUEST = 2;
+    private static final int NOTICES_REQUEST = 3;
     private static final long RETRY_MS = 5000;
+    private static final String TAILSCALE = "com.tailscale.ipn";
 
     private WebView web;
     private SharedPreferences preferences;
@@ -52,6 +59,13 @@ public class MainActivity extends Activity {
     // The page asked where the tablet is before the person had allowed that.
     private String waitingForLocationOrigin;
     private GeolocationPermissions.Callback waitingForLocation;
+    // The page in view is the one that says the display cannot be reached,
+    // whose links may open the tablet's Wi-Fi settings and Tailscale.
+    private boolean showingTrouble;
+    // Clank is in front, which is when Android lets his hearing be kept.
+    private boolean inFront;
+    // The display wants hearing kept while other apps are in front.
+    private boolean hearingWanted;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -67,6 +81,8 @@ public class MainActivity extends Activity {
         settings.setDomStorageEnabled(true);
         settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setGeolocationEnabled(true);
+        // The page goes on running, and listening, while another app is in front.
+        web.setRendererPriorityPolicy(WebView.RENDERER_PRIORITY_IMPORTANT, false);
         web.addJavascriptInterface(new Shell(), "ClankShell");
         web.setWebViewClient(new Pages());
         web.setWebChromeClient(new Permissions());
@@ -84,7 +100,36 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        inFront = true;
         hideSystemBars();
+        keepHearing();
+    }
+
+    @Override
+    protected void onPause() {
+        inFront = false;
+        super.onPause();
+    }
+
+    /** Start or stop the service that keeps the microphone while another app
+     *  is in front, as the display last asked. It can only be started while
+     *  Clank is in front and the microphone has been allowed. */
+    private void keepHearing() {
+        if (!hearingWanted) {
+            Ears.stop(this);
+            return;
+        }
+        if (!inFront || checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+                && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+                && !preferences.getBoolean("asked_notices", false)) {
+            // Asked once. Refused, he still listens; Android only hides the notice.
+            preferences.edit().putBoolean("asked_notices", true).apply();
+            requestPermissions(new String[] {Manifest.permission.POST_NOTIFICATIONS}, NOTICES_REQUEST);
+        }
+        Ears.start(this);
     }
 
     @Override
@@ -97,6 +142,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        Ears.stop(this);
         handler.removeCallbacksAndMessages(null);
         web.destroy();
         super.onDestroy();
@@ -160,6 +206,10 @@ public class MainActivity extends Activity {
             waitingForLocation = null;
             return;
         }
+        if (request == MICROPHONE_REQUEST) {
+            // Allowed just now, perhaps: his hearing can be kept from here on.
+            keepHearing();
+        }
         if (request != MICROPHONE_REQUEST || waitingForMicrophone == null) {
             return;
         }
@@ -183,11 +233,23 @@ public class MainActivity extends Activity {
         }
 
         @Override
+        public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
+            // Anything with an address of its own is not the trouble page.
+            if (url != null && isDisplay(Uri.parse(url))) {
+                showingTrouble = false;
+            }
+        }
+
+        @Override
         public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
             Uri target = request.getUrl();
             if ("clank".equals(target.getScheme())) {
                 if ("address".equals(target.getHost())) {
                     askForAddress();
+                } else if (showingTrouble && "wifi".equals(target.getHost())) {
+                    startActivity(new Intent(Settings.ACTION_WIFI_SETTINGS));
+                } else if (showingTrouble && "tailscale".equals(target.getHost())) {
+                    Apps.open(MainActivity.this, TAILSCALE);
                 } else {
                     view.loadUrl(address());
                 }
@@ -205,16 +267,53 @@ public class MainActivity extends Activity {
             if (!request.isForMainFrame()) {
                 return;
             }
+            String[] why = whyUnreachable();
             String page = "<body style='margin:0;height:100vh;display:grid;place-content:center;gap:1.2rem;"
-                    + "background:#1e1e2e;color:#cdd6f4;font:1.2rem system-ui;text-align:center'>"
+                    + "background:#1e1e2e;color:#cdd6f4;font:1.2rem system-ui;text-align:center;padding:0 2rem'>"
                     + "<div>Clank's display cannot be reached.</div>"
+                    + "<div style='font-size:1.1rem'>" + why[0] + "</div>"
+                    + why[1]
                     + "<div style='color:#a6adc8;font-size:1rem'>" + address() + "</div>"
                     + "<div style='color:#a6adc8;font-size:1rem'>Trying again every few seconds.</div>"
                     + "<a href='clank://address' style='color:#cba6f7'>Change the address</a></body>";
+            showingTrouble = true;
             view.loadDataWithBaseURL(null, page, "text/html", "utf-8", null);
             handler.removeCallbacksAndMessages(null);
             handler.postDelayed(() -> web.loadUrl(address()), RETRY_MS);
         }
+    }
+
+    /** Why the display cannot be reached, as far as the tablet can tell, and
+     *  a link to where it is put right: the reason in words, then the link. */
+    private String[] whyUnreachable() {
+        ConnectivityManager networks = getSystemService(ConnectivityManager.class);
+        boolean online = false;
+        boolean tunnel = false;
+        for (Network network : networks.getAllNetworks()) {
+            NetworkCapabilities can = networks.getNetworkCapabilities(network);
+            if (can == null) {
+                continue;
+            }
+            if (can.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+                tunnel = true;
+            } else if (can.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                online = true;
+            }
+        }
+        String link = "<a href='clank://%s' style='color:#1e1e2e;background:#cba6f7;padding:0.7rem 1.4rem;"
+                + "border-radius:2rem;text-decoration:none;justify-self:center'>%s</a>";
+        if (!online) {
+            return new String[] {"This tablet has no Wi-Fi connection.", String.format(link, "wifi", "Open Wi-Fi settings")};
+        }
+        String host = String.valueOf(Uri.parse(address()).getHost());
+        boolean overTailscale = host.endsWith(".ts.net") || host.startsWith("100.");
+        if (overTailscale && !tunnel) {
+            return new String[] {"Tailscale is turned off on this tablet.", String.format(link, "tailscale", "Open Tailscale")};
+        }
+        return new String[] {
+            "The tablet is connected, but the computer that runs Clank is not answering. It may be off, asleep, or Clank may be stopped.",
+            overTailscale ? String.format(link, "tailscale", "Check Tailscale") : ""
+        };
     }
 
     private boolean mayLocate() {
@@ -295,6 +394,16 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean searchApp(String packageName, String query) {
             return Apps.search(MainActivity.this, packageName, query);
+        }
+
+        /** Whether hearing is on at the display, so that the microphone
+         *  should be kept while another app is in front. */
+        @JavascriptInterface
+        public void hearing(boolean wanted) {
+            handler.post(() -> {
+                hearingWanted = wanted;
+                keepHearing();
+            });
         }
 
         /** Which version of the shell this is. */

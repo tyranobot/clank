@@ -78,7 +78,7 @@ The user asked whether they could navigate by looking at things. A trial page ra
 ## What is left
 
 1. **Starting at login on Linux and Windows.** `./clank autostart` is macOS only.
-2. **Listening while another app is in front.** Today the wake phrase only works while the display is on screen. The Android app would need a foreground service that keeps the microphone, and a way to come back ("Hey Clank, come back").
+2. **Listening while another app is in front: built, not yet seen working.** Version 0.13 of the Android app keeps the microphone through a foreground service while hearing is on (`android/README.md`). Whether the page's microphone really carries on behind a streaming app on the tablet has to be tried there: say "Hey Clank" with a show playing, and read `tools/dev/services.sh status` for the hands-free connection.
 3. **Opening a stream at the game itself.** `open_link` opens whatever a link leads to; which of the tablet's streaming apps accept a link straight to a live event is untested.
 4. **A better wake model.** Retrain with recordings of the people who actually use it; twenty repetitions each would help more than anything synthetic.
 6. **Finish converting widgets to the kit.** Converted: stock, scores, currency, weather, air quality, sun, nearest plane, mail, alarms and days-since. Left as they were: the clock, countdown and timer (they show clock-style text, which the rolling number does not format) and the plain lists (headlines, calendar, branches, odds, to-do, note). Widget types that no dashboard used were removed in November 2026: the plane radar (the map replaced it), the moon, both crypto widgets, the song charts, the space widgets and the single-list world widgets; the ticker still shows their sources.

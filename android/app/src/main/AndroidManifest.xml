@@ -4,6 +4,12 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
+    <!-- To say why the display cannot be reached: no Wi-Fi, or Tailscale off. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <!-- To keep hearing "Hey Clank" while another app is in front (Ears). -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MICROPHONE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- So that widgets can show the weather and the planes where the tablet is. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
@@ -36,6 +42,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Keeps the microphone while another app is in front, and says so
+             in the notification shade. Runs only while hearing is on. -->
+        <service
+            android:name=".Ears"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
 
         <!-- Clank's hands inside video streaming apps. Off until the person
              turns it on in Android's accessibility settings. -->
