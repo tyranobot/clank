@@ -342,6 +342,7 @@ workshop = [
 ]
 tablet = ["list_apps", "open_app", "open_link", "link_apps", "search_app", "come_back"]
 tv = ["*"]
+lists = ["*"]
 
 # Hands-free listening. A display with this on sends its microphone to this
 # server all the time it is open; the server listens for a wake phrase, then
