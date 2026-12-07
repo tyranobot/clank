@@ -66,7 +66,7 @@ from desk_display.relay import Fetched, Relay, RelayError
 from desk_display.screen import Screen, View, clamp_side
 from desk_display.sources import FetchContext, SourceCache, SourceError
 from desk_display.sun import is_night
-from desk_display.voice import FOLLOW_NOTE, UNSURE_NOTE, VoiceAssistant
+from desk_display.voice import AWAY, FOLLOW_NOTE, UNSURE_NOTE, VoiceAssistant
 from desk_display.wake import Ear, WakeModels
 from desk_display.wake import to_wav as wake_wav
 
@@ -90,6 +90,8 @@ MAX_SCREEN_REPORT_BYTES = 200_000
 # The size a dashboard is drawn at when a device does not say how big it is.
 DEFAULT_VIEW = (1280, 800)
 MAX_WAIT_MS = 10_000
+# How long a shortcut is kept waiting for a reply before it is told the work goes on.
+ASK_WAIT_SECONDS = 45
 # What a plain "snooze" and a plain "turn it up" mean (reflexes.py).
 SNOOZE_SECONDS = 9 * 60
 VOLUME_STEP = 15
@@ -359,6 +361,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
     )
 
     relay = Relay(http_client)
+    # Requests from a shortcut that are still being worked on after it was answered.
+    asked_plainly: set[asyncio.Task] = set()
 
     # Spotify sends a sign-in back to an address on this computer itself,
     # which it allows over plain http and which no other device can reach.
@@ -1505,6 +1509,45 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
 
         return StreamingResponse(events(), media_type="application/x-ndjson", headers=NO_CACHE)
 
+    async def ask_plainly(request: Request) -> Response:
+        """One request in words, and its reply in words: for something that is
+        not a display, such as a shortcut on a phone that takes dictation and
+        reads the answer out. The body is JSON, {"text": ...}; the reply is
+        plain text. The same checks as a typed request apply: a listed device,
+        and a JSON body, which no other site's page can send. A request that
+        takes longer than a shortcut will wait for is answered that it is
+        still being worked on, and carries on."""
+        body = await read_json_body(request)
+        if not settings.voice.enabled:
+            raise HTTPException(status_code=404)
+        if not voice_message()["ready"]:
+            return PlainTextResponse("Clank is not ready yet.", status_code=503, headers=NO_CACHE)
+        text = str(body.get("text", "")).strip()[:MAX_TYPED_LENGTH]
+        if not text:
+            return PlainTextResponse("I did not catch that.", headers=NO_CACHE)
+        with contextlib.suppress(OSError):
+            savepoints.take(settings)
+        device = {"client": request.client.host if request.client else "unknown", "shell": AWAY}
+        said: list[str] = []
+
+        async def run() -> None:
+            async for event in assistant.turn_with_notices(b"", None, typed=text, device=device):
+                if event["type"] == "text":
+                    said.append(event["delta"])
+                elif event["type"] == "error":
+                    said[:] = [event["message"]]
+
+        work = asyncio.create_task(run())
+        asked_plainly.add(work)
+        work.add_done_callback(asked_plainly.discard)
+        done, _still = await asyncio.wait({work}, timeout=ASK_WAIT_SECONDS)
+        if not done:
+            return PlainTextResponse(
+                "I am still working on that. It will be on the display when it is done.",
+                headers=NO_CACHE,
+            )
+        return PlainTextResponse("".join(said).strip() or "Done.", headers=NO_CACHE)
+
     async def check_new_version() -> str:
         """Start-up errors of the code and config now on disk; empty if it would start."""
         process = await asyncio.create_subprocess_exec(
@@ -2081,6 +2124,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             Route("/api/voice", voice_status),
             Route("/api/voice/turn", voice_turn, methods=["POST"]),
             Route("/api/voice/text", voice_text, methods=["POST"]),
+            Route("/api/ask", ask_plainly, methods=["POST"]),
             Route("/api/voice/conversation", voice_conversation),
             Route("/api/restart", restart, methods=["POST"]),
             Route("/api/client-log", client_log, methods=["POST"]),

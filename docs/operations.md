@@ -106,6 +106,19 @@ What is the same as the tablet: every dashboard, typing and talking to Clank, hi
 - iOS may want one touch on the page after it is opened before it will listen for "Hey Clank" or play sound, and it stops both when the page is not in front. Alarms therefore ring on the phone only while Clank is open.
 - What is asked for on the phone opens on the phone; what is asked for on the tablet opens on the tablet.
 
+### Asking Clank from Siri, the Action Button or CarPlay
+
+A shortcut on the phone can take down what you say, send it to Clank and read his reply aloud, with the Clank page closed. It works wherever Tailscale on the phone is connected. Make it once, in the Shortcuts app:
+
+1. **+**, and name it "Ask Clank".
+2. Add **Dictate Text**.
+3. Add **Get Contents of URL**. The URL is the display's `https://` address followed by `/api/ask`. Open the arrow: Method **POST**, Request Body **JSON**, and add one field, `text`, of type Text, whose value is the **Dictated Text** from step 2.
+4. Add **Speak Text**, speaking the **Contents of URL**.
+
+Then say "Hey Siri, Ask Clank", or give the shortcut to the Action Button (Settings, Action Button, Shortcut). An Apple Watch and CarPlay run it the same way.
+
+Clank is told the request came this way: he answers in words alone and does not send you to a display you cannot see. Timers, music, the calendar and questions all work; nothing can be opened on the phone this way. A request that takes longer than 45 seconds is answered "I am still working on that" and carries on. The route is `POST /api/ask` (`ask_plainly` in `server.py`): JSON in, plain text out, from listed devices only.
+
 ## Connecting Spotify
 
 Needs Spotify Premium on the account that does step 1. Done once; the sign-in then lasts six months.

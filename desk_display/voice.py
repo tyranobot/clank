@@ -336,6 +336,16 @@ PASS_VARIABLE = "CLANK_PASS"
 # that open that device's other apps.
 DEVICE_VARIABLE = "CLANK_DEVICE"
 # Said when the request before came from a phone and this one does not.
+# The `shell` of a request that came from no display at all: a shortcut on
+# the person's phone that takes down what they say and reads the reply out.
+AWAY = "away"
+AWAY_NOTE = (
+    " This request did not come from a display: a shortcut on the person's phone took"
+    " down what they said and will read your reply aloud to them. They may be in a car"
+    " or another room and cannot see a display, so answer in words alone, briefly, and"
+    " do not send them to look at one unless they ask for something to be shown."
+    " Nothing can be opened on the phone this way."
+)
 # How many plain requests done without Claude he is told of when next asked.
 MAX_ASIDES = 6
 
@@ -566,7 +576,9 @@ class VoiceAssistant:
         context = f"It is {now:%A, %B %-d, %Y, %-I:%M %p %Z}."
         if dashboard and is_valid_name(dashboard) and self.may_see(dashboard):
             context += f" The display is showing the dashboard named '{dashboard}'."
-        if typed:
+        if self.device.get("shell") == AWAY:
+            context += AWAY_NOTE
+        elif typed:
             context += (
                 " This request was typed, not spoken, and your reply will be shown on"
                 " screen and not said aloud; the person cannot talk or listen just now."
