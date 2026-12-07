@@ -437,6 +437,17 @@
     return rows;
   }
 
+  // Leave off a tile the rows that its bottom edge would cut through, and
+  // the line that counts what was left off if there is no room for it.
+  function wholeRows(wrap, body) {
+    const floor = body.getBoundingClientRect().bottom;
+    if (!floor) return;
+    for (const row of wrap.querySelectorAll(".list-row, .quake-more")) {
+      row.hidden = false;
+      row.hidden = row.getBoundingClientRect().bottom > floor + 1;
+    }
+  }
+
   // The ways a list can be put in order: [label, how, what goes at the right].
   const ORDERS = {
     latest: ["Latest", (a, b) => b.time - a.time],
@@ -599,6 +610,10 @@
     ],
     styles: `
       .quake-list { display: flex; flex-direction: column; gap: 0.8rem; }
+      /* On a tile each earthquake keeps to one line, and a row that would be
+         cut by the tile's bottom edge is left off: the whole list is a tap away. */
+      .quake-list.quake-list-short { height: 100%; overflow: hidden; }
+      .quake-list.quake-list-short .list-row .grow { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     ` + PAGE_STYLES,
     render(context) {
       const { body, settings, refresh, load, maximized, picked, toast } = context;
@@ -610,7 +625,7 @@
         const orders = { ...ORDERS, ...(home ? { nearest: nearestOrder(home) } : {}) };
         const [, how, aside] = orders[order] ?? orders.latest;
         const listed = quakes.filter((quake) => (quake.mag ?? 0) >= floor).sort(how);
-        const wrap = element("div", "quake-list");
+        const wrap = element("div", maximized ? "quake-list" : "quake-list quake-list-short");
         if (maximized) {
           const again = () => draw().catch((error) => toast(error.message));
           const windows = settings.window === "significant" ? [["significant", "Significant"], ...WINDOW_CHOICES] : WINDOW_CHOICES;
@@ -634,7 +649,19 @@
           wrap.append(rows);
         }
         body.replaceChildren(wrap);
+        if (!maximized) wholeRows(wrap, body);
       };
+      // A tile that changes shape (the tablet turned, the layout edited) is
+      // fitted again.
+      if (!maximized && typeof ResizeObserver === "function") {
+        let height = 0;
+        new ResizeObserver(() => {
+          if (Math.abs(body.clientHeight - height) < 2) return;
+          height = body.clientHeight;
+          const wrap = body.querySelector(".quake-list.quake-list-short");
+          if (wrap) wholeRows(wrap, body);
+        }).observe(body);
+      }
       refresh(60, draw);
     },
   });
@@ -651,12 +678,19 @@
     size: [4, 3],
     settings: [{ key: "window", label: "Of", type: "select", default: "day", options: WINDOW_OPTIONS }, PLACE_SETTING],
     styles: `
-      .quake-top { display: flex; flex-direction: column; justify-content: center; gap: 0.15em; width: 100%; height: 100%; min-height: 0; }
-      .quake-top-figure { font-size: min(44cqh, 22cqw); font-weight: 300; line-height: 1; }
+      /* A tablet may draw text larger than asked (its own text size setting),
+         so a tile's lines add up to well under its height, none of them may
+         be squeezed by another, and each is cut with "…" before it wraps. */
+      .quake-top { display: flex; flex-direction: column; justify-content: center; gap: 0.1em; width: 100%; height: 100%; min-height: 0; overflow: hidden; }
+      .quake-top > * { flex: none; min-width: 0; }
+      .quake-top-figure { font-size: min(36cqh, 20cqw); font-weight: 300; line-height: 1; white-space: nowrap; }
       .quake-top-figure small { margin-left: 0.3em; color: var(--muted); font-size: max(0.85rem, 0.26em); font-weight: 400; }
-      .quake-top-place { font-size: max(0.95rem, min(12cqh, 5.6cqw)); line-height: 1.2; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-      .quake-top-meta { color: var(--muted); font-size: max(0.85rem, min(9cqh, 4.4cqw)); }
+      .quake-top-place { font-size: max(0.9rem, min(11cqh, 5.2cqw)); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .quake-top-meta { color: var(--muted); font-size: max(0.85rem, min(8.5cqh, 4.2cqw)); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      @container (max-height: 7.5rem) { .quake-top:not(.full) .quake-top-meta { display: none; } }
+      @container (max-height: 5rem) { .quake-top:not(.full) .quake-top-place { display: none; } }
       .quake-top.full { justify-content: flex-start; gap: 1.1rem; overflow-y: auto; scrollbar-width: none; }
+      .quake-top.full .quake-top-place, .quake-top.full .quake-top-meta { white-space: normal; }
       .quake-top-hero { display: flex; flex-direction: column; gap: 0.3rem; padding: 1.1rem 1.3rem; border: 1px solid var(--line); border-radius: 1rem; background: var(--bg); color: inherit; font: inherit; text-align: left; cursor: pointer; }
       .quake-top-hero:active { transform: scale(0.99); }
       .quake-top.full .quake-top-figure { font-size: min(14cqh, 12cqw); }
@@ -755,12 +789,14 @@
     size: [4, 3],
     settings: [PLACE_SETTING],
     styles: `
-      .quake-busy { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; }
-      .quake-busy-figure { flex: none; font-size: min(38cqh, 20cqw); font-weight: 300; line-height: 1.05; }
+      .quake-busy { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; overflow: hidden; }
+      .quake-busy-figure { flex: none; font-size: min(30cqh, 18cqw); font-weight: 300; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .quake-busy-figure small { margin-left: 0.3em; color: var(--muted); font-size: max(0.85rem, 0.3em); font-weight: 400; }
-      .quake-busy-under { flex: none; color: var(--muted); font-size: max(0.85rem, min(10cqh, 4.6cqw)); line-height: 1.25; }
+      .quake-busy-under { flex: none; color: var(--muted); font-size: max(0.85rem, min(9cqh, 4.4cqw)); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .quake-busy-under strong { color: var(--text); font-weight: 600; }
-      .quake-busy .sparkline { flex: 1; min-height: 0; margin-top: 4cqh; color: var(--accent); }
+      .quake-busy .sparkline { flex: 1; min-height: 16cqh; margin-top: 5cqh; color: var(--accent); }
+      @container (max-height: 7rem) { .quake-busy:not(.full) .sparkline { display: none; } }
+      .quake-busy.full .sparkline { display: none; }
       .quake-busy.full { gap: 1rem; overflow-y: auto; scrollbar-width: none; }
       .quake-busy .kit-chart { flex: none; height: min(42cqh, 22rem); min-height: 12rem; }
       .quake-busy.full h3 { margin: 0.3rem 0 -0.5rem; }
@@ -779,11 +815,11 @@
           // Today is not over, so it is left out of what is usual.
           const usual = perDay.slice(0, -1).reduce((sum, value) => sum + value, 0) / (perDay.length - 1);
           const figure = element("div", "quake-busy-figure");
-          figure.append(number("today", today), element("small", "", "in the past day"));
+          figure.append(number("today", today), element("small", "", "of 4.5+ in the past day"));
           const under = element("div", "quake-busy-under");
           // Too few to say what is usual of (a source just begun) is not judged.
-          const against = usual < 3 ? "about usual" : today > usual * 1.5 ? "busier than usual" : today < usual * 0.5 ? "quieter than usual" : "about usual";
-          under.append("Magnitude 4.5 and up: ", element("strong", "", against), ` (${Math.round(usual)} a day this month)`);
+          const against = usual < 3 ? "About usual" : today > usual * 1.5 ? "Busier than usual" : today < usual * 0.5 ? "Quieter than usual" : "About usual";
+          under.append(element("strong", "", against), `: ${Math.round(usual)} a day`);
           wrap.append(figure, under, sparkline(perDay.slice(0, -1), { baseline: usual }));
           return body.replaceChildren(wrap);
         }
@@ -851,10 +887,12 @@
     size: [4, 2],
     settings: [PLACE_SETTING, { key: "source", label: "Earthquakes from", type: "source", kind: "earthquakes_near", default: "quakes_near" }],
     styles: `
-      .quake-near { display: flex; flex-direction: column; justify-content: center; gap: 0.2em; width: 100%; height: 100%; min-height: 0; }
-      .quake-near-figure { font-size: min(46cqh, 16cqw); font-weight: 300; line-height: 1; }
+      .quake-near { display: flex; flex-direction: column; justify-content: center; gap: 0.1em; width: 100%; height: 100%; min-height: 0; overflow: hidden; }
+      .quake-near > * { flex: none; min-width: 0; }
+      .quake-near-figure { font-size: min(38cqh, 14cqw); font-weight: 300; line-height: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .quake-near-figure small { margin-left: 0.3em; color: var(--muted); font-size: max(0.85rem, 0.3em); font-weight: 400; }
-      .quake-near-line { color: var(--muted); font-size: max(0.85rem, min(13cqh, 4.4cqw)); line-height: 1.25; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+      .quake-near-line { color: var(--muted); font-size: max(0.85rem, min(15cqh, 4.2cqw)); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      @container (max-height: 3.6rem) { .quake-near:not(.full) .quake-near-line { display: none; } }
       .quake-near-line strong { color: var(--text); font-weight: 600; }
       .quake-near.full { flex-direction: row; justify-content: flex-start; gap: 1.4rem; }
       .quake-near-box { position: relative; flex: 1; min-width: 0; min-height: 0; }
@@ -882,7 +920,7 @@
         if (!maximized) {
           const latest = near[0];
           const figure = element("div", "quake-near-figure");
-          figure.append(number("month", month.length), element("small", "", `within ${NEAR_MILES} miles this past month`));
+          figure.append(number("month", month.length), element("small", "", `within ${NEAR_MILES} miles this month`));
           const line = element("div", "quake-near-line");
           if (latest) {
             line.append("Latest: ", element("strong", "", `M ${magText(latest)}`), ` ${[home ? awayText(home, latest) : placeText(latest), ago(latest.time)].join(", ")}`);
