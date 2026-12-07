@@ -302,6 +302,9 @@ say and in every word you put on a screen."""
 #             Script in tools/google-drive-bridge.gs. It cannot share, rename,
 #             move or delete. Needs drive_bridge_url under [variables] in
 #             config.local.toml.
+#   tv        a Samsung television on the home network: on and off, volume, a
+#             few keys of its remote, opening an app. Nothing that moves
+#             around inside an app. A person pairs it first: tools/tv_pair.py.
 [voice.brain.mcp]
 calendar = "desk_display.calendar_tools"
 drive = "desk_display.drive_tools"
