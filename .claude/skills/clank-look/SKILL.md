@@ -29,6 +29,7 @@ uv run python tools/dev/look.py sports --widget nfl --tap 0     # and the page i
 - Edit mode, scrolling, and anything that needs a touch other than the taps `--widget` and `--tap` make.
 - Sound.
 - The Android app's own behaviour.
+- **The tablet's larger text.** The tablet's page is 1280 x 737 with every piece of text drawn at 115% (Android's text size setting, measured on 7 December 2026); a drawing is at 100%. A tile whose text just fits in a drawing is cut on the tablet. Leave a fifth of a tile's height spare, and when it matters measure on the tablet itself: a few temporary lines in the widget that `PUT` what they find (`scrollWidth` against `clientWidth`, sizes) to `/api/checks/<some-name>`, read back with `curl`, then taken out.
 
 To see what the real tablet is showing, read `screen-state.json` (its own report, always current) rather than drawing.
 

@@ -589,6 +589,20 @@
           side.replaceChildren(...parts);
         }
       };
+      // The world is fitted to the box's shape, so a box that changes shape
+      // (the tablet turned, the layout edited) is fitted again.
+      // Not until the box has settled, and the map has taken its new size.
+      if (typeof ResizeObserver === "function") {
+        let shape = "";
+        let waiting = null;
+        new ResizeObserver(() => {
+          const now = `${box.clientWidth}x${box.clientHeight}`;
+          if (!shape || shape === now) return void (shape = now);
+          shape = now;
+          clearTimeout(waiting);
+          waiting = setTimeout(() => draw().catch(() => {}), 400);
+        }).observe(box);
+      }
       refresh(60, draw);
     },
   });
@@ -791,11 +805,11 @@
     styles: `
       .quake-busy { display: flex; flex-direction: column; width: 100%; height: 100%; min-height: 0; overflow: hidden; }
       .quake-busy-figure { flex: none; font-size: min(30cqh, 18cqw); font-weight: 300; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .quake-busy-figure small { margin-left: 0.3em; color: var(--muted); font-size: max(0.85rem, 0.3em); font-weight: 400; }
+      .quake-busy-what { flex: none; color: var(--muted); font-size: max(0.85rem, min(9cqh, 4.4cqw)); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .quake-busy-under { flex: none; color: var(--muted); font-size: max(0.85rem, min(9cqh, 4.4cqw)); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .quake-busy-under strong { color: var(--text); font-weight: 600; }
-      .quake-busy .sparkline { flex: 1; min-height: 16cqh; margin-top: 5cqh; color: var(--accent); }
-      @container (max-height: 7rem) { .quake-busy:not(.full) .sparkline { display: none; } }
+      .quake-busy .sparkline { flex: 1; min-height: 14cqh; margin-top: 4cqh; color: var(--accent); }
+      @container (max-height: 8rem) { .quake-busy:not(.full) .sparkline { display: none; } }
       .quake-busy.full .sparkline { display: none; }
       .quake-busy.full { gap: 1rem; overflow-y: auto; scrollbar-width: none; }
       .quake-busy .kit-chart { flex: none; height: min(42cqh, 22rem); min-height: 12rem; }
@@ -815,12 +829,12 @@
           // Today is not over, so it is left out of what is usual.
           const usual = perDay.slice(0, -1).reduce((sum, value) => sum + value, 0) / (perDay.length - 1);
           const figure = element("div", "quake-busy-figure");
-          figure.append(number("today", today), element("small", "", "of 4.5+ in the past day"));
+          figure.append(number("today", today));
           const under = element("div", "quake-busy-under");
           // Too few to say what is usual of (a source just begun) is not judged.
           const against = usual < 3 ? "About usual" : today > usual * 1.5 ? "Busier than usual" : today < usual * 0.5 ? "Quieter than usual" : "About usual";
           under.append(element("strong", "", against), `: ${Math.round(usual)} a day`);
-          wrap.append(figure, under, sparkline(perDay.slice(0, -1), { baseline: usual }));
+          wrap.append(figure, element("div", "quake-busy-what", "4.5 and up, past day"), under, sparkline(perDay.slice(0, -1), { baseline: usual }));
           return body.replaceChildren(wrap);
         }
         const { window, count, days, each, floor, classes } = COUNTS[view];
