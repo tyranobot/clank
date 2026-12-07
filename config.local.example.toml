@@ -68,3 +68,9 @@
 # Folders to search for git repositories, and/or explicit repository paths.
 scan_dirs = ["~/code"]
 # repos = ["~/code/some-repo"]
+
+# Notifications on a phone (the bell in the dock). A push service wants to
+# know whom to write to about what it is sent; leave this out and a stand-in
+# is given. If you set it, use "mailto:" and an address, or an https address.
+# [push]
+# contact = "mailto:you@example.com"

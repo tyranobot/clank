@@ -36,6 +36,12 @@ let current = readCurrent();
 let pendingShow = null;
 
 function readCurrent() {
+  // Opened from a notification, which names the dashboard it came from.
+  const asked = new URLSearchParams(location.search).get("show");
+  if (asked) {
+    history.replaceState(null, "", location.pathname);
+    return asked;
+  }
   try {
     return localStorage.getItem(CURRENT_KEY);
   } catch {
@@ -1624,6 +1630,104 @@ earsButton.addEventListener("click", () => {
 
 function earOpen() {
   return ear?.socket.readyState === WebSocket.OPEN;
+}
+
+// ---- Notifications while Clank is closed ----
+//
+// An alert is seen only on a display that is open. Where the browser can
+// take notifications with no page open (a phone that keeps Clank on its Home
+// Screen, a desktop browser; not the tablet's app), a bell in the dock turns
+// them on for this device: the browser asks the person, hands over a
+// subscription, and the server sends it each alert loud enough for a banner
+// and each alarm that rings (desk_display/push.py). The bell turns them off
+// again. The browser keeps the subscription; nothing is kept here.
+
+const bellButton = document.getElementById("bell");
+const canNotify = "serviceWorker" in navigator && "PushManager" in window && "Notification" in window && window.isSecureContext;
+let notifying = false;
+
+function showBell() {
+  bellButton.setAttribute("aria-pressed", String(notifying));
+  bellButton.setAttribute("aria-label", notifying ? "Notifications are on for this device. Turn them off" : "Notifications are off for this device. Turn them on");
+}
+
+function tellServer(method, subscription) {
+  return fetch("/api/push", {
+    method,
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(subscription),
+  });
+}
+
+// The key the server signs with, as the browser wants it: bytes, not text.
+async function serverKey() {
+  const { key } = await (await fetch("/api/push")).json();
+  const text = atob(key.replace(/-/g, "+").replace(/_/g, "/"));
+  return Uint8Array.from(text, (character) => character.charCodeAt(0));
+}
+
+async function startNotifying() {
+  if ((await Notification.requestPermission()) !== "granted") {
+    return showNotice("Notifications are not allowed for Clank on this device. Allow them in its settings, then tap the bell again.");
+  }
+  const worker = await navigator.serviceWorker.register("/push-worker.js");
+  await navigator.serviceWorker.ready;
+  const subscription = await worker.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: await serverKey() });
+  const reply = await tellServer("POST", subscription.toJSON());
+  if (!reply.ok) {
+    await subscription.unsubscribe();
+    throw new Error(`the server answered ${reply.status}`);
+  }
+  notifying = true;
+  showNotice("Alerts and alarms will come to this device as notifications, even with Clank closed.");
+}
+
+async function stopNotifying() {
+  const worker = await navigator.serviceWorker.getRegistration("/");
+  const subscription = await worker?.pushManager.getSubscription();
+  if (subscription) {
+    await tellServer("DELETE", { endpoint: subscription.endpoint });
+    await subscription.unsubscribe();
+  }
+  notifying = false;
+  showNotice("Notifications are off for this device.");
+}
+
+bellButton.addEventListener("click", async () => {
+  bellButton.disabled = true;
+  try {
+    await (notifying ? stopNotifying() : startNotifying());
+  } catch (error) {
+    reportProblem(`notifications could not be changed: ${error.name}: ${error.message}`);
+    showNotice("Notifications could not be changed just now.");
+  }
+  bellButton.disabled = false;
+  showBell();
+  lingerThenClose();
+});
+
+if (canNotify) {
+  bellButton.hidden = false;
+  showBell();
+  // A subscription made earlier is told to the server again, which may have
+  // forgotten it, and the bell shows that it is on.
+  navigator.serviceWorker
+    .getRegistration("/")
+    .then((worker) => worker?.pushManager.getSubscription())
+    .then((subscription) => {
+      if (!subscription || Notification.permission !== "granted") return;
+      notifying = true;
+      showBell();
+      tellServer("POST", subscription.toJSON()).catch(() => {});
+    })
+    .catch(() => {});
+  // A notification that was tapped names the dashboard it came from.
+  navigator.serviceWorker.addEventListener("message", (event) => {
+    const name = event.data?.type === "show" ? event.data.name : null;
+    if (!name) return;
+    if (entries.has(name)) show(name, true);
+    else pendingShow = name;
+  });
 }
 
 function earSend(message) {

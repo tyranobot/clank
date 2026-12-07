@@ -61,6 +61,7 @@ from desk_display.dashboards import (
 from desk_display.locks import LOCKS_FILE, Locks, passphrase_pattern
 from desk_display.providers import PROVIDERS
 from desk_display.providers.web import run_declared
+from desk_display.push import PUSH_FILE, Push
 from desk_display.reflexes import Reflex
 from desk_display.relay import Fetched, Relay, RelayError
 from desk_display.screen import Screen, View, clamp_side
@@ -90,6 +91,8 @@ MAX_SCREEN_REPORT_BYTES = 200_000
 # The size a dashboard is drawn at when a device does not say how big it is.
 DEFAULT_VIEW = (1280, 800)
 MAX_WAIT_MS = 10_000
+# The loudness of alert that is also sent to phones as a notification.
+PUSHED_LEVELS = ("banner", "switch")
 # How long a shortcut is kept waiting for a reply before it is told the work goes on.
 ASK_WAIT_SECONDS = 45
 # What a plain "snooze" and a plain "turn it up" mean (reflexes.py).
@@ -390,8 +393,40 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
     source_cache.refreshed = source_refreshed
     source_cache.declared_actions = run_declared
 
+    push = Push(settings.cache_dir / PUSH_FILE, http_client, settings.push_contact)
+    # Tasks sending notifications, and the alarms already told of as ringing.
+    pushing: set[asyncio.Task] = set()
+    rang: set[str] = set()
+
+    def notify(title: str, body: str, tag: str, dashboard: str = "") -> None:
+        """Send a notification to the browsers that asked for them, without
+        making whoever raised it wait. One from a locked dashboard goes only
+        to a display that has it open."""
+        if not push.subscriptions:
+            return
+        work = asyncio.create_task(
+            push.tell(
+                title,
+                body,
+                tag,
+                dashboard,
+                lambda display: not dashboard or dashboard not in locks.closed_to(display),
+            )
+        )
+        pushing.add(work)
+        work.add_done_callback(pushing.discard)
+
     async def alarms_changed() -> None:
         await hub.broadcast({"type": "alarms", "alarms": alarm_clock.describe()})
+        ringing = {alarm["id"]: alarm for alarm in alarm_clock.alarms if alarm["ringing"]}
+        for alarm_id, alarm in ringing.items():
+            if alarm_id not in rang:
+                kind = "Timer" if alarm["kind"] == "timer" else "Alarm"
+                notify(
+                    kind, alarm["label"] or f"Your {kind.lower()} is ringing", f"alarm-{alarm_id}"
+                )
+        rang.clear()
+        rang.update(ringing)
 
     alarm_clock = AlarmClock(settings.cache_dir / "alarms.json", alarms_changed)
 
@@ -412,6 +447,14 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         displays, and Clank, who reads the status file."""
         write_status()
         await hub.broadcast_each(lambda display: alerts_message(raised, display))
+        # What a display would lay a banner over, a phone is sent as well.
+        if raised and raised.get("do") in PUSHED_LEVELS and not raised.get("sample"):
+            notify(
+                raised.get("dashboard_title") or raised["title"],
+                raised["text"],
+                f"{raised['dashboard']}-{raised['id']}",
+                raised["dashboard"],
+            )
 
     alerts = Alerts(
         settings.dashboards_dir, source_cache.get, lambda: source_cache.sources, alert_raised
@@ -1509,6 +1552,44 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
 
         return StreamingResponse(events(), media_type="application/x-ndjson", headers=NO_CACHE)
 
+    async def push_api(request: Request) -> JSONResponse:
+        """Notifications for a browser that is not showing Clank. GET gives
+        the key a browser subscribes with; POST keeps the subscription it
+        was given ({endpoint, keys: {p256dh, auth}}) and sends it a first
+        notification to show that it works; DELETE forgets one."""
+        if request.method == "GET":
+            return JSONResponse({"key": push.public_key()}, headers=NO_CACHE)
+        body = await read_json_body(request)
+        endpoint = str(body.get("endpoint", ""))
+        if request.method == "DELETE":
+            push.unsubscribe(endpoint)
+            return JSONResponse({"ok": True}, headers=NO_CACHE)
+        keys = body.get("keys") if isinstance(body.get("keys"), dict) else {}
+        known = push.has(endpoint)
+        try:
+            push.subscribe(
+                display_of(request),
+                endpoint,
+                str(keys.get("p256dh", "")),
+                str(keys.get("auth", "")),
+            )
+        except ValueError as error:
+            return json_error(str(error), 400)
+        if not known:
+            hello = {"title": "Clank", "body": "Alerts will come here too.", "tag": "hello"}
+            sent = await push.send(push.subscriptions[-1], {**hello, "dashboard": ""})
+            return JSONResponse({"ok": True, "sent": sent}, headers=NO_CACHE)
+        return JSONResponse({"ok": True}, headers=NO_CACHE)
+
+    async def push_worker(request: Request) -> Response:
+        """The script a browser keeps to show notifications. It is served
+        from the top so that it may act for the whole display."""
+        return FileResponse(
+            settings.client_dir / "push-worker.js",
+            media_type="text/javascript",
+            headers=NO_CACHE,
+        )
+
     async def ask_plainly(request: Request) -> Response:
         """One request in words, and its reply in words: for something that is
         not a display, such as a shortcut on a phone that takes dictation and
@@ -2125,6 +2206,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             Route("/api/voice/turn", voice_turn, methods=["POST"]),
             Route("/api/voice/text", voice_text, methods=["POST"]),
             Route("/api/ask", ask_plainly, methods=["POST"]),
+            Route("/api/push", push_api, methods=["GET", "POST", "DELETE"]),
+            Route("/push-worker.js", push_worker),
             Route("/api/voice/conversation", voice_conversation),
             Route("/api/restart", restart, methods=["POST"]),
             Route("/api/client-log", client_log, methods=["POST"]),

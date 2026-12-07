@@ -170,7 +170,7 @@ body {
     --dock-side: 16px;
   }
 
-  #dock:has(#stop:not([hidden])) :is(#type, #voice, #ears, #restart, #working-text) {
+  #dock:has(#stop:not([hidden])) :is(#type, #voice, #ears, #bell, #restart, #working-text) {
     display: none;
   }
 
@@ -976,7 +976,8 @@ body {
 #talk,
 #type,
 #voice,
-#ears {
+#ears,
+#bell {
   position: relative;
   display: grid;
   place-items: center;
@@ -1002,7 +1003,8 @@ body {
 #talk::before,
 #type::before,
 #voice::before,
-#ears::before {
+#ears::before,
+#bell::before {
   content: "";
   position: absolute;
   inset: -10px;
@@ -1011,7 +1013,8 @@ body {
 #talk:active,
 #type:active,
 #voice:active,
-#ears:active {
+#ears:active,
+#bell:active {
   transform: scale(0.92);
 }
 
@@ -1041,6 +1044,27 @@ body {
 :is(#voice, #ears)[aria-pressed="false"] {
   border-color: color-mix(in srgb, var(--peach) 60%, transparent);
   color: var(--peach);
+}
+
+/* Notifications on this device: quiet while they are off, which is how it
+   starts, and in the accent once they are on. */
+#bell {
+  border-color: var(--line);
+  color: var(--muted);
+}
+
+#bell .on,
+#bell[aria-pressed="true"] .off {
+  display: none;
+}
+
+#bell[aria-pressed="true"] .on {
+  display: block;
+}
+
+#bell[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 55%, transparent);
+  color: var(--accent);
 }
 
 /* What Clank is doing, and for how long; then that he is done. */
@@ -1106,7 +1130,8 @@ body {
 #talk svg,
 #type svg,
 #voice svg,
-#ears svg {
+#ears svg,
+#bell svg {
   width: 17px;
   height: 17px;
   fill: none;

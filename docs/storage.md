@@ -16,6 +16,7 @@ The short version: **nothing Clank writes may grow without a limit that is writt
 | A thermostat's readings, for a `homekit` source | Memory, with a snapshot | Small | 432 five-minute averages (a day and a half) and 2,880 minutes of what it was doing, per source; `HISTORY_POINTS` and `RAN_MINUTES` in `providers/homekit.py` |
 | HomeKit pairing keys | `.cache/homekit.json` | Under 1 KB a device | Written only by `tools/homekit_pair.py`, run by a person; at most 8 devices (`MAX_DEVICES`) |
 | The television's pairing | `.cache/tv.json` | Under 1 KB | One television; written only by `tools/tv_pair.py`, run by a person, and rewritten in place if the television's address changes |
+| Notification subscriptions | `.cache/push.json` | Under 1 KB a browser | The key pair that signs what is sent, and at most 8 browsers (`MAX_SUBSCRIPTIONS` in `push.py`), the oldest going first; one the push service says is gone is dropped |
 | Copies fetched with a display's own values (a location, a stock symbol) | Memory only | Small | The most recent 100 that no display is watching; `MAX_VALUE_SLOTS` in `sources.py` |
 | Sources marked `persist` (APIs that charge) | `.cache/<source>.json` | Under 1 MB | One file per source, overwritten |
 | Server and speech-to-text logs, and what `./clank` writes at login and before a restart (`autostart.log`, `check.log`) | `.cache/logs/*.log` | Under 1 MB | Routine requests are not logged at all. A log over 10 MB is cut to its newest 1 MB, daily |

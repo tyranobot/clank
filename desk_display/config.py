@@ -32,6 +32,8 @@ class Settings:
     lock_passphrase: tuple[str, ...]
     # How far displays dim after dark, 0 (not at all) to 1 (black).
     night_dim: float
+    # Who a push service may write to about the notifications sent; empty for a stand-in.
+    push_contact: str
     user_agent: str
     http_timeout_seconds: float
     variables: dict[str, object]
@@ -187,6 +189,7 @@ def load_settings(config_path: Path) -> Settings:
         lock_pin=str(raw.get("locks", {}).get("pin", "")),
         lock_passphrase=passphrases(raw.get("locks", {}).get("passphrase", "")),
         night_dim=min(max(float(display.get("night_dim", 0)), 0), 0.9),
+        push_contact=str(raw.get("push", {}).get("contact", "")),
         user_agent=http["user_agent"],
         http_timeout_seconds=http["timeout_seconds"],
         variables=raw.get("variables", {}),

@@ -97,6 +97,7 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `desk_display/relay.py` | Map tiles and pictures fetched for a display that cannot reach the internet itself |
 | `desk_display/alarms.py` | Alarms and timers |
 | `desk_display/alerts.py` | Alerts: watching what the layouts ask to be told about, by a source or by the clock, and raising it on the displays |
+| `desk_display/push.py` | Alerts and ringing alarms sent as notifications to a phone or browser that asked for them |
 | `desk_display/brief.py` | The day in brief, gathered in one call for "good morning" |
 | `desk_display/savepoints.py` | Copies taken as each request starts, for undo |
 | `desk_display/housekeeping.py` | The daily tidy that keeps logs, caches and the trash from growing, and the storage budget |

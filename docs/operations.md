@@ -106,6 +106,10 @@ What is the same as the tablet: every dashboard, typing and talking to Clank, hi
 - iOS may want one touch on the page after it is opened before it will listen for "Hey Clank" or play sound, and it stops both when the page is not in front. Alarms therefore ring on the phone only while Clank is open.
 - What is asked for on the phone opens on the phone; what is asked for on the tablet opens on the tablet.
 
+### Notifications on the phone
+
+With Clank opened from its Home Screen icon (not in a Safari tab), a bell appears in the dock. Tap it and allow notifications. From then on every alert that would raise a banner on a display ("Leave by 8:10 for ...", an important email, a service in trouble) and every alarm or timer that rings also arrives on the phone as a notification, with Clank closed. Tapping one opens Clank at that dashboard. Tap the bell again to turn them off; iOS can also silence them in Settings, Notifications, Clank. It needs iOS 16.4 or later. What is sent is sealed for that phone, so Apple's notification service carries it without being able to read it.
+
 ### Asking Clank from Siri, the Action Button or CarPlay
 
 A shortcut on the phone can take down what you say, send it to Clank and read his reply aloud, with the Clank page closed. It works wherever Tailscale on the phone is connected. Make it once, in the Shortcuts app:
