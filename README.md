@@ -85,7 +85,7 @@ An iPhone or iPad uses the page: open it in Safari, then Share, **Add to Home Sc
 Everything personal goes in `config.local.toml`, which git never sees. `config.local.example.toml` lists what can go there, each with a line on where to get it:
 
 - your location, for the weather
-- your calendar, your important email and your Google Drive, through small scripts you deploy to your own Google account (`tools/*.gs`)
+- your calendar, your important email, your Google Drive and your to-do and shopping lists, through small scripts you deploy to your own Google account (`tools/*.gs`)
 - Spotify, a thermostat, sports odds
 - a PIN that locks a group of dashboards, and a passphrase that lets Clank into them
 

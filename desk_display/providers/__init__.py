@@ -15,6 +15,7 @@ from desk_display.providers.mcp_tool import MCP_PROVIDER
 from desk_display.providers.news_feed import FEED_PROVIDER
 from desk_display.providers.page import PAGE_PROVIDER
 from desk_display.providers.spotify import SPOTIFY_PROVIDER
+from desk_display.providers.tasks_bridge import TASKS_BRIDGE_PROVIDER
 from desk_display.providers.web import JSON_PROVIDER
 
 PROVIDERS = {
@@ -34,4 +35,5 @@ PROVIDERS = {
     "bluesky": BLUESKY_PROVIDER,
     "lock_queue": LOCK_QUEUE_PROVIDER,
     "leave_by": LEAVE_BY_PROVIDER,
+    "tasks_bridge": TASKS_BRIDGE_PROVIDER,
 }

@@ -37,6 +37,12 @@
 # Treat it like a password.
 # drive_bridge_url = "https://script.google.com/macros/s/.../exec"
 
+# Your to-do and shopping lists in Google Tasks, which Clank can read, add to
+# and check off, and which the Google Tasks app on your phone shows too. The
+# address of the Apps Script web app you deploy from tools/google-tasks-bridge.gs.
+# Treat it like a password.
+# tasks_bridge_url = "https://script.google.com/macros/s/.../exec"
+
 # A PIN for locking a group of dashboards on the displays (four digits, as
 # text), and a passphrase that lets Clank into them when said to him.
 # [locks]

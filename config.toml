@@ -302,6 +302,10 @@ say and in every word you put on a screen."""
 #             Script in tools/google-drive-bridge.gs. It cannot share, rename,
 #             move or delete. Needs drive_bridge_url under [variables] in
 #             config.local.toml.
+#   lists     the person's to-do and shopping lists in Google Tasks: read
+#             them, add to them, check things off, through the Apps Script
+#             in tools/google-tasks-bridge.gs. Needs tasks_bridge_url under
+#             [variables] in config.local.toml.
 #   tv        a Samsung television on the home network: on and off, volume, a
 #             few keys of its remote, opening an app. Nothing that moves
 #             around inside an app. A person pairs it first: tools/tv_pair.py.
@@ -313,6 +317,7 @@ alarms = "desk_display.alarm_tools"
 tablet = "desk_display.tablet_tools"
 spotify = "desk_display.spotify_tools"
 tv = "desk_display.tv_tools"
+lists = "desk_display.tasks_tools"
 
 # A faster model that takes every request first, so that a question or a
 # single action is answered quickly. It has fewer tools: it cannot edit or
@@ -922,6 +927,17 @@ url = "https://site.api.espn.com/apis/site/v2/sports/{sport}/{league}/scoreboard
 client_variables = ["sport", "league", "dates"]
 select = "{events: events[?status.type.state=='post'].{id: id, date: date, shortName: shortName, status: {type: {state: status.type.state, shortDetail: status.type.shortDetail}}, competitions: competitions[0:1].{competitors: competitors[].{homeAway: homeAway, score: score, curatedRank: curatedRank, team: {abbreviation: team.abbreviation, conferenceId: team.conferenceId}}}}}"
 refresh_seconds = 1800
+
+# The person's lists in Google Tasks (to do, shopping), through the Apps
+# Script in tools/google-tasks-bridge.gs, which they deploy. What Clank adds
+# shows in the Google Tasks app on their phone, and the other way round.
+# Needs tasks_bridge_url under [variables] in config.local.toml.
+[sources.tasks]
+type = "tasks_bridge"
+kind = "tasks"
+label = "My lists"
+url = "{tasks_bridge_url}"
+refresh_seconds = 120
 
 # When to leave for what is next on the calendar: each coming event that has
 # a place, with the drive from home timed for arriving at its start. The home

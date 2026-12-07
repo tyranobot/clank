@@ -105,7 +105,7 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `desk_display/locks.py` | Groups of dashboards locked with a PIN: what is locked, which displays have one open, and the passphrase that lets Clank in |
 | `desk_display/spotify.py` | The Spotify account: its sign-in, what is playing, and control of it |
 | `desk_display/tv.py` | A Samsung television on the home network: its state, the keys that may be sent to it, its apps |
-| `desk_display/*_tools.py` | Clank's tools, each an MCP server started per request: `workshop` (building), `calendar`, `drive`, `alarms`, `tablet` (other apps), `spotify`, `tv` |
+| `desk_display/*_tools.py` | Clank's tools, each an MCP server started per request: `workshop` (building), `calendar`, `drive`, `alarms`, `tablet` (other apps), `spotify`, `tv`, `tasks` (lists) |
 | `client/index.html`, `client.js`, `client.css` | The shell: frames, dock, talk button, voice and hearing on and off, hands-free, conversation panel, alarm screen |
 | `client/board.html`, `board.js`, `board.css` | The widget board: grid, edit mode, settings forms |
 | `client/widgets/*.js` | Widget types, loaded automatically |
@@ -117,7 +117,7 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `android/` | The Android app that wraps the display |
 | `clank`, `tools/clank_setup.py` | The one command a person runs: set up, start from any state, restart, check every part, start at login (`README.md`) |
 | `tools/dev/` | Helpers for development sessions (what the skills call) |
-| `tools/*.gs` | Google Apps Scripts the user deploys for calendar, mail and Drive |
+| `tools/*.gs` | Google Apps Scripts the user deploys for calendar, mail, Drive and Tasks |
 | `config.toml` | Tracked settings: server, sources, voice, Clank's prompt and tools |
 | `config.local.toml` | Not tracked: secrets, location, addresses, this computer's overrides |
 | `clank-notes.md` | Not tracked: Clank's long-term notes |
@@ -131,7 +131,7 @@ The playbook has the method and the detail. The shape of things:
 - **A layout** is `dashboards/<name>.json`: `{title, flavor, widgets: [{id, type, x, y, w, h, settings}]}` on a 12 x 8 grid, with no overlaps. It may have `tabs` (several grids under one title), `values` (so one layout serves any team or symbol) and `alerts` (what to tell the person about while they are not looking: a mark on its dot, a banner, or the display switching to it when idle). On-screen edits write the same file. Beside it there may be `dashboards/<name>.local.json`, not tracked: what its widgets keep for themselves and what a person has put in that is theirs, as `{"widgets": {<id>: {<setting>: <value>}}}`, laid over the layout's settings when it is shown. Held upright, a display stacks the widgets; `portraitOrder` and `portraitRows` tune that. Deleting moves the file to `dashboards/.trash/`.
 - **A page** is `dashboards/<name>.html`: free-form, for what a grid cannot express.
 - **A widget type** is a `registerWidget(type, definition)` call in a file under `client/widgets/`; the contract is the comment above that function in `client/board.js`. It lists its settings as fields, fetches with `load()` inside `refresh()`, and shows more when `maximized`. Widgets on a dashboard share what is picked (`pick`, `picked`), send the display elsewhere (`go`), and act on outside services through actions a source declares.
-- **A source** is a `[sources.<name>]` table in `config.toml`, fetched and cached by the server and served at `/api/data/<name>`. While a display is showing it, the server keeps it fresh every `refresh_seconds` and tells the displays the moment it has new data, so widgets redraw without waiting for their own timers. `type` picks the provider (`json`, `rss`, `ics`, `calendar_bridge`, `mail_bridge`, `spotify`, `git_branches`, `mcp`, `ais_stream`, `computer`, `page`, `combine`, `bluesky`, `lock_queue`, `homekit`, `leave_by`); `kind` says what shape the data has, and widgets pick sources by kind. `{placeholders}` in a URL are filled from `[variables]`, which is how a secret reaches a URL unseen.
+- **A source** is a `[sources.<name>]` table in `config.toml`, fetched and cached by the server and served at `/api/data/<name>`. While a display is showing it, the server keeps it fresh every `refresh_seconds` and tells the displays the moment it has new data, so widgets redraw without waiting for their own timers. `type` picks the provider (`json`, `rss`, `ics`, `calendar_bridge`, `mail_bridge`, `spotify`, `git_branches`, `mcp`, `ais_stream`, `computer`, `page`, `combine`, `bluesky`, `lock_queue`, `homekit`, `leave_by`, `tasks_bridge`); `kind` says what shape the data has, and widgets pick sources by kind. `{placeholders}` in a URL are filled from `[variables]`, which is how a secret reaches a URL unseen.
 
 ## What Clank can do
 
@@ -144,6 +144,7 @@ Built-in tools: `Read`, `Edit`, `Write`, `Glob`, `Grep`, `WebSearch`, `WebFetch`
 | `drive` | Find and read the files the person owns in Google Drive, make new Docs and Sheets, and add to or change existing ones after a spoken yes. It cannot share, rename, move or delete |
 | `alarms` | Set, list, cancel and silence his own alarms and timers, which ring on the displays |
 | `tablet` | On whichever device the person is talking through. On an iPhone, in its browser page: open one of a short list of apps, or a link or a search in one, with a button to tap where the phone will not open it by itself, and nothing more. On the tablet: list the tablet's apps and open one, or a link in one; inside video streaming apps and a few everyday apps (Maps, clock, calculator, news, music, photos), look at the screen and press it, to put on a show or a live game or read out what only the app knows, then bring the display back. Only where the display runs inside the Android app |
+| `lists` | The person's to-do and shopping lists in Google Tasks, once they have deployed `tools/google-tasks-bridge.gs`: read them, add to them, check things off. What he adds shows in the Google Tasks app on their phone |
 | `tv` | A Samsung television on the home network, once a person has paired it (`tools/tv_pair.py`): whether it is on, on and off, volume, a few keys of its remote (mute, play, pause, home, back, inputs) and opening one of its apps. No arrows and no OK: he cannot see its screen, so nothing that moves around inside an app |
 | `spotify` | See what is playing on the person's Spotify, play, pause, skip, set the volume, and move the music between their devices. Needs the sign-in in `docs/operations.md` |
 
