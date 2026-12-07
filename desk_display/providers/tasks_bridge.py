@@ -24,9 +24,13 @@ TIMEOUT_SECONDS = 30
 
 async def send(source: Source, context: FetchContext, request: dict) -> object:
     """Ask the bridge for something, and give back what it answers."""
+    url = resolve_url(source, context, {})
+    if not url.strip():
+        # The line is in config.local.toml with nothing between its quotes yet.
+        raise SourceError("Set tasks_bridge_url under [variables] in config.local.toml")
     try:
         response = await context.client.post(
-            resolve_url(source, context, {}),
+            url,
             json=request,
             timeout=TIMEOUT_SECONDS,
             follow_redirects=True,

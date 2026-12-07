@@ -1644,6 +1644,48 @@ function earOpen() {
   return ear?.socket.readyState === WebSocket.OPEN;
 }
 
+// ---- Clank's button over video apps ----
+//
+// On the tablet, Clank's Android app keeps a small Clank button over a video
+// streaming app while one is in front (Hands.java). This switch turns that
+// button off and on. The app draws the button and goes on running while this
+// page does not, so the choice is the app's to keep: the display asks it
+// rather than remembering. A browser, or an app older than the switch, has
+// nothing to ask, and there the switch is not shown.
+
+const overButton = document.getElementById("over");
+
+function overApps() {
+  try {
+    return Boolean(window.ClankShell.overApps());
+  } catch {
+    return true;
+  }
+}
+
+function showOver() {
+  const on = overApps();
+  overButton.setAttribute("aria-pressed", String(on));
+  overButton.setAttribute("aria-label", on ? "Clank's button shows over video apps. Turn it off" : "Clank's button does not show over video apps. Turn it on");
+}
+
+if (window.ClankShell?.setOverApps) {
+  overButton.hidden = false;
+  showOver();
+}
+
+overButton.addEventListener("click", () => {
+  const wanted = !overApps();
+  try {
+    window.ClankShell.setOverApps(wanted);
+  } catch {
+    return;
+  }
+  showOver();
+  showNotice(wanted ? "Clank's button will show over video apps." : "Clank's button will not show over video apps.");
+  lingerThenClose();
+});
+
 // ---- Notifications while Clank is closed ----
 //
 // An alert is seen only on a display that is open. Where the browser can

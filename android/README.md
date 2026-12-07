@@ -58,7 +58,7 @@ The accessibility service (`Hands.java`) does the same things without the page, 
 1. Settings, Apps, Clank, then the three dots at the top right, **Allow restricted settings**. Android asks for this for any app not installed from the Play Store. If the three dots are not there, do step 2 first, tap the greyed-out entry once, and come back.
 2. Settings, Accessibility, Installed apps, **Clank: tap inside other apps**, and turn it on. Android's warning speaks of full control of the device, because that is what the permission allows; what this service does with it is below.
 
-The service takes no pictures of the screen and touches no point on it, so a game, which has no labels to judge a press by, is out of its reach. (It could look at and touch Pokemon Champions from 23 to 26 November 2026, until the user had that taken away.) The small Clank button and its panel (`client/overlay.html`) show only over a streaming app, and go when any other app comes to the front.
+The service takes no pictures of the screen and touches no point on it, so a game, which has no labels to judge a press by, is out of its reach. (It could look at and touch Pokemon Champions from 23 to 26 November 2026, until the user had that taken away.) The small Clank button and its panel (`client/overlay.html`) show only over a streaming app, and go when any other app comes to the front. From 0.14 the button can be turned off and on with a switch in the display's dock (a screen with a dot at its edge, beside the one for Clank's voice); the app keeps the choice, and the switch shows only inside the app.
 
 Android turns it off again when the app is updated on some tablets; turn it back on the same way.
 

@@ -66,7 +66,7 @@ import java.util.regex.Pattern;
  *   to 26 November 2026 it could look at and touch Pokemon Champions; the
  *   user had that taken away.)
  * - While a video streaming app is in front it shows a small button over
- *   it, which opens a panel of the display's own pages beside it: the scores
+ *   it, unless a person has turned the button off at the display, which opens a panel of the display's own pages beside it: the scores
  *   and the fantasy matchup beside a live game. Both are gone the moment any
  *   other app is in front, and nothing is drawn over any other app.
  *
@@ -362,7 +362,14 @@ public class Hands extends AccessibilityService {
             }
             try {
                 String front = appInFront();
-                boolean wanted = STREAMING.contains(front);
+                boolean allowed = buttonWanted();
+                if (!allowed && bubble != null) {
+                    // Turned off at the display while it was showing.
+                    closePanel();
+                    removeBubble();
+                    under = "";
+                }
+                boolean wanted = allowed && STREAMING.contains(front);
                 // Not knowing what is in front changes nothing.
                 boolean moved = !front.isEmpty() && !front.equals(under);
                 elsewhere = moved ? elsewhere + 1 : 0;
@@ -383,6 +390,12 @@ public class Hands extends AccessibilityService {
             main.postDelayed(this, TEND_EVERY_MS);
         }
     };
+
+    /** Whether a person has left the button on. The switch is in the
+     *  display's dock; MainActivity keeps the choice. */
+    private boolean buttonWanted() {
+        return getSharedPreferences("MainActivity", MODE_PRIVATE).getBoolean(MainActivity.OVER_APPS, true);
+    }
 
     private int dp(float value) {
         return Math.round(value * getResources().getDisplayMetrics().density);

@@ -170,7 +170,7 @@ body {
     --dock-side: 16px;
   }
 
-  #dock:has(#stop:not([hidden])) :is(#type, #voice, #ears, #bell, #restart, #working-text) {
+  #dock:has(#stop:not([hidden])) :is(#type, #voice, #ears, #over, #bell, #restart, #working-text) {
     display: none;
   }
 
@@ -977,6 +977,7 @@ body {
 #type,
 #voice,
 #ears,
+#over,
 #bell {
   position: relative;
   display: grid;
@@ -1004,6 +1005,7 @@ body {
 #type::before,
 #voice::before,
 #ears::before,
+#over::before,
 #bell::before {
   content: "";
   position: absolute;
@@ -1014,6 +1016,7 @@ body {
 #type:active,
 #voice:active,
 #ears:active,
+#over:active,
 #bell:active {
   transform: scale(0.92);
 }
@@ -1024,24 +1027,26 @@ body {
   color: var(--muted);
 }
 
-/* His voice and his hearing: quiet like the conversation button while they
-   are on, and plainly marked while they are off. */
+/* His voice, his hearing and his button over video apps: quiet like the
+   conversation button while they are on, and plainly marked while they are
+   off. */
 #voice,
-#ears {
+#ears,
+#over {
   border-color: var(--line);
   color: var(--muted);
 }
 
-:is(#voice, #ears) .off,
-:is(#voice, #ears)[aria-pressed="false"] .on {
+:is(#voice, #ears, #over) .off,
+:is(#voice, #ears, #over)[aria-pressed="false"] .on {
   display: none;
 }
 
-:is(#voice, #ears)[aria-pressed="false"] .off {
+:is(#voice, #ears, #over)[aria-pressed="false"] .off {
   display: block;
 }
 
-:is(#voice, #ears)[aria-pressed="false"] {
+:is(#voice, #ears, #over)[aria-pressed="false"] {
   border-color: color-mix(in srgb, var(--peach) 60%, transparent);
   color: var(--peach);
 }
@@ -1131,6 +1136,7 @@ body {
 #type svg,
 #voice svg,
 #ears svg,
+#over svg,
 #bell svg {
   width: 17px;
   height: 17px;

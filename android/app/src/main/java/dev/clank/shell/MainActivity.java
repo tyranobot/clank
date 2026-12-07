@@ -45,6 +45,9 @@ import android.widget.EditText;
  */
 public class MainActivity extends Activity {
     static final String ADDRESS = "url";
+    /** Whether the small Clank button shows over a video streaming app.
+     *  Kept here, where the service that draws it reads it (Hands.java). */
+    static final String OVER_APPS = "over_apps";
     private static final int MICROPHONE_REQUEST = 1;
     private static final int LOCATION_REQUEST = 2;
     private static final int NOTICES_REQUEST = 3;
@@ -404,6 +407,20 @@ public class MainActivity extends Activity {
                 hearingWanted = wanted;
                 keepHearing();
             });
+        }
+
+        /** Whether the small Clank button shows over a video streaming app. */
+        @JavascriptInterface
+        public boolean overApps() {
+            return preferences.getBoolean(OVER_APPS, true);
+        }
+
+        /** Turn that button on or off. It is the display's switch that asks;
+         *  the choice is kept by the app, so it holds while the page is not
+         *  running. */
+        @JavascriptInterface
+        public void setOverApps(boolean wanted) {
+            preferences.edit().putBoolean(OVER_APPS, wanted).apply();
         }
 
         /** Which version of the shell this is. */
