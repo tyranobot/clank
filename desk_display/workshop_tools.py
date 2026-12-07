@@ -31,6 +31,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from desk_display import mcp_client, savepoints
 from desk_display.alerts import source_names
+from desk_display.brief import gather as gather_brief
 from desk_display.config import Settings, load_settings
 from desk_display.dashboards import LayoutError, is_valid_name, tab_index, validate_layout
 from desk_display.locks import LOCKS_FILE, Locks
@@ -506,6 +507,15 @@ def create_server(workshop: Workshop) -> MCPServer:
         `path` (for example events[0].competitions) shows one part."""
         payload = workshop.ask_server("GET", f"/api/data/{name}")
         return describe(payload["data"], path)
+
+    @server.tool()
+    def brief() -> dict:
+        """The day in brief, in one call: the weather now and for the rest of
+        today, what is on the calendar today and tomorrow, when to leave for
+        what has a place, the drive to work on a working morning, and the
+        important email waiting. For "good morning", "what's my day like",
+        "brief me". Whatever is not set up is left out."""
+        return gather_brief(lambda name: workshop.ask_server("GET", f"/api/data/{name}")["data"])
 
     @server.tool()
     def read_history(source: str, field: str, days: float = 1, per: str = "hour") -> dict:

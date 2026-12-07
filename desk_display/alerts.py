@@ -26,6 +26,16 @@ what about it is worth saying, and how loudly the displays should say it:
                    item whose `time` field is that close ahead (a meeting)
   changes          true: the alert is for each time the value changes (a score)
 
+A rule may go by the clock instead, and then names no source:
+
+  at               a time of day, "07:00" (24 hours): the alert is raised then
+  until            when it stops being so, "08:30"; an hour after `at` if left out
+  days             "daily" (the default), "weekdays", "weekends", or a list of
+                   days: ["monday", "thursday"]
+
+With "do": "switch" that is a dashboard that comes up by itself at a set time:
+the drive to work on weekday mornings. {time} and {day} may be used in `say`.
+
 An alert is only ever shown. It is never spoken and never starts a
 conversation: Clank speaks only when a person has spoken to him.
 
@@ -69,6 +79,13 @@ MAX_TEXT = 140
 ID_PATTERN = re.compile(r"[a-z0-9][a-z0-9_-]{0,39}")
 FIELD = re.compile(r"\{([A-Za-z_][A-Za-z0-9_]*)\}")
 CONDITIONS = ("is", "is_not", "above", "below")
+CLOCK_TIME = re.compile(r"([01]\d|2[0-3]):([0-5]\d)")
+DAYS = ("monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "sunday")
+DAY_SETS = {"daily": DAYS, "weekdays": DAYS[:5], "weekends": DAYS[5:]}
+# How long a rule that goes by the clock stays so when it gives no `until`.
+CLOCK_MINUTES = 60
+# Stands in for a source's name in a rule that goes by the clock.
+CLOCK = ""
 # The settings a person changes from a display: {"paused": bool}.
 SETTINGS_FILE = ".alerts.json"
 LOOK_SECONDS = 15
@@ -117,6 +134,9 @@ def check_alerts(layout: dict, tabs: list[str]) -> None:
 def check_when(name: str, when: object) -> None:
     if not isinstance(when, dict):
         raise ValueError(f"Alert '{name}' needs a when object")  # noqa: TRY004
+    if "at" in when:
+        check_clock(name, when)
+        return
     sources = source_names(when)
     if not sources or len(sources) > MAX_SOURCES:
         raise ValueError(f"Alert '{name}': when.source is a source's name, or a list of them")
@@ -141,7 +161,49 @@ def check_when(name: str, when: object) -> None:
         raise ValueError(f"Alert '{name}': use one of new, changes and within_minutes")
 
 
+def check_clock(name: str, when: dict) -> None:
+    """Raise ValueError unless a rule that goes by the clock is well made."""
+    extra = sorted(set(when) - {"at", "until", "days"})
+    if extra:
+        raise ValueError(f"Alert '{name}': a rule with at takes only until and days as well")
+    if minutes_of(when["at"]) is None:
+        raise ValueError(f"Alert '{name}': at is a time of day, as 07:00")
+    if "until" in when and (minutes_of(when["until"]) or 0) <= minutes_of(when["at"]):
+        raise ValueError(f"Alert '{name}': until is a time of day later than at, as 08:30")
+    if not days_of(when):
+        raise ValueError(
+            f"Alert '{name}': days is daily, weekdays, weekends, or a list of days by name"
+        )
+
+
+def minutes_of(written: object) -> int | None:
+    """A time of day written "07:00", as minutes since midnight."""
+    found = CLOCK_TIME.fullmatch(written) if isinstance(written, str) else None
+    return int(found.group(1)) * 60 + int(found.group(2)) if found else None
+
+
+def days_of(when: dict) -> tuple[str, ...]:
+    """The days a rule that goes by the clock is for; none if badly written."""
+    days = when.get("days", "daily")
+    if isinstance(days, str):
+        return DAY_SETS.get(days, ())
+    if isinstance(days, list) and days and all(day in DAYS for day in days):
+        return tuple(days)
+    return ()
+
+
+def clock_so(when: dict, now: float) -> bool:
+    """Whether it is now within the time a rule that goes by the clock names."""
+    at = datetime.fromtimestamp(now)
+    minutes = at.hour * 60 + at.minute
+    start = minutes_of(when["at"])
+    end = minutes_of(when.get("until")) or min(start + CLOCK_MINUTES, 24 * 60)
+    return DAYS[at.weekday()] in days_of(when) and start <= minutes < end
+
+
 def source_names(when: dict) -> list[str]:
+    if "at" in when:
+        return []
     named = when.get("source")
     names = named if isinstance(named, list) else [named]
     return (
@@ -155,6 +217,8 @@ def kind_of(when: dict) -> str:
     """How a rule is raised: "new" for each thing that joins a list, "soon"
     for each item whose time comes near, "changes" for each change of the
     value, "once" for when the condition becomes so."""
+    if "at" in when:
+        return "clock"
     if when.get("new"):
         return "new"
     if when.get("within_minutes"):
@@ -250,9 +314,17 @@ def judge(
     is for the first look after the server starts, which raises nothing."""
     when = alert["when"]
     kind = kind_of(when)
-    value = value_at(when, data)
+    value = value_at(when, data) if kind != "clock" else None
     said = None
-    if kind == "once":
+    if kind == "clock":
+        at = datetime.fromtimestamp(now)
+        data = {"time": at.strftime("%-I:%M %p"), "day": at.strftime("%A")}
+        so = clock_so(when, now)
+        before = standing.so if standing.so is not None else fresh
+        standing.so = so
+        if so and not before:
+            said = {"text": spoken(alert, data, data["time"], label)}
+    elif kind == "once":
         so = is_so(when, value)
         before = standing.so if standing.so is not None else fresh
         standing.so = so
@@ -288,7 +360,7 @@ def judge(
         standing.learned = True
     if said is None:
         return None
-    rest = alert.get("rest_minutes", REST_MINUTES if kind == "once" else 0) * 60
+    rest = alert.get("rest_minutes", REST_MINUTES if kind in ("once", "clock") else 0) * 60
     if now - standing.raised_at < rest:
         return None
     standing.raised_at = now
@@ -489,6 +561,8 @@ class Alerts:
                 else:
                     names.add(name)
         data = await self.gather(names)
+        # A rule that goes by the clock has no source: it is judged on the time.
+        data[CLOCK] = None
         now = time.time()
         paused = self.paused()
         fresh = not self.looked
@@ -498,7 +572,7 @@ class Alerts:
         for rule in rules:
             alert, dashboard = rule["alert"], rule["dashboard"]
             shape = json.dumps(alert["when"], sort_keys=True)
-            for name in source_names(alert["when"]):
+            for name in source_names(alert["when"]) or [CLOCK] * ("at" in alert["when"]):
                 if name not in data:
                     live.update(
                         key for key in self.standings if key[:2] == (dashboard, alert["id"])
@@ -566,6 +640,17 @@ class Alerts:
         data = await self.gather(set(names))
         readings = []
         sample = None
+        if kind == "clock":
+            at = datetime.now()
+            facts = {"time": at.strftime("%-I:%M %p"), "day": at.strftime("%A")}
+            sample = spoken(alert, facts, facts["time"])
+            readings.append(
+                {
+                    "clock": f"{when['at']} on {', '.join(days_of(when))}",
+                    "so_now": clock_so(when, time.time()),
+                    "would_say": sample,
+                }
+            )
         for source in names:
             why = self.watchable(source)
             if why or source not in data:

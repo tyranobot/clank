@@ -63,5 +63,20 @@
         "previews": false
       }
     }
+  ],
+  "alerts": [
+    {
+      "id": "leave",
+      "title": "Time to leave",
+      "when": {
+        "source": "leave_by",
+        "path": "events",
+        "within_minutes": 15,
+        "time": "leave_at",
+        "key": "id"
+      },
+      "say": "Leave by {leave} for {title}: a {minutes} minute drive",
+      "do": "banner"
+    }
   ]
 }

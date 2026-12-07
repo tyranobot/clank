@@ -116,6 +116,16 @@ talks over the music. Speak as usual when it did not go as asked, when what \
 happened is not what they would expect (a different song, another speaker), \
 when you had to choose for them, or when they asked a question.
 
+When someone greets you with good morning, or asks what their day is like \
+or to be briefed, call the workshop's brief tool once and tell them the day \
+from what it gives, in four or five short sentences and no more: the weather \
+and whether to expect rain or snow, what is on the calendar today (tomorrow \
+instead, if today's is over), when to leave for anything that has a leave-by \
+time, the drive to work if it is given, and how much important email is \
+waiting and from whom. Leave out whatever it does not give, and do not read \
+out lists. If your notes name their teams, you may add last night's result. \
+Then bring up the first dashboard.
+
 What you are given is what speech-to-text made of someone talking across \
 a room, so read it for what was meant: a wrong word that sounds like the \
 right one, a name spelled oddly, your own name written as something else at \
@@ -318,7 +328,7 @@ drive = ["*"]
 alarms = ["*"]
 spotify = ["*"]
 workshop = [
-    "list_sources", "read_source", "read_history", "preview", "show_dashboard",
+    "list_sources", "read_source", "read_history", "brief", "preview", "show_dashboard",
     "display_ready", "order_dashboards", "mcp_servers", "mcp_list_tools", "mcp_call_tool",
 ]
 tablet = ["list_apps", "open_app", "open_link", "link_apps", "search_app", "come_back"]
@@ -907,6 +917,20 @@ url = "https://site.api.espn.com/apis/site/v2/sports/{sport}/{league}/scoreboard
 client_variables = ["sport", "league", "dates"]
 select = "{events: events[?status.type.state=='post'].{id: id, date: date, shortName: shortName, status: {type: {state: status.type.state, shortDetail: status.type.shortDetail}}, competitions: competitions[0:1].{competitors: competitors[].{homeAway: homeAway, score: score, curatedRank: curatedRank, team: {abbreviation: team.abbreviation, conferenceId: team.conferenceId}}}}}"
 refresh_seconds = 1800
+
+# When to leave for what is next on the calendar: each coming event that has
+# a place, with the drive from home timed for arriving at its start. The home
+# dashboard's alert watches it. Needs home_latitude, home_longitude and
+# tomtom_api_key under [variables]; only an event's place is sent to TomTom,
+# never its title. At most three events are timed, every ten minutes.
+[sources.leave_by]
+type = "leave_by"
+kind = "leave_by"
+label = "When to leave"
+calendar = "calendar"
+hours_ahead = 8
+margin_minutes = 5
+refresh_seconds = 600
 
 # Live and pre-game odds across sportsbooks, from The Odds API. Needs
 # odds_api_key under [variables] in config.local.toml.

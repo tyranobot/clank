@@ -8,6 +8,7 @@ from desk_display.providers.combine import COMBINE_PROVIDER
 from desk_display.providers.computer import COMPUTER_PROVIDER
 from desk_display.providers.git_branches import GIT_BRANCHES_PROVIDER
 from desk_display.providers.homekit import HOMEKIT_PROVIDER
+from desk_display.providers.leave_by import LEAVE_BY_PROVIDER
 from desk_display.providers.lock_queue import LOCK_QUEUE_PROVIDER
 from desk_display.providers.mail_bridge import MAIL_BRIDGE_PROVIDER
 from desk_display.providers.mcp_tool import MCP_PROVIDER
@@ -32,4 +33,5 @@ PROVIDERS = {
     "combine": COMBINE_PROVIDER,
     "bluesky": BLUESKY_PROVIDER,
     "lock_queue": LOCK_QUEUE_PROVIDER,
+    "leave_by": LEAVE_BY_PROVIDER,
 }

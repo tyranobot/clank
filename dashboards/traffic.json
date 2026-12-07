@@ -85,5 +85,18 @@
         "count": 5
       }
     }
+  ],
+  "alerts": [
+    {
+      "id": "morning",
+      "title": "The drive to work",
+      "when": {
+        "at": "07:00",
+        "until": "08:30",
+        "days": "weekdays"
+      },
+      "do": "switch",
+      "tab": "My commute"
+    }
   ]
 }

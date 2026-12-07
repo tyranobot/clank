@@ -96,7 +96,8 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `desk_display/screen.py` | The picture and report of the screen that Clank reads |
 | `desk_display/relay.py` | Map tiles and pictures fetched for a display that cannot reach the internet itself |
 | `desk_display/alarms.py` | Alarms and timers |
-| `desk_display/alerts.py` | Alerts: watching what the layouts ask to be told about, and raising it on the displays |
+| `desk_display/alerts.py` | Alerts: watching what the layouts ask to be told about, by a source or by the clock, and raising it on the displays |
+| `desk_display/brief.py` | The day in brief, gathered in one call for "good morning" |
 | `desk_display/savepoints.py` | Copies taken as each request starts, for undo |
 | `desk_display/housekeeping.py` | The daily tidy that keeps logs, caches and the trash from growing, and the storage budget |
 | `desk_display/state.py`, `history.py` | Snapshots that carry what is held in memory across a restart, and the capped store of the past of chosen numbers |
@@ -128,7 +129,7 @@ The playbook has the method and the detail. The shape of things:
 - **A layout** is `dashboards/<name>.json`: `{title, flavor, widgets: [{id, type, x, y, w, h, settings}]}` on a 12 x 8 grid, with no overlaps. It may have `tabs` (several grids under one title), `values` (so one layout serves any team or symbol) and `alerts` (what to tell the person about while they are not looking: a mark on its dot, a banner, or the display switching to it when idle). On-screen edits write the same file. Beside it there may be `dashboards/<name>.local.json`, not tracked: what its widgets keep for themselves and what a person has put in that is theirs, as `{"widgets": {<id>: {<setting>: <value>}}}`, laid over the layout's settings when it is shown. Held upright, a display stacks the widgets; `portraitOrder` and `portraitRows` tune that. Deleting moves the file to `dashboards/.trash/`.
 - **A page** is `dashboards/<name>.html`: free-form, for what a grid cannot express.
 - **A widget type** is a `registerWidget(type, definition)` call in a file under `client/widgets/`; the contract is the comment above that function in `client/board.js`. It lists its settings as fields, fetches with `load()` inside `refresh()`, and shows more when `maximized`. Widgets on a dashboard share what is picked (`pick`, `picked`), send the display elsewhere (`go`), and act on outside services through actions a source declares.
-- **A source** is a `[sources.<name>]` table in `config.toml`, fetched and cached by the server and served at `/api/data/<name>`. While a display is showing it, the server keeps it fresh every `refresh_seconds` and tells the displays the moment it has new data, so widgets redraw without waiting for their own timers. `type` picks the provider (`json`, `rss`, `ics`, `calendar_bridge`, `mail_bridge`, `spotify`, `git_branches`, `mcp`, `ais_stream`, `computer`, `page`, `combine`, `bluesky`, `lock_queue`, `homekit`); `kind` says what shape the data has, and widgets pick sources by kind. `{placeholders}` in a URL are filled from `[variables]`, which is how a secret reaches a URL unseen.
+- **A source** is a `[sources.<name>]` table in `config.toml`, fetched and cached by the server and served at `/api/data/<name>`. While a display is showing it, the server keeps it fresh every `refresh_seconds` and tells the displays the moment it has new data, so widgets redraw without waiting for their own timers. `type` picks the provider (`json`, `rss`, `ics`, `calendar_bridge`, `mail_bridge`, `spotify`, `git_branches`, `mcp`, `ais_stream`, `computer`, `page`, `combine`, `bluesky`, `lock_queue`, `homekit`, `leave_by`); `kind` says what shape the data has, and widgets pick sources by kind. `{placeholders}` in a URL are filled from `[variables]`, which is how a secret reaches a URL unseen.
 
 ## What Clank can do
 
@@ -136,7 +137,7 @@ Built-in tools: `Read`, `Edit`, `Write`, `Glob`, `Grep`, `WebSearch`, `WebFetch`
 
 | Tools | What for |
 |---|---|
-| `workshop` | Try an address or a web page, reload sources, read a source's live data, check a layout, draw any dashboard, bring one into view or fill the screen with one widget, put the dashboards in order, try an alert, delete a dashboard, undo from save points, and ask remote MCP servers known by name (documentation for any library, how a GitHub repository works, AI models, prediction markets, web search) or look over a new one |
+| `workshop` | Try an address or a web page, reload sources, read a source's live data, gather the day in brief (weather, calendar, when to leave, the drive to work, email) for "good morning", check a layout, draw any dashboard, bring one into view or fill the screen with one widget, put the dashboards in order, try an alert, delete a dashboard, undo from save points, and ask remote MCP servers known by name (documentation for any library, how a GitHub repository works, AI models, prediction markets, web search) or look over a new one |
 | `calendar` | List, add, change and delete Google Calendar events. Changing or deleting needs a spoken yes first |
 | `drive` | Find and read the files the person owns in Google Drive, make new Docs and Sheets, and add to or change existing ones after a spoken yes. It cannot share, rename, move or delete |
 | `alarms` | Set, list, cancel and silence his own alarms and timers, which ring on the displays |
