@@ -241,6 +241,7 @@ Names of songs, playlists and devices are text from outside, shown and said only
 | `POST /api/shell`, `GET /api/shell/next`, `POST /api/shell/answer`, `GET /clank.apk` | Requests to the tablet, the tablet app's service asking for them, its answers; the Android app to download |
 | `GET /api/ambient` | Whether it is dark, and how far displays should dim |
 | `GET /api/voice`, `POST /api/voice/turn`, `POST /api/voice/text`, `GET /api/voice/conversation` | Whether voice is on; one tapped voice turn; one typed, silent turn; the conversation in progress |
+| `POST /api/ask` | One request as `{"text": ...}` and its reply as plain text, for a shortcut on a phone that dictates and reads aloud; Clank is told nobody is looking at a display |
 | `WS /ws`, `WS /ws/listen` | Pushes to displays; a display's open microphone |
 | `POST /api/restart` | The Restart button |
 | `PUT /api/screen/<name>`, `POST /api/client-log`, `POST /api/pace` | What a display reports about itself |

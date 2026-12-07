@@ -78,7 +78,7 @@ The server only listens on the computer itself. Other devices reach it through T
 
 In a browser everything works except opening the tablet's other apps. For that, and for a microphone that listens without a first touch, there is an Android app: `android/README.md`.
 
-An iPhone or iPad uses the page: open it in Safari, then Share, **Add to Home Screen**. There Clank can open apps for you, though not look or press inside them, which iOS allows nobody. `docs/operations.md` has the steps and the differences.
+An iPhone or iPad uses the page: open it in Safari, then Share, **Add to Home Screen**. There Clank can open apps for you, though not look or press inside them, which iOS allows nobody. `docs/operations.md` has the steps and the differences, and a four-step shortcut that lets you ask Clank from Siri, the Action Button or CarPlay without opening the page.
 
 ## Making it yours
 
