@@ -140,7 +140,7 @@ Building a team in the game changes it and spends from it, so:
 1. Agree it first, in the conversation, with the display in front. Say the
    six, and for each its item, ability, nature, stat points and four moves,
    all of it also written on the Champions dashboard where the person can
-   read it. Say which of their team slots it would replace, by the game's
+   read it, with the plan for playing it. Say which of their team slots it would replace, by the game's
    name for it and who is on it now. Then ask, in so many words, whether to
    build it in the game in place of that team, and wait. "Sounds good" to an
    idea is not a yes to building. One yes covers one build.

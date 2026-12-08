@@ -19,6 +19,15 @@
 // go one after another, each under a line naming it, "=== Team 2 ===", and
 // the `shown` setting names the one on screen (the widget has a choice). Its `read` setting is
 // the day the team was last written down ("23 November"), shown under it.
+//
+// How each team is played is its `plans` setting, kept in the same file:
+// the same headings, and under each a line for every point, a label and
+// what to do:
+//   === Team 2 ===
+//   Idea: Tailwind from Whimsicott, then the two Megas hit first.
+//   Leads: Whimsicott and Salamence. Tailwind and Protect on turn one.
+//   Against Trick Room: ...
+// The widget shows the first PLAN_LINES of them.
 {
   const CREDIT = "Battle data from championsbattledata.com. Not an official Pokemon product.";
   const LISTED = 100;
@@ -254,6 +263,15 @@
     .champ-bar { position: absolute; inset: 0 auto 0 0; background: color-mix(in srgb, var(--accent) 22%, transparent); border-radius: 0.4rem; }
     .champ-figure { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
     .champ-types { display: grid; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); gap: 0.3rem 1.2rem; }
+    .champ-plan { display: grid; grid-template-columns: max-content 1fr; gap: 0.5rem 1rem; align-items: baseline; font-size: 0.95rem; line-height: 1.45; }
+    .champ-plan-label { color: var(--accent); font-weight: 600; max-width: 11rem; }
+    .champ-plan-whole { grid-column: 1 / -1; }
+    @container (max-width: 30rem) {
+      .champ-plan { grid-template-columns: 1fr; gap: 0.1rem; }
+      .champ-plan-label { max-width: none; margin-top: 0.4rem; }
+    }
+    .champ-plan-brief { flex: none; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 4; overflow: hidden; color: var(--muted); font-size: 0.85rem; line-height: 1.4; }
+    .champ-plan-brief b { color: var(--accent); font-weight: 600; }
   `;
 
   const SHOWS = [
@@ -347,6 +365,24 @@
     return teams.filter((team) => team.text.trim());
   }
 
+  // How one team is played, from the `plans` setting: its lines, each a
+  // label and what to do ("Leads: ..."), or words alone.
+  const PLAN_LINES = 16;
+  const PLAN_LINE_LENGTH = 500;
+  function planOf(text, name) {
+    const plans = teamsIn(text);
+    const mine = plans.find((one) => one.name === name) ?? (plans.length === 1 && !plans[0].name ? plans[0] : null);
+    return (mine?.text ?? "")
+      .split("\n")
+      .map((line) => line.trim().replace(/^[-*]\s+/, ""))
+      .filter(Boolean)
+      .slice(0, PLAN_LINES)
+      .map((line) => {
+        const labeled = line.match(/^([^:]{1,40}):\s+(.+)$/);
+        return labeled ? { label: labeled[1], words: labeled[2].slice(0, PLAN_LINE_LENGTH) } : { label: "", words: line.slice(0, PLAN_LINE_LENGTH) };
+      });
+  }
+
   function teamOf(text, ranks) {
     const written = String(text ?? "").replace(/\r/g, "").trim();
     const full = /(^|\n)\s*-\s|\s@\s|(^|\n)Ability:/i.test(written);
@@ -390,6 +426,7 @@
     size: [4, 8],
     settings: [{ key: "team", label: "Your six", type: "textarea", personal: true, default: "", placeholder: "Sneasler, Rillaboom, Incineroar, ...", hint: "Names separated by commas, or the whole team pasted from a team builder, with items and moves" },
       { key: "box", label: "Pokemon in my box", type: "textarea", personal: true, default: "", placeholder: "Sneasler, Kingambit, Rillaboom, ...", hint: "What you own in the game, names separated by commas. Clank chooses from these when he thinks up a team" },
+      { key: "plans", label: "How each team is played", type: "textarea", personal: true, default: "", placeholder: "=== Team 1 ===\nIdea: ...\nLeads: ...", hint: "Under a line naming the team, a line for each point: a label, a colon, what to do. Clank writes it when he thinks up a team" },
       { key: "read", type: "hidden", default: "" },
       { key: "shown", type: "hidden", default: "" },
     ],
@@ -427,14 +464,36 @@
           )
         );
         wrap.append(rows);
-        if (!maximized) return body.replaceChildren(wrap);
+        const plan = planOf(settings.plans, current?.name ?? "");
+        if (!maximized) {
+          // The tile has room for the idea of the team, under the six.
+          if (plan.length) {
+            const brief = element("div", "champ-plan-brief");
+            if (plan[0].label) brief.append(element("b", "", `${plan[0].label}: `));
+            brief.append(plan[0].words);
+            wrap.append(brief);
+          }
+          return body.replaceChildren(wrap);
+        }
+        const called = current?.name ? ` "${current.name}"` : "";
         const buttons = element("div", "champ-buttons");
         buttons.append(
           actionButton("Ask Clank to review this team", () =>
-            ask(`Review my Pokemon Champions ranked doubles team${current?.name ? ` "${current.name}"` : ""}, on the My team widget. Look at the current doubles ranking, what is climbing and what players run on each of mine, and tell me the one or two changes that would help most.`)
+            ask(`Review my Pokemon Champions ranked doubles team${called}, on the My team widget. Look at the current doubles ranking, what is climbing and what players run on each of mine, and tell me the one or two changes that would help most.`)
+          ),
+          actionButton(plan.length ? "Ask Clank to rethink the game plan" : "Ask Clank for a game plan", () =>
+            ask(`Write the game plan for my Pokemon Champions ranked doubles team${called}, on the My team widget, as docs/champions-game.md says, from the current ranking and the teams met most, and put it on the widget. Then tell me the idea and the two leads.`)
           ),
         );
         wrap.append(buttons);
+        if (plan.length) {
+          const points = element("div", "champ-plan");
+          for (const point of plan) {
+            if (point.label) points.append(element("div", "champ-plan-label", point.label), element("div", "", point.words));
+            else points.append(element("div", "champ-plan-whole", point.words));
+          }
+          wrap.append(section("How to play it", [points]));
+        }
 
         const [kinds, sets] = await Promise.all([
           Promise.all(known.map((member) => typesOf(load, member).catch(() => ({ types: [] })))),

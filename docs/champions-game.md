@@ -4,7 +4,7 @@ Clank reads this before he opens the game, and keeps the second half up to date 
 
 ## Thinking up a team
 
-A team is six Pokemon for ranked doubles, each with a held item, an ability, a nature (the game calls it Stat Alignment), stat points and four moves. A team that is only six names is not finished.
+A team is six Pokemon for ranked doubles, each with a held item, an ability, a nature (the game calls it Stat Alignment), stat points and four moves, and a plan for playing it. A team that is only six names is not finished, and neither is one with no plan.
 
 **What to read.**
 
@@ -27,9 +27,24 @@ Names in an address are lower case with hyphens, as the ranking's `id` spells th
 4. One item each, no item twice: the game does not allow it. One Mega Stone does its work per battle; a second is only a second choice.
 5. Take each set from what players actually run (the rows for that Pokemon), and change it only for a reason that can be said in a sentence: a stat point spread that outspeeds a named threat, a move that covers the team's weakness.
 6. Check it before offering it: what the six are weak to together, which of the top ten each can hit and survive, who leads against the two or three most common teams. The "My team" widget draws much of this once the team is on it.
-7. Write it on the dashboard as its own block, under a line with a short name for it (`=== Rain ===`), in the layout the comment at the top of `client/widgets/champions.js` gives, with `EVs:` for the stat points. Set `shown` to that name and show the dashboard. Leave the teams already there as they are. Then say it aloud briefly: the six, the idea, the two leads, the one weakness to mind.
+7. Write it on the dashboard as its own block, under a line with a short name for it (`=== Rain ===`), in the layout the comment at the top of `client/widgets/champions.js` gives, with `EVs:` for the stat points. Set `shown` to that name and show the dashboard. Leave the teams already there as they are.
+8. Write how to play it, under the same name, in the widget's `plans` setting (below). Then say it aloud briefly: the six, the idea, the two leads, the one weakness to mind.
 
-The person's teams are theirs, so they live in `dashboards/champions.local.json`, never in `dashboards/champions.json`: `{"widgets": {"team": {"team": "...", "shown": "...", "read": "...", "box": "..."}}}`. Read the file first and write it whole, as valid JSON, changing only what you mean to. `read` is the day the teams were last read out of the game ("7 December"). `box` is what they own, names separated by commas, with the day it was read at the end in brackets.
+**The plan for playing it.** In ranked doubles each player sees the other's six, brings four and leads two. The plan says what to do with that, in lines of a label, a colon and a sentence or two, which the widget shows under "How to play it". At most sixteen lines; these, in this order, leaving out what does not apply:
+
+- `Idea:` how the team wins, in one sentence.
+- `Leads:` the usual two, and what each does on the first turn.
+- `Back:` the usual two behind them, and when each comes in.
+- `Mega:` which one evolves, and the game in which the other one does instead.
+- `Speed:` who sets Tailwind or Trick Room or lowers speed, and who outspeeds what once it is up, by name.
+- `Against <a team or a Pokemon>:` one line for each of the three or four opponents met most now (the archetypes, the top of the ranking): which four to bring, which two to lead, and the first turn. Name the opponent as the ranking does.
+- `Against Trick Room:` always one line for this.
+- `Mind:` the one or two things that beat this team, and the answer to each.
+- `If behind:` how the team comes back, or what to save for the end.
+
+Every line must follow from the sets on the team and from the data: a lead that uses a move the Pokemon does not have is worse than no plan. Say "usually" where the data only suggests. When a team changes, change its plan with it. When the person asks how to play a team that has no plan yet, write one the same way.
+
+The person's teams are theirs, so they live in `dashboards/champions.local.json`, never in `dashboards/champions.json`: `{"widgets": {"team": {"team": "...", "plans": "...", "shown": "...", "read": "...", "box": "..."}}}`. `plans` is laid out as `team` is: a `=== name ===` line for each team, with its lines under it. Read the file first and write it whole, as valid JSON, changing only what you mean to. `read` is the day the teams were last read out of the game ("7 December"). `box` is what they own, names separated by commas, with the day it was read at the end in brackets.
 
 ## In the game
 
