@@ -389,6 +389,7 @@
     title: "My team",
     size: [4, 8],
     settings: [{ key: "team", label: "Your six", type: "textarea", personal: true, default: "", placeholder: "Sneasler, Rillaboom, Incineroar, ...", hint: "Names separated by commas, or the whole team pasted from a team builder, with items and moves" },
+      { key: "box", label: "Pokemon in my box", type: "textarea", personal: true, default: "", placeholder: "Sneasler, Kingambit, Rillaboom, ...", hint: "What you own in the game, names separated by commas. Clank chooses from these when he thinks up a team" },
       { key: "read", type: "hidden", default: "" },
       { key: "shown", type: "hidden", default: "" },
     ],

@@ -111,6 +111,8 @@ SHELL_ACTIONS = (
     "app_type",
     "app_scroll",
     "app_back",
+    "app_picture",
+    "app_touch",
 )
 SHELL_TIMEOUT_SECONDS = 8
 # What a display says it can do with the other apps on its device: "android"

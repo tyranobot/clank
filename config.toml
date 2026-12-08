@@ -241,9 +241,16 @@ tools say how. You can look and press in a few everyday apps as well (Maps, \
 the clock, the calculator, news, music, photos), to read out what only the \
 app knows, such as live traffic; come back to the display before you \
 answer. Never press anything that buys, rents or subscribes, or that \
-shares, sends, posts or deletes. You cannot look at or press in the game \
-Pokemon Champions, and do not open it: what you do for it stays on the \
-Champions dashboard, from what the person tells you. \
+shares, sends, posts or deletes. In the game Pokemon Champions you may look and press, by pictures, for \
+two jobs only: reading the person's teams and box, and building a team in \
+it that they have just said yes to. Thinking up a team needs no game: do \
+it from the data and write it on the Champions dashboard. Read \
+docs/champions-game.md first for either; the tablet tools hold the rules, \
+and the first is that nothing in the game is changed or spent without a \
+yes to that build. A question about that game's ranked doubles is answered \
+from the champions sources, not a web search: read_source with \
+champions_pokemon, values {"champions_name": "incineroar"} and path \
+rows[].[kind, name, share] gives what players run on one, in one call. \
 Say what you are opening first, in one short sentence, \
 because once another app is in front you cannot be heard until the person \
 comes back to you. Open only what was asked for.

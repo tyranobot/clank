@@ -110,9 +110,21 @@ def follow(value: object, path: str) -> object:
 
 
 def describe(value: object, path: str = "") -> str:
-    """`value` (or the part at `path`) in full if it is small, as an outline if not."""
+    """`value` (or the part at `path`) in full if it is small, as an outline if not.
+
+    A path is a plain one (events[0].competitions) or, when it is not that, a
+    JMESPath expression, which can also choose and cut down:
+    rows[?kind=='move'].[name, share]."""
     if path:
-        value = follow(value, path)
+        try:
+            value = follow(value, path)
+        except WorkshopError as plain:
+            try:
+                value = selected(path, value)
+            except JMESPathError:
+                raise plain from None
+            if value is None:
+                raise plain from None
     full = json.dumps(value, indent=1, ensure_ascii=False)
     if len(full) <= MAX_REPLY_CHARS:
         return full
@@ -501,11 +513,19 @@ def create_server(workshop: Workshop) -> MCPServer:
         }
 
     @server.tool()
-    def read_source(name: str, path: str = "") -> str:
+    def read_source(name: str, path: str = "", values: dict[str, str] | None = None) -> str:
         """The data a source is serving to dashboards right now, exactly as a
         widget's load() receives it: in full if small, as an outline if large.
-        `path` (for example events[0].competitions) shows one part."""
-        payload = workshop.ask_server("GET", f"/api/data/{name}")
+        `path` (for example events[0].competitions) shows one part; it may be
+        a JMESPath expression, to choose and cut down a long list in one
+        call: rows[?kind=='move'].[name, share]. `values`
+        fills in what a source lets its reader choose (its `client_variables`),
+        as a widget does: {"champions_name": "incineroar"}."""
+        payload = workshop.ask_server(
+            "GET",
+            f"/api/data/{name}",
+            params={key: str(value) for key, value in (values or {}).items()},
+        )
         return describe(payload["data"], path)
 
     @server.tool()
