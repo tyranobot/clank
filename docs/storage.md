@@ -31,6 +31,7 @@ The short version: **nothing Clank writes may grow without a limit that is writt
 | Trashed dashboards | `dashboards/.trash/` | A few KB | Deleted for good after 30 days |
 | The conversation in progress | `.cache/voice-session.json` | A few KB | At most 40 exchanges of 4,000 characters; emptied when the conversation ends, half an hour after its last exchange |
 | The Spotify sign-in | `.cache/spotify-account.json` | Under 1 KB | One file, overwritten when the token is renewed |
+| The day-long token Garmin gives for the person's key | `.cache/garmin-token.json` | About 1 KB | One file, overwritten when the token is renewed (once a day), readable only by this user; a token over 20 KB is not written (`MAX_TOKEN_BYTES` in `providers/garmin.py`) |
 | What was found playing on Spotify, to fill the gaps in its own list of what was played lately | `.cache/spotify-heard.json` | Under 30 KB | The newest 50, each once (`HEARD_KEPT` in `spotify.py`); removed on signing out |
 | Groups locked with a PIN | `.cache/locks.json` | Under 2 KB | At most 12 groups (`MAX_LOCKED_GROUPS` in `locks.py`) of at most 200 names each; one file, overwritten. The PIN is in `config.local.toml`; which displays have a group open is in memory only |
 | Alarms | `.cache/alarms.json` | A few KB | At most 50; finished ones are removed |

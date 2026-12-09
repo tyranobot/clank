@@ -10,8 +10,8 @@
 // its own page.
 {
   const WEEK = 7;
-  // How far back a chart may go: [days, label]. Nights and heart rate
-  // variability are kept for three months, the rest for a year.
+  // How far back a chart may go: [days, label]. Nights are kept for three
+  // months, the rest for a year.
   const SHORT = [[28, "4 weeks"], [91, "3 months"]];
   const LONG = [...SHORT, [364, "Year"]];
   // How many rows of the past a list shows, the latest first.
@@ -238,7 +238,7 @@
   };
   const todayOf = (context) => context.load(context.settings.today || "garmin_today");
   const trendsOf = (context) => context.load(context.settings.trends || "garmin_trends");
-  const synced = (today) => (known(today.synced) ? `${dayName(dateOf(today.synced))} ${clock(today.synced)}` : undefined);
+  const synced = (today) => (!known(today.synced) ? undefined : dateOf(today.synced) === today.date ? clock(today.synced) : `${dayName(dateOf(today.synced))}, ${clock(today.synced)}`);
 
   // Each widget's render: `draw(context, view, redraw)` builds the whole
   // body and gives it back. `view` holds what was picked while it is open.
@@ -266,7 +266,7 @@
       .garmin > * { flex: none; min-width: 0; }
       .garmin-figure { font-size: min(32cqh, 19cqw); font-weight: 300; line-height: 1; white-space: nowrap; }
       .garmin-figure small { margin-left: 0.3em; color: var(--muted); font-size: max(0.95rem, 0.28em); font-weight: 400; }
-      .garmin-what, .garmin-under { color: var(--muted); font-size: max(0.95rem, min(9cqh, 4.6cqw)); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .garmin-what, .garmin-under { color: var(--muted); font-size: max(0.95rem, min(9cqh, 4cqw)); line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .garmin-what strong { color: var(--text); font-weight: 600; }
       .garmin.warn .garmin-figure, .garmin-what .warn { color: var(--peach); }
       .garmin-what .good { color: var(--green); }
@@ -281,8 +281,8 @@
       .garmin.full > .sparkline { display: none; }
       .garmin.full > .garmin-meter, .detail-content .garmin-meter { height: 0.8rem; margin: 0; }
       .garmin .kit-chart { flex: none; height: min(40cqh, 20rem); min-height: 12rem; }
-      .garmin-head { margin-top: 0.5rem; color: var(--muted); font-size: 0.85rem; font-weight: 600; }
-      .garmin-key { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; margin: 0.5rem 0 1rem; color: var(--muted); font-size: 0.85rem; }
+      .garmin-head { margin-top: 0.5rem; color: var(--muted); font-size: 0.95rem; font-weight: 600; }
+      .garmin-key { display: flex; flex-wrap: wrap; gap: 0.3rem 1.1rem; margin: 0.5rem 0 1rem; color: var(--muted); font-size: 0.95rem; }
       .garmin-key-part { display: inline-flex; align-items: center; gap: 0.4em; white-space: nowrap; }
       .garmin-key-part i { width: 0.65em; height: 0.65em; border-radius: 50%; }
       .garmin.full > .garmin-key { margin: 0; }
@@ -416,7 +416,7 @@
       const wrap = tile(context.maximized, {
         figure: known(value) ? context.number("steps", value) : null,
         what: known(value) ? what : "Nothing from the watch yet today",
-        under: known(week) ? `${count.format(week)} a day this past week` : null,
+        under: known(week) ? `7-day average ${count.format(week)}` : null,
       });
       if (known(value) && goal) wrap.querySelector(".garmin-what").after(meter(value / goal, "green"));
       if (!context.maximized) return wrap;
@@ -466,7 +466,7 @@
       const wrap = tile(context.maximized, {
         figure: known(heart.resting) ? context.number("resting", heart.resting) : null,
         unit: "bpm resting",
-        what: known(heart.week_resting) ? `${heart.week_resting} on average this past week` : known(heart.resting) ? "Today" : "Nothing from the watch yet today",
+        what: known(heart.week_resting) ? `7-day average ${heart.week_resting}` : known(heart.resting) ? "Today" : "Nothing from the watch yet today",
         under: known(heart.low) && known(heart.high) ? `${heart.low} to ${heart.high} today` : null,
       });
       if (!context.maximized) {
@@ -542,7 +542,7 @@
 
   registerWidget("garmin-hrv", {
     name: "Heart rate variability",
-    description: "Last night's heart rate variability from your Garmin, against your own balanced range. Fill the screen for the past three months.",
+    description: "Last night's heart rate variability from your Garmin, against your own balanced range. Fill the screen for the past year.",
     accent: "var(--teal)",
     title: "HRV",
     size: [3, 3],
@@ -571,7 +571,7 @@
       past(wrap, context, view, redraw, {
         title: "Each night",
         rows: trends.hrv,
-        ranges: SHORT,
+        ranges: LONG,
         drawn: (nights) => ({
           series: [
             { label: "Night", values: nights.map((one) => one.night), colour: "teal", dots: true, unit: " ms" },
@@ -667,7 +667,7 @@
 
   registerWidget("garmin-fitness", {
     name: "VO2 max",
-    description: "Your VO2 max and fitness age as your Garmin works them out. Fill the screen for the past twelve weeks.",
+    description: "Your VO2 max and fitness age as your Garmin works them out. Fill the screen for the past year.",
     accent: "var(--sapphire)",
     title: "VO2 max",
     size: [3, 2],
@@ -677,7 +677,7 @@
       const latest = trends.vo2.at(-1);
       const age = trends.age;
       if (!latest && !known(age.fitness)) return message("No VO2 max yet. The watch works it out from runs, rides and brisk walks outdoors.");
-      const first = trends.vo2[0];
+      const first = lately(trends.vo2, 84)[0];
       const moved = latest && first && first !== latest ? latest.value - first.value : null;
       const wrap = tile(context.maximized, {
         figure: latest ? count.format(latest.value) : null,
@@ -695,9 +695,7 @@
           ["Fitness age within reach", known(age.achievable) ? tenth.format(age.achievable) : undefined],
         ])
       );
-      const ranges = [[28, "4 weeks"], [84, "12 weeks"]];
-      // It opens on all twelve weeks, there being few readings in four.
-      if (!view.opened) Object.assign(view, { opened: true, range: 84 });
+      const ranges = [[84, "12 weeks"], [364, "Year"]];
       past(wrap, context, view, redraw, {
         title: "Each reading",
         rows: trends.vo2,
@@ -744,7 +742,7 @@
   }
 
   const startText = (activity) => (known(activity.start) ? `${dayName(dateOf(activity.start))}, ${clock(activity.start)}` : "");
-  const sizeText = (activity, units) => [length(activity, units), span(activity.moving ?? activity.seconds)].filter(Boolean).join(", ");
+  const sizeText = (activity, units) => [length(activity, units), span(activity.seconds)].filter(Boolean).join(", ");
 
   function activityPage(context, activity, units) {
     context.detail(activity.name || kindName(activity.kind), (content) => {
@@ -790,7 +788,7 @@
       .garmin-acts > * { flex: none; }
       .garmin-acts .kit-chart { height: min(34cqh, 18rem); min-height: 11rem; }
       .garmin-act-name { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-      .garmin-act-when { display: block; color: var(--muted); font-size: max(0.9rem, 0.85em); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .garmin-act-when { display: block; color: var(--muted); font-size: max(0.95rem, 0.85em); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .garmin-acts .list-row { align-items: center; }
       .garmin-acts .list-row .figure { min-width: 0; color: var(--accent); font-size: 1.25em; line-height: 1; }
       .garmin-acts .list-row .aside { font-size: 0.95rem; white-space: nowrap; }
@@ -812,12 +810,12 @@
       }
       const today = dateOf(Date.now() / 1000);
       const days = Array.from({ length: 28 }, (_, back) => dateOf(startOf(today) - (27 - back) * DAY + DAY / 2));
-      const minutes = days.map((date) => Math.round(all.filter((one) => known(one.start) && dateOf(one.start) === date).reduce((sum, one) => sum + (one.moving ?? one.seconds ?? 0), 0) / 60));
+      const minutes = days.map((date) => Math.round(all.filter((one) => known(one.start) && dateOf(one.start) === date).reduce((sum, one) => sum + (one.seconds ?? 0), 0) / 60));
       const week = all.filter((one) => known(one.start) && one.start >= startOf(today) - 6 * DAY);
       wrap.append(
         facts([
           ["Past 7 days", `${week.length} ${week.length === 1 ? "activity" : "activities"}`],
-          ["Time", week.length ? span(week.reduce((sum, one) => sum + (one.moving ?? one.seconds ?? 0), 0)) : undefined],
+          ["Time", week.length ? span(week.reduce((sum, one) => sum + (one.seconds ?? 0), 0)) : undefined],
           ["Distance", far(week.reduce((sum, one) => sum + (one.meters ?? 0), 0), data.units)],
           ["Calories", week.length ? count.format(week.reduce((sum, one) => sum + (one.calories ?? 0), 0)) : undefined],
         ]),

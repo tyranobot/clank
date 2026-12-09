@@ -2,17 +2,20 @@
 
 The person makes a key on Garmin Connect's website (Settings, Personal API
 Key) and puts it under [variables] as garmin_api_key. The key is exchanged
-for a token that lasts a day; the token is kept in memory only, and neither
-is ever part of what a source serves or of an error's words. The API only
-reads: nothing here can change anything on the account.
+for a token that lasts a day. The token is kept in one small file,
+.cache/garmin-token.json, so that a restart does not ask Garmin for another
+(asked for many in a few minutes, its sign-in stops answering). Neither the
+key nor the token is ever part of what a source serves or of an error's
+words. The API only reads: nothing here can change anything on the account.
 
 Options:
   part   which of the account's data this source serves:
          "today"       the day so far: steps, heart rate, stress and Body
                        Battery through the day, and last night's sleep
-         "trends"      each day of the past year in a few numbers, the past
-                       three months of nights and of overnight heart rate
-                       variability, weight, VO2 max and fitness age
+         "trends"      each day of the past year in a few numbers, with
+                       overnight heart rate variability, VO2 max and weight
+                       over the same year, the past three months of nights,
+                       and fitness age
          "activities"  the latest recorded activities
   china  true for an account kept on Garmin's servers in China
 
@@ -47,11 +50,14 @@ vigorous, vo2, record}]}, newest first.
 
 import asyncio
 import base64
+import contextlib
 import hashlib
 import json
 import math
+import os
 import time
 from datetime import UTC, date, datetime, timedelta
+from pathlib import Path
 
 import httpx
 
@@ -62,22 +68,34 @@ HOST = "https://personal.connectapi.garmin.com"
 HOST_CHINA = "https://personal.connectapi.garmin.cn"
 TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token"
 TIMEOUT_SECONDS = 30
+# How many times one request is tried when Garmin's servers are busy, and the
+# wait between.
+TRIES = 2
+TRY_AGAIN_SECONDS = 2
+# After Garmin's sign-in fails to give a token it is left alone this long:
+# asking it again and again is what makes it stop answering.
+TOKEN_REST_SECONDS = 300
 # A token this near its end is exchanged for a new one, as Garmin's own client does.
 TOKEN_SPARE_SECONDS = 3600
 # How many requests are in the air at once, so a year of trends is not one burst.
 AT_ONCE = 3
 # The longest stretch each address answers for in one request, from Garmin's
-# reference; a longer one is asked for in pieces. Where the reference names no
-# limit, four weeks is used.
+# reference; a longer one is asked for in pieces (three months of nights in
+# one request is refused). The reference names no limit for heart rate
+# variability or VO2 max; each answered a year at once on 9 December 2026.
 SUMMARY_DAYS = 364
 SLEEP_DAYS = 31
 WEIGHT_DAYS = 364
-UNSTATED_DAYS = 28
-# How far back the trends go.
+UNSTATED_DAYS = 364
+# How far back the trends go. Each month of nights is a request, so they stop
+# at three.
 TREND_DAYS = 364
 NIGHT_DAYS = 93
-HRV_DAYS = 84
-VO2_DAYS = 84
+HRV_DAYS = 364
+VO2_DAYS = 364
+# How finely a day of Body Battery is asked for: with none Garmin gives only
+# the turning points, with this many pieces a reading every few minutes.
+BATTERY_PIECES = 288
 MAX_ACTIVITIES = 40
 MAX_READINGS = 1500
 MAX_EVENTS = 30
@@ -85,9 +103,16 @@ MAX_TEXT = 120
 # The account's units are asked for once in this long.
 UNITS_SECONDS = 24 * 3600
 
+# Where the token is kept across restarts: one file, overwritten, which only
+# this user may read. It names its key by a digest, never by the key.
+TOKEN_FILE = Path(__file__).resolve().parents[2] / ".cache" / "garmin-token.json"
+MAX_TOKEN_BYTES = 20_000
+
 # The token for each key, by a digest of the key: (token, when it ends).
 tokens: dict[str, tuple[str, float]] = {}
 token_lock = asyncio.Lock()
+# When the sign-in last failed, and what it said: [moment, words].
+token_failure: list = [0.0, ""]
 # The measurement system of each account: (units, when asked).
 units_held: dict[str, tuple[str, float]] = {}
 gate = asyncio.Semaphore(AT_ONCE)
@@ -118,6 +143,49 @@ def token_end(token: str) -> float:
         raise SourceError("Garmin did not answer with a token.") from None
 
 
+def kept_token(slot: str) -> tuple[str, float] | None:
+    """The token left by the last run of the server, if it is for this key."""
+    try:
+        kept = json.loads(TOKEN_FILE.read_text(encoding="utf-8"))
+        if kept["slot"] == slot:
+            return str(kept["token"]), float(kept["ends"])
+    except (OSError, KeyError, TypeError, ValueError):
+        pass
+    return None
+
+
+def keep_token(slot: str, token: str, ends: float) -> None:
+    """Write the token where the next run will find it. Going without is no
+    harm: a new one is asked for."""
+    if len(token) > MAX_TOKEN_BYTES:
+        return
+    with contextlib.suppress(OSError):
+        TOKEN_FILE.parent.mkdir(parents=True, exist_ok=True)
+        opened = os.open(TOKEN_FILE, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+        with os.fdopen(opened, "w", encoding="utf-8") as file:
+            json.dump({"slot": slot, "token": token, "ends": ends}, file)
+        TOKEN_FILE.chmod(0o600)
+
+
+async def send(context: FetchContext, method: str, address: str, **more: object) -> httpx.Response:
+    """One request to Garmin. Its servers now and then answer that they are
+    busy (502 to 504) or not at all; that is tried once more after a moment."""
+    for attempt in range(TRIES):
+        try:
+            reply = await context.client.request(method, address, timeout=TIMEOUT_SECONDS, **more)
+        except httpx.HTTPError:
+            reply = None
+        if reply is not None and reply.status_code not in (502, 503, 504):
+            return reply
+        if attempt < TRIES - 1:
+            await asyncio.sleep(TRY_AGAIN_SECONDS)
+    if reply is None:
+        raise Stopped("Garmin could not be reached.")
+    raise Stopped(
+        f"Garmin is not answering just now ({reply.status_code}). It will be tried again."
+    )
+
+
 async def token_for(source: Source, context: FetchContext, fresh: bool = False) -> str:
     """The token for the person's key, exchanged for a new one when it is
     near its end. What goes wrong is said without the key."""
@@ -125,17 +193,22 @@ async def token_for(source: Source, context: FetchContext, fresh: bool = False) 
     host = host_of(source)
     slot = hashlib.sha256(f"{host}\0{key}".encode()).hexdigest()
     async with token_lock:
-        held = tokens.get(slot)
+        held = tokens.get(slot) or (None if fresh else kept_token(slot))
         if held and not fresh and held[1] - time.time() > TOKEN_SPARE_SECONDS:
+            tokens[slot] = held
             return held[0]
+        if time.time() - token_failure[0] < TOKEN_REST_SECONDS:
+            raise Stopped(token_failure[1])
         try:
-            reply = await context.client.post(
+            reply = await send(
+                context,
+                "POST",
                 host + TOKEN_PATH,
                 headers={"Accept": "*/*", "Authorization": f"ApiKey {key}"},
-                timeout=TIMEOUT_SECONDS,
             )
-        except httpx.HTTPError:
-            raise Stopped("Garmin could not be reached.") from None
+        except Stopped as error:
+            token_failure[:] = [time.time(), str(error)]
+            raise
         if reply.status_code in (401, 403):
             raise Stopped(
                 "Garmin did not accept the key. It may have run out: make a new one on "
@@ -146,6 +219,7 @@ async def token_for(source: Source, context: FetchContext, fresh: bool = False) 
         token = reply.text.strip()
         tokens.clear()
         tokens[slot] = (token, token_end(token))
+        keep_token(slot, *tokens[slot])
         return token
 
 
@@ -153,16 +227,14 @@ async def ask(source: Source, context: FetchContext, path: str, **params: object
     """One answer from Garmin, or None where it has nothing to say."""
     for attempt in (0, 1):
         token = await token_for(source, context, fresh=attempt == 1)
-        try:
-            async with gate:
-                reply = await context.client.get(
-                    host_of(source) + path,
-                    params=params,
-                    headers={"Accept": "application/json", "Authorization": f"Bearer {token}"},
-                    timeout=TIMEOUT_SECONDS,
-                )
-        except httpx.HTTPError:
-            raise Stopped("Garmin could not be reached.") from None
+        async with gate:
+            reply = await send(
+                context,
+                "GET",
+                host_of(source) + path,
+                params=params,
+                headers={"Accept": "application/json", "Authorization": f"Bearer {token}"},
+            )
         # A token can stop working before its end; one new one is tried.
         if reply.status_code == 401 and attempt == 0:
             continue
@@ -217,8 +289,10 @@ def whole(value: object) -> int | None:
 
 
 def words(value: object) -> str:
-    """One of Garmin's own labels ("BALANCED", "very_stressful") as plain words."""
-    return " ".join(str(value or "").replace("_", " ").split()).lower()[:MAX_TEXT]
+    """One of Garmin's own labels ("BALANCED", "very_stressful") as plain
+    words, and nothing for its ways of saying it has none."""
+    said = " ".join(str(value or "").replace("_", " ").split()).lower()[:MAX_TEXT]
+    return "" if said in ("unknown", "none", "not available") else said
 
 
 def moment(value: object, local: bool = False) -> int | None:
@@ -277,6 +351,9 @@ def readings(rows: object, at: int, value: int) -> list[list[int]]:
         if when is not None and figure is not None:
             found.append([when, figure])
     found.sort()
+    # Asked for in pieces, Garmin gives the lowest and the highest of each,
+    # which are most often one reading twice.
+    found = [row for at_row, row in enumerate(found) if at_row == 0 or row != found[at_row - 1]]
     # Evenly thinned if a watch ever sends more than a chart can use.
     step = -(-len(found) // MAX_READINGS) if found else 1
     return found[::step]
@@ -354,6 +431,7 @@ async def fetch_today(source: Source, context: FetchContext) -> dict:
                 "/wellness-service/wellness/bodyBattery/reports/daily",
                 startDate=today,
                 endDate=today,
+                chunks=BATTERY_PIECES,
             )
         ),
         maybe(ask(source, context, "/sleep-service/sleep/dailySleep", date=today)),
