@@ -6,6 +6,7 @@ from desk_display.providers.calendar_bridge import CALENDAR_BRIDGE_PROVIDER
 from desk_display.providers.calendar_feed import CALENDAR_PROVIDER
 from desk_display.providers.combine import COMBINE_PROVIDER
 from desk_display.providers.computer import COMPUTER_PROVIDER
+from desk_display.providers.garmin import GARMIN_PROVIDER
 from desk_display.providers.git_branches import GIT_BRANCHES_PROVIDER
 from desk_display.providers.homekit import HOMEKIT_PROVIDER
 from desk_display.providers.leave_by import LEAVE_BY_PROVIDER
@@ -36,4 +37,5 @@ PROVIDERS = {
     "lock_queue": LOCK_QUEUE_PROVIDER,
     "leave_by": LEAVE_BY_PROVIDER,
     "tasks_bridge": TASKS_BRIDGE_PROVIDER,
+    "garmin": GARMIN_PROVIDER,
 }

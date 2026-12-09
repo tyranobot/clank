@@ -1,0 +1,87 @@
+{
+  "title": "Garmin",
+  "flavor": "mocha",
+  "widgets": [
+    {
+      "id": "battery",
+      "type": "garmin-battery",
+      "x": 0,
+      "y": 0,
+      "w": 3,
+      "h": 3,
+      "settings": {}
+    },
+    {
+      "id": "sleep",
+      "type": "garmin-sleep",
+      "x": 3,
+      "y": 0,
+      "w": 3,
+      "h": 3,
+      "settings": {}
+    },
+    {
+      "id": "steps",
+      "type": "garmin-steps",
+      "x": 6,
+      "y": 0,
+      "w": 3,
+      "h": 3,
+      "settings": {}
+    },
+    {
+      "id": "heart",
+      "type": "garmin-heart",
+      "x": 9,
+      "y": 0,
+      "w": 3,
+      "h": 3,
+      "settings": {}
+    },
+    {
+      "id": "stress",
+      "type": "garmin-stress",
+      "x": 0,
+      "y": 3,
+      "w": 3,
+      "h": 3,
+      "settings": {}
+    },
+    {
+      "id": "hrv",
+      "type": "garmin-hrv",
+      "x": 3,
+      "y": 3,
+      "w": 3,
+      "h": 3,
+      "settings": {}
+    },
+    {
+      "id": "activities",
+      "type": "garmin-activities",
+      "x": 6,
+      "y": 3,
+      "w": 6,
+      "h": 5,
+      "settings": {}
+    },
+    {
+      "id": "intensity",
+      "type": "garmin-intensity",
+      "x": 0,
+      "y": 6,
+      "w": 3,
+      "h": 2,
+      "settings": {}
+    },
+    {
+      "id": "fitness",
+      "type": "garmin-fitness",
+      "x": 3,
+      "y": 6,
+      "w": 3,
+      "h": 2,
+      "settings": {}
+    }
+  ]
+}

@@ -143,6 +143,16 @@ Clank reads a thermostat over HomeKit on the home network, with no cloud account
 
 It is read-only. Its history is kept in memory, so the charts and the running times start again when the server does.
 
+## Connecting a Garmin watch
+
+The Garmin dashboard reads what the watch has recorded through Garmin's Personal API, which gives a person their own data and nothing else, and only reads.
+
+1. On Garmin Connect's website (not the phone app), open Settings, then Personal API Key (`connect.garmin.com/app/settings/personalApiToken`). Create a key, accept the terms and choose how long it lasts: 30, 90 or 180 days, or a year. It is shown once.
+2. Put it under `[variables]` in `config.local.toml`: `garmin_api_key = "..."`. It works like a password.
+3. Reload the sources (ask Clank, or `./clank restart`). The Garmin dashboard fills in within a minute.
+
+Things to know. Garmin sends an email about a week before a key runs out; when it has, every Garmin tile says "Garmin did not accept the key", and the cure is a new key in the same place. The watch sends what it has recorded only when it syncs with the phone, so a tile can be as old as the last sync: the full-screen views say when that was. The day so far is asked for every ten minutes, activities every fifteen and the past year every hour, and only while a display is showing them; Garmin publishes no limit on how often it may be asked, and "Garmin says it has been asked too often" on a tile means one was met: raise `refresh_seconds` on the `garmin_*` sources in `config.toml`. An account kept on Garmin's servers in China needs `china = true` on each of those sources. What is fetched is held in memory and in the snapshots under `.cache/state/`, like every source, and nowhere else.
+
 ## Connecting the television
 
 Clank can turn a Samsung television on the home network on and off, change its volume, press a few keys of its remote (mute, play, pause, home, back, the inputs) and open one of its apps. He cannot see its screen, so he is given no arrows and no OK: choosing a show inside an app stays with the remote.

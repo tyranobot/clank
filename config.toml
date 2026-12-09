@@ -1064,6 +1064,34 @@ label = "My lists"
 url = "{tasks_bridge_url}"
 refresh_seconds = 120
 
+# The person's own Garmin Connect data, read through Garmin's Personal API
+# (desk_display/providers/garmin.py; it only reads). Needs garmin_api_key under
+# [variables] in config.local.toml: a key made on Garmin Connect's website,
+# under Settings, Personal API Key. A key lasts at most a year, and Garmin
+# sends an email a week before it runs out. A watch sends what it has recorded
+# only when it syncs with the phone, so the day so far is asked for every ten
+# minutes, and the past, which changes once a day, every hour.
+[sources.garmin_today]
+type = "garmin"
+part = "today"
+kind = "garmin_today"
+label = "Garmin: today"
+refresh_seconds = 600
+
+[sources.garmin_trends]
+type = "garmin"
+part = "trends"
+kind = "garmin_trends"
+label = "Garmin: the past year"
+refresh_seconds = 3600
+
+[sources.garmin_activities]
+type = "garmin"
+part = "activities"
+kind = "garmin_activities"
+label = "Garmin: activities"
+refresh_seconds = 900
+
 # When to leave for what is next on the calendar: each coming event that has
 # a place, with the drive from home timed for arriving at its start. The home
 # dashboard's alert watches it. Needs home_latitude, home_longitude and

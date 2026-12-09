@@ -87,6 +87,7 @@ Everything personal goes in `config.local.toml`, which git never sees. `config.l
 - your location, for the weather
 - your calendar, your important email, your Google Drive and your to-do and shopping lists, through small scripts you deploy to your own Google account (`tools/*.gs`)
 - Spotify, a thermostat, sports odds
+- what your Garmin watch records (sleep, steps, heart rate, activities), with a key you make on Garmin Connect
 - a PIN that locks a group of dashboards, and a passphrase that lets Clank into them
 
 Then just ask Clank. He builds dashboards, widgets and data sources himself and shows you the result. `docs/clank-playbook.md` is the method he follows.
@@ -108,7 +109,7 @@ Clank answers to anyone in the room, and reads email and web pages written by st
 | | |
 |---|---|
 | `CLAUDE.md` | The rules and a map of the code. Clank reads it on every request |
-| `docs/operations.md` | Running and repairing it: models, devices, Spotify, the thermostat, what has gone wrong before |
+| `docs/operations.md` | Running and repairing it: models, devices, Spotify, the thermostat, a Garmin watch, what has gone wrong before |
 | `docs/architecture.md` | How each part works, and every route |
 | `docs/clank-playbook.md` | How dashboards, widgets and sources are built |
 | `docs/storage.md` | What is written to disk, and what bounds each thing |
