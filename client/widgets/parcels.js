@@ -5,8 +5,11 @@
 // (how many are coming, what comes today, what has not shipped, what will
 // miss a day that matters), lists by who they are going to, and the days
 // ahead as a chart. Filling the screen with any of them shows every parcel
-// by the day it is due; each opens a page with its steps, where to follow
-// it, and a button to say it came, since most shops never write to say so.
+// by the day it is due; each opens a page with its steps and where to follow
+// it. Most shops never write to say a parcel came, so the source takes one to
+// have come when little doubt is left: it is shown as likely arrived, with
+// why, and its page lets the person say it has not, or of any other that it
+// has.
 {
   const DAY = 86400;
   const dayFormat = new Intl.DateTimeFormat([], { weekday: "short", month: "short", day: "numeric" });
@@ -21,6 +24,12 @@
   };
   // What each step was, looking back on it.
   const STEPS = { ordered: "Ordered", shipped: "Shipped", out: "Out for delivery", delivered: "Delivered" };
+  // Why a parcel nobody called delivered is taken to have come.
+  const REASONS = {
+    out: "It was out for delivery, and a day and more has passed.",
+    due: "The day it was due has come and gone.",
+    transit: "It shipped a week and more ago, with no day given.",
+  };
   const FILTERS = [["coming", "On the way"], ["mine", "To you"], ["others", "To others"], ["delivered", "Delivered"], ["quiet", "No news"]];
 
   // A calendar date ("2026-12-16") as that day on this display's clock.
@@ -53,14 +62,13 @@
   const dayWithin = (date) => (Math.abs(daysAway(date)) <= 1 ? dayWord(date).toLowerCase() : dayWord(date));
 
   const came = (parcel) => parcel.status === "delivered";
-  const overdue = (parcel) => !came(parcel) && parcel.status !== "out" && parcel.arriving && daysAway(parcel.arriving) < 0;
+  const overdue = (parcel) => !came(parcel) && Boolean(parcel.arriving) && daysAway(parcel.arriving) < 0;
   // Due after the day it is wanted by: only what an email gave a date for.
   const misses = (parcel, needed) => Boolean(needed) && !came(parcel) && Boolean(parcel.arriving) && parcel.arriving > needed;
 
   // When a parcel is due, in a few words.
   function due(parcel) {
     if (came(parcel)) return dayWord(parcel.delivered.slice(0, 10));
-    if (parcel.status === "out") return "Today";
     if (!parcel.arriving) return "No date yet";
     if (overdue(parcel)) return `Was due ${daysAway(parcel.arriving) === -1 ? "yesterday" : shortFormat.format(dayOf(parcel.arriving))}`;
     if (parcel.arriving_from) return `${shortFormat.format(dayOf(parcel.arriving_from))} to ${shortFormat.format(dayOf(parcel.arriving))}`;
@@ -84,6 +92,7 @@
   }
 
   function stateOf(parcel, needed) {
+    if (parcel.assumed) return "likely";
     if (came(parcel)) return "came";
     if (misses(parcel, needed) || overdue(parcel) || parcel.late) return "warn";
     return parcel.status;
@@ -92,10 +101,13 @@
   // One parcel as a row: its stage, the shop and what is in it, when it is
   // due and who it is for.
   function row(parcel, { onTap, needed, contents, occasion }) {
-    const [, picture] = STAGES[parcel.status] ?? STAGES.shipped;
+    // A parcel only taken to have come has a plainer mark than one an email
+    // or the person called delivered.
+    const picture = parcel.assumed ? "package" : (STAGES[parcel.status] ?? STAGES.shipped)[1];
     const main = element("span", "parcels-main");
     main.append(element("span", "parcels-shop", parcel.shop));
-    const inside = contents && parcel.items.length ? parcel.items.join(", ") : STAGES[parcel.status]?.[0];
+    const things = contents && parcel.items.length ? parcel.items.join(", ") : "";
+    const inside = parcel.assumed ? ["Likely arrived", things].filter(Boolean).join(" · ") : things || STAGES[parcel.status]?.[0];
     main.append(element("span", "parcels-items", parcel.late && !came(parcel) ? `Delayed · ${inside}` : inside));
     const aside = element("span", "parcels-aside");
     aside.append(element("span", "parcels-when", due(parcel)));
@@ -112,12 +124,12 @@
     const { detail, action, open, toast, settings } = context;
     detail(parcel.shop, (content, close) => {
       const wrap = element("div", "parcels-page");
-      const stage = parcel.assumed ? "Taken to have come" : parcel.marked ? "You said it came" : STAGES[parcel.status][0];
+      const stage = parcel.assumed ? "Likely arrived" : parcel.marked ? "You said it came" : STAGES[parcel.status][0];
       const pieces = parcel.arrived_pieces && !came(parcel) ? `${parcel.arrived_pieces} of ${parcel.pieces} have come` : parcel.pieces > 1 ? String(parcel.pieces) : "";
       const where = parcel.mine === true && !parcel.to ? "You" : [parcel.to, parcel.place].filter(Boolean).join(", ");
       wrap.append(facts([
         ["Stage", parcel.late && !came(parcel) ? `${stage}, delayed` : stage],
-        [came(parcel) ? "Came" : "Due", due(parcel).replace(/^Was due /, "").replace(/^./, (letter) => letter.toUpperCase())],
+        [parcel.assumed ? "Likely came" : came(parcel) ? "Came" : "Due", due(parcel).replace(/^Was due /, "").replace(/^./, (letter) => letter.toUpperCase())],
         ["Going to", where],
         ["Carrier", parcel.carrier],
         ["Tracking number", parcel.tracking],
@@ -127,7 +139,8 @@
       ]));
       if (misses(parcel, settings.needed_by)) wrap.append(element("div", "parcels-note warn", `Due after ${settings.occasion || shortFormat.format(dayOf(settings.needed_by))}.`));
       else if (overdue(parcel)) wrap.append(element("div", "parcels-note warn", "The day it was due has passed and no email has said it came."));
-      if (parcel.assumed) wrap.append(element("div", "parcels-note", "It was out for delivery and nothing has been heard since."));
+      if (parcel.assumed) wrap.append(element("div", "parcels-note", `No email said it came. ${REASONS[parcel.why] ?? ""}`));
+      if (parcel.held) wrap.append(element("div", "parcels-note", "You said it has not come, so it stays with what is on its way until an email or you say it has."));
       if (settings.contents !== false && parcel.items.length) {
         wrap.append(element("div", "parcels-head", "What is in it"));
         for (const item of parcel.items) wrap.append(listRow({ main: item, clamp: false }));
@@ -142,18 +155,19 @@
       if (parcel.track) {
         buttons.append(actionButton(parcel.carrier && parcel.tracking ? `Follow it at ${parcel.carrier}` : "See the order", () => open(parcel.track), "button primary"));
       }
-      const mark = async (undo) => {
+      const mark = async (what, done) => {
         try {
-          await action(source, "arrived", { id: parcel.id, undo });
-          toast(undo ? "Put back with what is on its way" : "Marked as arrived");
+          await action(source, "arrived", { id: parcel.id, ...what });
+          toast(done);
         } catch (error) {
           toast(error.message);
         }
         close();
         redraw();
       };
-      if (parcel.marked) buttons.append(actionButton("It has not come after all", () => mark(true)));
-      else if (!came(parcel)) buttons.append(actionButton("Mark as arrived", () => mark(false)));
+      if (parcel.marked) buttons.append(actionButton("It has not come after all", () => mark({ undo: true }, "Put back with what is on its way")));
+      else if (parcel.assumed) buttons.append(actionButton("It has not come", () => mark({ came: false }, "Put back with what is on its way")));
+      else if (!came(parcel)) buttons.append(actionButton("Mark as arrived", () => mark({}, "Marked as arrived")));
       wrap.append(buttons);
       content.append(wrap);
     });
@@ -176,7 +190,7 @@
     const shown = chosen(data.parcels, view.filter);
     let heading = null;
     for (const parcel of shown) {
-      const group = came(parcel) || view.filter === "quiet" ? "" : parcel.status === "out" ? "Today" : !parcel.arriving ? "No date yet" : overdue(parcel) ? "Overdue" : dayWord(parcel.arriving);
+      const group = came(parcel) || view.filter === "quiet" ? "" : !parcel.arriving ? "No date yet" : overdue(parcel) ? "Overdue" : dayWord(parcel.arriving);
       if (group && group !== heading) list.append(element("div", "parcels-head", group));
       heading = group;
       list.append(row(parcel, { onTap: () => page(context, source, parcel, redraw), needed: settings.needed_by, contents: settings.contents !== false, occasion: settings.occasion }));
@@ -227,6 +241,7 @@
       .parcels-row .figure { flex: none; display: flex; color: var(--muted); font-size: 1.15rem; }
       .parcels-row.parcels-shipped .figure { color: var(--blue); }
       .parcels-row.parcels-out .figure, .parcels-row.parcels-came .figure { color: var(--green); }
+      .parcels-row.parcels-likely .figure { color: var(--teal); }
       .parcels-row.parcels-warn .figure, .parcels-row.parcels-warn .parcels-when { color: var(--peach); }
       .parcels-row > .aside { flex: none; max-width: 48%; min-width: 0; font-size: 0.95rem; }
       .parcels-main, .parcels-aside { display: flex; flex-direction: column; width: 100%; min-width: 0; }
@@ -259,7 +274,7 @@
         let under = "";
         let state = "";
         if (settings.what === "today") {
-          shown = coming.filter((parcel) => parcel.status === "out" || parcel.arriving === dateOf(today()));
+          shown = coming.filter((parcel) => parcel.arriving === dateOf(today()));
           what = "due today";
           under = names(shown, (parcel) => parcel.shop);
         } else if (settings.what === "not_shipped") {
@@ -275,11 +290,11 @@
           shown = coming.filter((parcel) => misses(parcel, needed));
           what = `due after ${label}`;
           state = shown.length ? "warn" : "good";
-          const undated = coming.filter((parcel) => !parcel.arriving && parcel.status !== "out").length;
+          const undated = coming.filter((parcel) => !parcel.arriving).length;
           under = undated ? `${undated} more with no date` : "";
           // The heading counts the days down, unless the person gave it one.
           const left = needed ? daysAway(needed) : null;
-          if (left !== null) setTitle(left ? `${label}: ${left} ${left === 1 ? "day" : "days"} left` : `${label}: last day`);
+          if (left !== null) setTitle(left ? `${left} ${left === 1 ? "day" : "days"} left` : "Last day");
         } else {
           const next = coming.find((parcel) => parcel.arriving && !overdue(parcel));
           under = next ? `Next: ${next.arriving_from ? due(next) : dayWithin(next.arriving)}` : "";
@@ -366,7 +381,7 @@
           const day = new Date(first.getFullYear(), first.getMonth(), first.getDate() + at);
           const date = dateOf(day);
           x.push(Math.floor(day.getTime() / 1000));
-          values.push(coming.filter((parcel) => (parcel.status === "out" && at === 0) || (parcel.status !== "out" && parcel.arriving === date)).length);
+          values.push(coming.filter((parcel) => parcel.arriving === date).length);
         }
         const drawn = chart("days", {
           x,
@@ -379,7 +394,7 @@
         });
         if (maximized) return body.replaceChildren(everything(context, source, data, view, draw, drawn));
         const wrap = element("div", "parcels-days");
-        const undated = coming.filter((parcel) => !parcel.arriving && parcel.status !== "out").length;
+        const undated = coming.filter((parcel) => !parcel.arriving).length;
         const late = coming.filter(overdue).length;
         const notes = [undated && `${undated} with no date yet`, late && `${late} overdue`].filter(Boolean).join(" · ");
         wrap.append(drawn);

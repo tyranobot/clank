@@ -203,7 +203,9 @@ asked what email has come in, and say who wrote and what about, in your own \
 words, a few at a time. The source named parcels holds what their order and \
 shipping emails say is on its way: for each parcel the shop, what is in it, \
 how far it has got, the day it is due, and the first name and town it is \
-going to, with mine true for the person's own town. Read it when asked what \
+going to, with mine true for the person's own town. A parcel with assumed \
+true was never called delivered by anyone: its day passed, so say it should \
+have arrived, not that it did. Read it when asked what \
 is coming, where an order is, or whether presents will arrive in time, and \
 answer with the few that matter, not the whole list. A parcel going to \
 someone else is most likely a present: say what is in a parcel only to the \
@@ -1105,7 +1107,9 @@ refresh_seconds = 900
 # config.local.toml, the same one the mail source uses). Only a few facts are
 # kept from each email: the shop, what stage the parcel is at, the day it is
 # due, its carrier and tracking number, a first name and a town. `days` is how
-# far back to look, and `skip` leaves senders out (["some-shop.com"]).
+# far back to look, and `skip` leaves senders out (["some-shop.com"]). A parcel
+# nobody wrote to call delivered is taken to have come by itself: a day after
+# it was out for delivery or due, a week after it shipped with no day given.
 # parcels_home under [variables] in config.local.toml names your own town, so
 # that parcels to you can be told from parcels to other people.
 [sources.parcels]
@@ -1114,7 +1118,7 @@ kind = "parcels"
 label = "Parcels"
 url = "{mail_bridge_url}"
 days = 45
-refresh_seconds = 600
+refresh_seconds = 300
 
 # When to leave for what is next on the calendar: each coming event that has
 # a place, with the drive from home timed for arriving at its start. The home

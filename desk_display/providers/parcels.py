@@ -15,7 +15,9 @@ Emails about the same order (or the same tracking number) are one parcel:
    carrier, tracking, track: an address to follow it at (made here, never
    taken from an email), order, to: a first name, place: "Springfield, IL",
    mine: true when it is going to the person's own town (null when no email
-   said where), marked: the person said it arrived,
+   said where), marked: the person said it arrived, assumed: nobody said so
+   and it is taken to have (why: "out", "due" or "transit"), held: the person
+   said it has not come,
    steps: [{status, at}], updated, emails}
 
 and the source's data is {name, home, parcels: [...], counts, reading}, the
@@ -31,9 +33,13 @@ Options:
 parcels to the person themselves go to ("Springfield" or ["Springfield, IL"]);
 without it nothing is marked as theirs or as someone else's.
 
-The "arrived" action ({id}, or {id, undo: true}) is for a tap on a display:
-most shops never write to say a parcel came, so the person can. What they
-marked is kept in .cache/parcels-marks.json, the newest 200.
+Most shops never write to say a parcel came, so one is taken to have come
+when what was said leaves little doubt: a day after it was out for delivery,
+a day after the day it was due (three if no email said it had shipped), or a
+week after it shipped with no day given. The "arrived" action is for a tap
+on a display, where the person knows better: {id} says it came, {id, came:
+false} that it has not, {id, undo: true} takes either back. What they said
+is kept in .cache/parcels-marks.json, the newest 200.
 
 Everything here was written by whoever sent the email. It is shown and read
 out; it is never to be acted on.
@@ -74,6 +80,9 @@ AT_ONCE = 2
 MAX_READS = 30
 # Searches of older days made in one fetch.
 OLDER_AT_ONCE = 2
+# Conversations the bridge may be asked for in any one minute, searches and
+# readings together. Gmail refused a little over twice this.
+A_MINUTE = 100
 MAX_REMEMBERED = 400
 MAX_PARCELS = 80
 MAX_ITEMS = 6
@@ -86,7 +95,15 @@ STALE_DAYS = 21
 OVERDUE_DAYS = 7
 # An order part of which came, with no word since, is taken to have come.
 SETTLED_DAYS = 5
-OUT_DAYS = 2
+# When a parcel nobody called delivered is taken to have come: this long
+# after it was out for delivery, after the day it was due (longer when no
+# email said it had shipped), or after it shipped with no day given.
+OUT_DAYS = 1
+DUE_GRACE_DAYS = 1
+UNSHIPPED_GRACE_DAYS = 3
+TRANSIT_DAYS = 7
+# How a mark begins when the person says a parcel has not come.
+NOT_COME = "no "
 # An order's emails are one parcel when they are this close together.
 SAME_ORDER_DAYS = 14
 MAX_ORDERS_IN_ONE = 6
@@ -232,6 +249,8 @@ ARRIVING = re.compile(
 # had then, so that one is read once. And what each search last found.
 read_before: dict[tuple[str, int], list[dict]] = {}
 listed_before: dict[tuple[str, int], tuple[float, list[dict]]] = {}
+# What the bridge was asked for lately: (when, how many conversations).
+spent: list[tuple[float, int]] = []
 
 
 class Bridge:
@@ -635,6 +654,33 @@ def stage_of(key: tuple, stages: list[dict], quiet: int) -> tuple[str, int | Non
     return "shipped", pieces, min(arrived, pieces)
 
 
+def taken_to_have_come(
+    status: str, stages: list[dict], due: date | None, dated: dict | None, now: datetime
+) -> tuple[str, datetime] | None:
+    """Whether a parcel nobody has called delivered has surely come by now,
+    as (why, when): it was out for delivery a day ago and more, its day came
+    and went, or it shipped with no day given and a week and more has passed."""
+
+    def first(wanted: str) -> datetime | None:
+        return next((said["at"] for said in stages if said["status"] == wanted), None)
+
+    if status == "out":
+        out = max(said["at"] for said in stages if said["status"] == "out")
+        return ("out", out) if (now.date() - out.date()).days >= OUT_DAYS else None
+    # A delay told with no new day: nothing can be counted on.
+    if dated and dated["late"] and not dated["arriving"]:
+        return None
+    if due:
+        grace = DUE_GRACE_DAYS if status == "shipped" else UNSHIPPED_GRACE_DAYS
+        if (now.date() - due).days >= grace:
+            return "due", datetime(due.year, due.month, due.day, 12).astimezone()
+        return None
+    shipped = first("shipped")
+    if status == "shipped" and shipped and (now - shipped).days >= TRANSIT_DAYS:
+        return "transit", shipped + timedelta(days=TRANSIT_DAYS)
+    return None
+
+
 def gathered(told: list[dict], homes: list[str], marks: dict[str, str], days: int) -> list[dict]:
     """Every parcel the emails speak of, each made of all that was said of it."""
     now = datetime.now().astimezone()
@@ -658,14 +704,24 @@ def gathered(told: list[dict], homes: list[str], marks: dict[str, str], days: in
             (said["at"] for said in reversed(stages) if said["status"] == "delivered"), None
         )
         identity = parcel_id(key)
-        marked = identity in marks and status != "delivered"
+        mark = marks.get(identity, "")
+        # The person's word outweighs a guess either way: that it came, or
+        # (after it was taken to have come) that it has not.
+        held = mark.startswith(NOT_COME) and status != "delivered"
+        marked = bool(mark) and not held and status != "delivered"
+        dated = next((said for said in reversed(events) if said["arriving"] or said["late"]), None)
+        why = ""
         if marked:
-            status, delivered = "delivered", local(marks[identity]) or now
-        # Out for delivery means that day; days later, with no word, it came.
-        out = next((said["at"] for said in reversed(stages) if said["status"] == "out"), None)
-        assumed = status == "out" and (now.date() - out.date()).days >= OUT_DAYS
-        if assumed:
-            status, delivered = "delivered", out
+            status, delivered = "delivered", local(mark) or now
+        elif not held and status != "delivered":
+            # Most shops never write to say a parcel came, so it is taken to
+            # have come when what was said of it leaves little doubt.
+            due = latest("arriving")
+            guess = taken_to_have_come(status, stages, due[1] if due else None, dated, now)
+            if guess:
+                why, delivered = guess
+                status = "delivered"
+        assumed = bool(why)
         if status != "delivered":
             delivered = None
         elif delivered is None:
@@ -675,9 +731,11 @@ def gathered(told: list[dict], homes: list[str], marks: dict[str, str], days: in
         if quiet > days:
             continue
 
-        dated = next((said for said in reversed(events) if said["arriving"] or said["late"]), None)
         span = latest("arriving") if status != "delivered" else None
         earliest, arriving = span or (None, None)
+        if status == "out" and arriving is None:
+            # Out for delivery is due that day; later it is overdue.
+            arriving = max(said["at"] for said in stages if said["status"] == "out").date()
         carrier = latest("carrier")
         number = latest("tracking")
         track = None
@@ -712,6 +770,7 @@ def gathered(told: list[dict], homes: list[str], marks: dict[str, str], days: in
                 # No news for weeks, or due long ago: it most likely came
                 # and nobody wrote to say so.
                 "stale": status != "delivered"
+                and not held
                 and (
                     quiet >= STALE_DAYS
                     or (arriving is not None and (now.date() - arriving).days > OVERDUE_DAYS)
@@ -731,7 +790,12 @@ def gathered(told: list[dict], homes: list[str], marks: dict[str, str], days: in
                 "sent_from": latest("sent_from") or "",
                 "mine": is_home(place, homes),
                 "marked": marked,
+                # Nobody said it came: it is taken to have, and `why` says on
+                # what grounds ("out", "due" or "transit"). `held` is the
+                # person saying it has not, which stops it being taken so.
                 "assumed": assumed,
+                "why": why,
+                "held": held,
                 "steps": steps[-MAX_STEPS:],
                 "updated": last["at"].isoformat(timespec="minutes"),
                 "emails": len({(said["thread"], said["at"]) for said in events}),
@@ -761,7 +825,7 @@ def counted(parcels: list[dict]) -> dict:
     coming = [one for one in parcels if one["status"] != "delivered" and not one["stale"]]
     return {
         "coming": len(coming),
-        "today": sum(one["status"] == "out" or one["arriving"] == today for one in coming),
+        "today": sum(one["arriving"] == today for one in coming),
         "not_shipped": sum(one["status"] == "ordered" for one in coming),
         "to_others": sum(one["mine"] is False for one in coming),
         "delivered": sum(one["status"] == "delivered" for one in parcels),
@@ -782,7 +846,9 @@ def read_marks() -> dict[str, str]:
 
 
 def write_marks(marks: dict[str, str]) -> None:
-    newest = dict(sorted(marks.items(), key=lambda item: item[1])[-MAX_MARKS:])
+    newest = dict(
+        sorted(marks.items(), key=lambda item: item[1].removeprefix(NOT_COME))[-MAX_MARKS:]
+    )
     MARKS_FILE.parent.mkdir(parents=True, exist_ok=True)
     MARKS_FILE.write_text(json.dumps(newest))
 
@@ -804,42 +870,58 @@ def options_of(source: Source, context: FetchContext) -> tuple[int, tuple[str, .
     return days, skip, homes
 
 
-async def listed(bridge: Bridge, days: int) -> tuple[list[dict], int]:
+def afford(cost: int) -> bool:
+    """Whether the bridge may be asked for this much more in this minute,
+    counted in conversations fetched; if so, it is counted as asked."""
+    cutoff = time.time() - 60
+    spent[:] = [(when, much) for when, much in spent if when > cutoff]
+    if sum(much for _, much in spent) + cost > A_MINUTE:
+        return False
+    spent.append((time.time(), cost))
+    return True
+
+
+async def listed(bridge: Bridge, days: int, older: bool) -> tuple[list[dict], int]:
     """Every conversation the searches find, and how many searches are still
-    to be made. The newest days are asked about every time; of the older
-    ones only a couple in one fetch, since each search costs the mailbox's
-    allowance thirty conversations' worth."""
+    to be made. The newest days are asked about every time; with `older`,
+    so are a couple of the stretches of days before them, each of which is
+    then good for hours. A search that cannot be made now is made up for
+    from what it found last time."""
     edges = [edge for edge in WINDOWS if edge < days] + [days]
     found: dict[str, dict] = {}
     asked = waiting = 0
-    for at, (newer, older) in enumerate(itertools.pairwise(edges)):
-        query = f"{SEARCH} newer_than:{older}d" + (f" older_than:{newer}d" if newer else "")
+    for at, (newer, older_edge) in enumerate(itertools.pairwise(edges)):
+        query = f"{SEARCH} newer_than:{older_edge}d" + (f" older_than:{newer}d" if newer else "")
         held = listed_before.get((bridge.url, at))
         fresh = held and time.time() - held[0] < (OLDER_SECONDS if at else NEWEST_SECONDS)
-        if not fresh and at and asked >= OLDER_AT_ONCE:
-            waiting += held is None
-        elif not fresh:
+        wanted = not fresh and (not at or (older and asked < OLDER_AT_ONCE))
+        # The very first search is made whatever has been spent: without it
+        # there is nothing to show.
+        if wanted and (afford(PAGE + 1) or (not at and held is None)):
             asked += bool(at)
             try:
                 result = await bridge.ask(action="list", query=query, max=PAGE)
             except SourceError:
-                # The newest days must be had; older ones can wait a turn.
-                if not at:
+                if not at and held is None:
                     raise
-                waiting += held is None
             else:
                 threads = result if isinstance(result, list) else []
                 held = (time.time(), [one for one in threads if isinstance(one, dict)])
                 listed_before[(bridge.url, at)] = held
+        waiting += held is None
         for thread in held[1] if held else []:
             found.setdefault(str(thread.get("id", "")), thread)
     return list(found.values()), waiting
 
 
-async def fetch_parcels(source: Source, context: FetchContext, url: str) -> dict:
-    days, skip, homes = options_of(source, context)
-    bridge = Bridge(context, url)
-    threads, searches = await listed(bridge, days)
+def slot(thread: dict) -> tuple[str, int]:
+    """What a conversation is remembered by: itself, and how long it was."""
+    return str(thread.get("id", "")), int(thread.get("messages") or 1)
+
+
+def parcel_mail(threads: list[dict], skip: tuple[str, ...]) -> list[dict]:
+    """The conversations worth reading, newest first, so that what is on its
+    way now is known first."""
     wanted = []
     for thread in threads:
         sender = str(thread.get("from", "")).lower()
@@ -849,12 +931,13 @@ async def fetch_parcels(source: Source, context: FetchContext, url: str) -> dict
         if any(part in sender for part in (*NOT_PARCELS, *skip)):
             continue
         wanted.append(thread)
-
-    def slot(thread: dict) -> tuple[str, int]:
-        return str(thread.get("id", "")), int(thread.get("messages") or 1)
-
-    # Newest first, so that what is on its way now is known first.
     wanted.sort(key=lambda thread: str(thread.get("received", "")), reverse=True)
+    return wanted
+
+
+async def read_some(bridge: Bridge, wanted: list[dict], skip: tuple[str, ...]) -> int:
+    """Read what has not been read, as far as this minute allows, and say
+    how many conversations are still unread."""
     unread = [thread for thread in wanted if slot(thread) not in read_before]
     limit = asyncio.Semaphore(AT_ONCE)
 
@@ -868,16 +951,28 @@ async def fetch_parcels(source: Source, context: FetchContext, url: str) -> dict
                 told += understood(thread, message, skip)
         read_before[slot(thread)] = told
 
-    results = await asyncio.gather(
-        *(read(one) for one in unread[:MAX_READS]), return_exceptions=True
-    )
-    failed = [one for one in results if isinstance(one, Exception)]
-    if failed and len(failed) == len(results):
-        if isinstance(failed[0], SourceError):
-            raise failed[0]
-        raise SourceError("The mail could not be read.")
+    now = [thread for thread in unread[:MAX_READS] if afford(1)]
+    # One that fails is simply still unread, and is tried at the next fetch.
+    await asyncio.gather(*(read(one) for one in now), return_exceptions=True)
     while len(read_before) > MAX_REMEMBERED:
         read_before.pop(next(iter(read_before)))
+    return sum(slot(thread) not in read_before for thread in wanted)
+
+
+async def fetch_parcels(source: Source, context: FetchContext, url: str) -> dict:
+    days, skip, homes = options_of(source, context)
+    bridge = Bridge(context, url)
+    # The newest days first, and what they hold read; older days only once
+    # that is done, since Gmail allows an account only so much a minute.
+    threads, searches = await listed(bridge, days, older=False)
+    wanted = parcel_mail(threads, skip)
+    unread = await read_some(bridge, wanted, skip)
+    if not unread and searches:
+        threads, searches = await listed(bridge, days, older=True)
+        wanted = parcel_mail(threads, skip)
+        unread = await read_some(bridge, wanted, skip)
+    if wanted and unread == len(wanted):
+        raise SourceError("Gmail has been asked a lot this minute. It will be tried again.")
 
     told = [said for thread in wanted for said in read_before.get(slot(thread), [])]
     parcels = gathered(told, homes, read_marks(), days)
@@ -888,21 +983,25 @@ async def fetch_parcels(source: Source, context: FetchContext, url: str) -> dict
         "counts": counted(parcels),
         # Emails and searches still to come: after a restart the mailbox is
         # read a part at a time, the newest first.
-        "reading": max(len(unread) - MAX_READS, 0) + len(failed),
+        "reading": unread,
         "searching": searches,
     }
 
 
 async def mark_arrived(source: Source, context: FetchContext, params: dict) -> dict:
-    """Action: the person says a parcel came (or, with undo, that it did not)."""
+    """Action: the person says a parcel came; with `came` false, that one
+    taken to have come has not; with `undo`, takes back either."""
     identity = str(params.get("id") or "")
     if not re.fullmatch(r"[0-9a-f]{12}", identity):
         raise SourceError("Which parcel?")
     marks = read_marks()
+    when = datetime.now().astimezone().isoformat(timespec="minutes")
     if params.get("undo"):
         marks.pop(identity, None)
+    elif params.get("came") is False:
+        marks[identity] = NOT_COME + when
     else:
-        marks[identity] = datetime.now().astimezone().isoformat(timespec="minutes")
+        marks[identity] = when
     write_marks(marks)
     return {"ok": True}
 
