@@ -153,6 +153,15 @@ The Garmin dashboard reads what the watch has recorded through Garmin's Personal
 
 Things to know. Garmin sends an email about a week before a key runs out; when it has, every Garmin tile says "Garmin did not accept the key", and the cure is a new key in the same place. The watch sends what it has recorded only when it syncs with the phone, so a tile can be as old as the last sync: the full-screen views say when that was. The day so far is asked for every ten minutes, activities every fifteen and the past year every hour, and only while a display is showing them; Garmin publishes no limit on how often it may be asked, and "Garmin says it has been asked too often" on a tile means one was met: raise `refresh_seconds` on the `garmin_*` sources in `config.toml`. An account kept on Garmin's servers in China needs `china = true` on each of those sources. What is fetched is held in memory and in the snapshots under `.cache/state/`, like every source, and nowhere else. "Garmin is not answering just now" is Garmin's own servers being busy; it is tried again within a minute. The key is exchanged for a token that lasts a day, kept in `.cache/garmin-token.json`: asking for many tokens in a few minutes makes Garmin's sign-in stop answering for a while, which is why it is kept.
 
+## Following parcels
+
+The Deliveries dashboard works out what is on its way from order and shipping emails, through the mail bridge (`tools/google-mail-bridge.gs`, its second version or later: the one that can show a whole email). Nothing new is deployed for it.
+
+1. Put your own town under `[variables]` in `config.local.toml`: `parcels_home = "Springfield, IL"` (a list of towns works too). Without it every parcel is shown together, since nothing says which are going to other people.
+2. Reload the sources (ask Clank, or `./clank restart`).
+
+Things to know. It knows only what emails say: a shop that never writes when a parcel arrives leaves it "on its way", so a parcel's page has "Mark as arrived". After a restart it reads the mailbox again a part at a time, newest first, and says so until it has caught up, usually within half an hour of the dashboard being open. A sender that is not a shop can be left out with `skip = ["their-address.com"]` on `[sources.parcels]`. "Gmail has been asked a lot this minute" clears by itself.
+
 ## Connecting the television
 
 Clank can turn a Samsung television on the home network on and off, change its volume, press a few keys of its remote (mute, play, pause, home, back, the inputs) and open one of its apps. He cannot see its screen, so he is given no arrows and no OK: choosing a show inside an app stays with the remote.

@@ -35,6 +35,11 @@
 # docs/operations.md has the steps. Treat it like a password.
 # garmin_api_key = "..."
 
+# The town parcels to you go to, so the Deliveries dashboard can tell yours
+# from the ones you are sending to other people. A list works too:
+# ["Springfield, IL", "Shelbyville"].
+# parcels_home = "Springfield, IL"
+
 # The Odds API key (the-odds-api.com), for the odds_* sources.
 # odds_api_key = "..."
 

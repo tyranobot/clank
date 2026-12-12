@@ -1,0 +1,14 @@
+{
+  "title": "Deliveries",
+  "flavor": "mocha",
+  "widgets": [
+    { "id": "coming", "type": "parcels-tile", "x": 0, "y": 0, "w": 3, "h": 2, "portraitOrder": 5, "portraitRows": 2, "settings": { "title": "On the way", "what": "coming" } },
+    { "id": "today", "type": "parcels-tile", "x": 3, "y": 0, "w": 3, "h": 2, "portraitOrder": 6, "portraitRows": 2, "settings": { "title": "Today", "what": "today" } },
+    { "id": "waiting", "type": "parcels-tile", "x": 6, "y": 0, "w": 3, "h": 2, "portraitOrder": 7, "portraitRows": 2, "settings": { "title": "Waiting to ship", "what": "not_shipped" } },
+    { "id": "christmas", "type": "parcels-tile", "x": 9, "y": 0, "w": 3, "h": 2, "portraitOrder": 0, "portraitRows": 2, "settings": { "what": "needed", "needed_by": "2026-12-24", "occasion": "Christmas" } },
+    { "id": "to-you", "type": "parcels-list", "x": 0, "y": 2, "w": 4, "h": 6, "portraitOrder": 1, "portraitRows": 5, "settings": { "title": "Coming to you", "whose": "mine", "needed_by": "2026-12-24", "occasion": "Christmas" } },
+    { "id": "to-others", "type": "parcels-list", "x": 4, "y": 2, "w": 4, "h": 6, "portraitOrder": 2, "portraitRows": 4, "settings": { "title": "Going to others", "whose": "others", "needed_by": "2026-12-24", "occasion": "Christmas" } },
+    { "id": "days", "type": "parcels-days", "x": 8, "y": 2, "w": 4, "h": 3, "portraitOrder": 3, "portraitRows": 3, "settings": { "title": "Due by day", "needed_by": "2026-12-24", "occasion": "Christmas" } },
+    { "id": "came", "type": "parcels-list", "x": 8, "y": 5, "w": 4, "h": 3, "portraitOrder": 4, "portraitRows": 3, "settings": { "title": "Delivered lately", "whose": "delivered" } }
+  ]
+}
