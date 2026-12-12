@@ -2,6 +2,7 @@
 
 from desk_display.providers.ais_stream import AIS_STREAM_PROVIDER
 from desk_display.providers.bluesky import BLUESKY_PROVIDER
+from desk_display.providers.broadcasts import BROADCASTS_PROVIDER
 from desk_display.providers.calendar_bridge import CALENDAR_BRIDGE_PROVIDER
 from desk_display.providers.calendar_feed import CALENDAR_PROVIDER
 from desk_display.providers.combine import COMBINE_PROVIDER
@@ -42,4 +43,5 @@ PROVIDERS = {
     "garmin": GARMIN_PROVIDER,
     "parcels": PARCELS_PROVIDER,
     "kiwi_receivers": KIWI_PROVIDER,
+    "broadcasts": BROADCASTS_PROVIDER,
 }

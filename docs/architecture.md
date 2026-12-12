@@ -50,6 +50,7 @@ Read the part that covers what you are changing. `CLAUDE.md` has the rules and t
 | `mail_bridge` | `mail_bridge.py` | Recent Gmail matching a search, through `tools/google-mail-bridge.gs` |
 | `parcels` | `parcels.py` | Parcels on their way, worked out from order and shipping emails read through the same mail bridge: see "Email" below. Its `arrived` action records that the person said a parcel came |
 | `kiwi_receivers` | `kiwi.py` | The public KiwiSDR receivers a display's radio may listen through, from the community map's list: only those whose owners leave room for programs that are not their own page. See "The radio" below |
+| `broadcasts` | `broadcasts.py` | Stations to listen to that the person has named: streams of sound on the internet, such as a weather radio station. It serves their names and whether each can play, never the stream's address. See "The radio" below |
 | `spotify` | `spotify.py` | What is playing on the person's Spotify and their devices (`what = "player"`), their playlists (`what = "playlists"`), or the songs played lately (`what = "recent"`); its actions control playback |
 | `git_branches` | `git_branches.py` | Local repositories compared with a base branch |
 | `mcp` | `mcp_tool.py` | The result of one tool call on a remote MCP server (`server` or `url`, `tool`, optional `arguments` with `{placeholders}`, `headers`, `select`); a declared action may call a tool |
@@ -220,6 +221,8 @@ The Radio dashboard is a shortwave receiver's front panel: a dial, bands, modes,
 
 The companions on the dashboard are a map of the receivers (`radio-receivers`) and a list of amateur stations calling from parks right now (`radio-spots`, from the Parks on the Air site's open list), either of which tunes the radio when one is tapped.
 
+**Broadcasts.** Much of what a person wants to hear is not on shortwave at all: weather radio is at 162 MHz, and fire and police far higher. What can be had of those is somebody's stream on the internet, so a `broadcasts` source (`providers/broadcasts.py`) lists stations the person has named, each with the address of an MP3, AAC or Ogg stream, and `radio-stations` plays one through the same speaker and volume as the receiver, one thing at a time. The display asks `/api/broadcast/<source>/<id>` and the server fetches the stream and passes it on as it comes (`Broadcasts` in `radio.py`): the address is never served, since it may carry a subscriber's key by way of a `{placeholder}` from `[variables]`; it must be on the public internet at every step it leads to; only sound is passed on; three may play at once; and one left playing is let go of after six hours. A station with no stream, or whose key is not set, offers its web page to open instead. Which stations a person listens to says where their interests lie, so the list belongs in `config.local.toml`.
+
 ## Spotify
 
 `desk_display/spotify.py` holds one Spotify account and asks Spotify's Web API as that person. Spotify's servers know every device signed in to the account and can start, stop and move the music between them, so the tablet's Spotify app is only one device among them; nothing is controlled through the tablet.
@@ -273,6 +276,7 @@ Names of songs, playlists and devices are text from outside, shown and said only
 | `GET /push-worker.js` | The script a browser keeps to show notifications while Clank is closed |
 | `WS /ws`, `WS /ws/listen` | Pushes to displays; a display's open microphone |
 | `WS /ws/radio` | A display's radio: it says what to tune to, and a public receiver's sound and waterfall come back |
+| `GET /api/broadcast/<source>/<id>` | A station named in a `broadcasts` source, playing: its sound as it comes |
 | `POST /api/restart` | The Restart button |
 | `PUT /api/screen/<name>`, `POST /api/client-log`, `POST /api/pace` | What a display reports about itself |
 | `GET`, `PUT /api/checks/<name>` | What the latest drawing of a dashboard found wrong with it |

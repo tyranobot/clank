@@ -29,6 +29,13 @@ recorded and nothing is written down. A receiver is a stranger's, shared
 with other listeners, so a line to one is held only while a display is
 listening: it closes when the display goes, when the person stops it, and
 by itself after an hour in which nothing was touched.
+
+The same goes for broadcasts (the `Broadcasts` class below): a station the
+person has named in the config, such as a weather radio stream, is fetched
+here and passed on to a display as it comes (/api/broadcast/<source>/<id>).
+The display names the station by its id and never learns the stream's
+address, which may carry a subscriber's key; the address must be on the
+public internet at every step it leads to; and only sound is passed on.
 """
 
 import asyncio
@@ -40,12 +47,16 @@ import re
 import socket
 import struct
 import time
-from urllib.parse import urlsplit
+from collections.abc import AsyncIterator
+from urllib.parse import urljoin, urlsplit
 
+import httpx
 import numpy
 import websockets
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
+from desk_display.providers.broadcasts import stations_of, stream_address
+from desk_display.providers.web import is_public
 from desk_display.sources import SourceCache, SourceError
 
 log = logging.getLogger(__name__)
@@ -435,3 +446,79 @@ class Radio:
             self.all.discard(listening)
             await listening.hang_up()
             sender.cancel()
+
+
+# What a broadcast may be: sound, in the forms a browser plays.
+SOUND_TYPES = ("audio/mpeg", "audio/aac", "audio/aacp", "audio/ogg", "application/ogg", "audio/mp4")
+MAX_PLAYING = 3
+MAX_HOPS = 3
+# A stream that sends nothing for this long has stopped.
+STALL_SECONDS = 30
+# A display left playing is let go of in the end, like a receiver.
+PLAY_LIMIT_SECONDS = 6 * 3600
+PIECE_BYTES = 8192
+
+
+class Broadcasts:
+    """Stations named in the config, fetched for a display as they play."""
+
+    def __init__(self, sources: SourceCache, client: httpx.AsyncClient) -> None:
+        self.sources = sources
+        self.client = client
+        self.playing = 0
+
+    async def open(self, source_name: str, station_id: str) -> tuple[httpx.Response, str]:
+        """The station's stream, opened, and what kind of sound it is."""
+        source = self.sources.sources.get(source_name)
+        if source is None or source.type != "broadcasts":
+            raise RadioError("There is no such station.")
+        try:
+            station = next((one for one in stations_of(source) if one["id"] == station_id), None)
+        except SourceError:
+            station = None
+        if station is None:
+            raise RadioError("There is no such station.")
+        address = stream_address(station, self.sources.context.variables)
+        if address is None:
+            raise RadioError("That station has no stream set up.")
+        if self.playing >= MAX_PLAYING:
+            raise RadioError("Three broadcasts are playing from this server already.")
+        for _ in range(MAX_HOPS + 1):
+            if not await asyncio.to_thread(is_public, address):
+                raise RadioError("That station is not on the public internet.")
+            request = self.client.build_request(
+                "GET",
+                address,
+                headers={"User-Agent": "desk-display", "Icy-MetaData": "0"},
+                timeout=httpx.Timeout(10, read=STALL_SECONDS),
+            )
+            try:
+                response = await self.client.send(request, stream=True, follow_redirects=False)
+            except httpx.HTTPError:
+                raise RadioError("That station is not answering just now.") from None
+            moved = response.headers.get("location")
+            if response.status_code in (301, 302, 303, 307, 308) and moved:
+                await response.aclose()
+                address = urljoin(address, moved)
+                continue
+            kind = response.headers.get("content-type", "").split(";")[0].strip().lower()
+            if response.status_code != 200 or kind not in SOUND_TYPES:
+                await response.aclose()
+                raise RadioError("That station is not playing just now.")
+            return response, kind
+        raise RadioError("That station sends its listeners round in circles.")
+
+    async def sound(self, response: httpx.Response) -> AsyncIterator[bytes]:
+        """The stream as it comes, until the display stops taking it."""
+        self.playing += 1
+        began = time.monotonic()
+        try:
+            async for piece in response.aiter_raw(PIECE_BYTES):
+                yield piece
+                if time.monotonic() - began > PLAY_LIMIT_SECONDS:
+                    break
+        except httpx.HTTPError:
+            pass
+        finally:
+            self.playing -= 1
+            await response.aclose()

@@ -2,38 +2,9 @@
   "title": "Radio",
   "flavor": "mocha",
   "widgets": [
-    {
-      "id": "radio",
-      "type": "radio",
-      "x": 0,
-      "y": 0,
-      "w": 8,
-      "h": 8,
-      "portraitOrder": 1,
-      "portraitRows": 7,
-      "settings": {}
-    },
-    {
-      "id": "receivers",
-      "type": "radio-receivers",
-      "x": 8,
-      "y": 0,
-      "w": 4,
-      "h": 4,
-      "portraitOrder": 3,
-      "portraitRows": 3,
-      "settings": {}
-    },
-    {
-      "id": "spots",
-      "type": "radio-spots",
-      "x": 8,
-      "y": 4,
-      "w": 4,
-      "h": 4,
-      "portraitOrder": 2,
-      "portraitRows": 4,
-      "settings": {}
-    }
+    { "id": "radio", "type": "radio", "x": 0, "y": 0, "w": 8, "h": 8, "portraitOrder": 1, "portraitRows": 7, "settings": {} },
+    { "id": "stations", "type": "radio-stations", "x": 8, "y": 0, "w": 4, "h": 3, "portraitOrder": 2, "portraitRows": 3, "settings": {} },
+    { "id": "spots", "type": "radio-spots", "x": 8, "y": 3, "w": 4, "h": 3, "portraitOrder": 3, "portraitRows": 4, "settings": {} },
+    { "id": "receivers", "type": "radio-receivers", "x": 8, "y": 6, "w": 4, "h": 2, "portraitOrder": 4, "portraitRows": 3, "settings": {} }
   ]
 }

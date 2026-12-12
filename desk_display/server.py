@@ -62,7 +62,7 @@ from desk_display.locks import LOCKS_FILE, Locks, passphrase_pattern
 from desk_display.providers import PROVIDERS
 from desk_display.providers.web import run_declared
 from desk_display.push import PUSH_FILE, Push
-from desk_display.radio import Radio
+from desk_display.radio import Broadcasts, Radio, RadioError
 from desk_display.reflexes import Reflex
 from desk_display.relay import Fetched, Relay, RelayError
 from desk_display.screen import Screen, View, clamp_side
@@ -642,6 +642,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
 
     wake_models = WakeModels(settings.wake)
     radio = Radio(source_cache)
+    broadcasts = Broadcasts(source_cache, http_client)
 
     # What has to be in place before Clank can take a request, and whether
     # each is: a display keeps its buttons to him off until they all are, and
@@ -1826,6 +1827,17 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             hub.displays.pop(websocket, None)
             hub.shells.pop(websocket, None)
 
+    async def broadcast(request: Request) -> Response:
+        """A station named in the config, playing: its sound as it comes, for
+        a display's speaker (desk_display/radio.py)."""
+        try:
+            response, kind = await broadcasts.open(
+                request.path_params["name"], request.path_params["station"]
+            )
+        except RadioError as error:
+            return JSONResponse({"error": str(error)}, status_code=502, headers=NO_CACHE)
+        return StreamingResponse(broadcasts.sound(response), media_type=kind, headers=NO_CACHE)
+
     async def radio_socket(websocket: WebSocket) -> None:
         """A display's radio: it says what to tune to, and a public receiver's
         sound and waterfall come back (desk_display/radio.py)."""
@@ -2206,6 +2218,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             Route("/api/history", history_api),
             Route("/api/history/{name}", history_api),
             Route("/api/data/{name}/actions/{action}", source_action, methods=["POST"]),
+            Route("/api/broadcast/{name}/{station}", broadcast),
             Route("/api/widgets", widgets_api),
             Route("/api/alarms", alarms_api, methods=["GET", "POST"]),
             Route("/api/alarms/stop", alarms_stop, methods=["POST"]),

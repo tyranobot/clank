@@ -1141,6 +1141,23 @@ url = "https://api.pota.app/spot/activator"
 select = "{spots: [].{id: spotId, call: activator, freq: frequency, mode: mode, park: name, where: locationDesc, at: spotTime, note: comments, lat: latitude, lon: longitude}}"
 refresh_seconds = 120
 
+# Broadcasts for the Radio dashboard: sound somebody streams on the internet
+# that you want at hand, such as your own area's weather radio (volunteers
+# stream many NOAA stations: noaaweatherradio.org lists them) or a fire
+# department's dispatch channel. Which stations is your own business, so the
+# list belongs in config.local.toml; this is its shape. A display asks this
+# server for the sound by a station's id and never sees `stream`, which may
+# hold a subscriber's key through a {placeholder} from [variables]. A station
+# with no stream offers `page` to open instead.
+# [sources.radio_stations]
+# type = "broadcasts"
+# kind = "broadcasts"
+# label = "Broadcasts"
+# refresh_seconds = 3600
+# stations = [
+#     { id = "weather", name = "Weather radio", about = "The NOAA station for here", stream = "https://example.org/station.mp3", page = "https://example.org/station" },
+# ]
+
 # When to leave for what is next on the calendar: each coming event that has
 # a place, with the drive from home timed for arriving at its start. The home
 # dashboard's alert watches it. Needs home_latitude, home_longitude and

@@ -9,8 +9,10 @@
 // it goes on playing while its widget is filled to the screen and put back,
 // and while other dashboards are looked at. `radio-receivers` shows the
 // receivers on a map and `radio-spots` the amateur stations on the air now;
-// picking one in either tunes the radio (the topics "radio-receiver" and
-// "radio-tune").
+// tapping one in either tunes the radio. `radio-stations` plays broadcasts
+// the person has named in the config (a weather radio station, a fire
+// department's channel): sound of another kind, through the same speaker and
+// the same volume, one thing at a time.
 {
   const TOP = 30000;
   const MAX_ZOOM = 12;
@@ -81,6 +83,61 @@
     keep: null,
     tried: new Set(),
   };
+  // A broadcast playing in place of the receiver: which, and how it stands
+  // ("off", "starting", "playing" or "failed").
+  const station = { audio: null, on: null, state: "off", message: "" };
+  const stationOn = () => station.state === "starting" || station.state === "playing";
+
+  function stationPlayer() {
+    if (station.audio) return station.audio;
+    const audio = new Audio();
+    audio.preload = "none";
+    const stands = (state, message = "") => {
+      if (!station.on) return;
+      station.state = state;
+      station.message = message;
+      update("all");
+    };
+    audio.addEventListener("playing", () => stands("playing"));
+    audio.addEventListener("waiting", () => stationOn() && stands("starting"));
+    audio.addEventListener("ended", () => stands("failed", "That station has stopped sending."));
+    audio.addEventListener("error", () => stationOn() && stands("failed", "That station is not playing just now."));
+    station.audio = audio;
+    return audio;
+  }
+
+  function stationStop() {
+    if (station.audio) {
+      station.audio.pause();
+      station.audio.removeAttribute("src");
+      station.audio.load();
+    }
+    station.on = null;
+    station.state = "off";
+    station.message = "";
+    update("all");
+  }
+
+  // Play a station named in the config; the server fetches its sound.
+  function stationPlay(source, one) {
+    if (playing()) stop();
+    const audio = stationPlayer();
+    station.on = { ...one, source };
+    station.state = "starting";
+    station.message = "";
+    // A fresh address each time, so that an old, stalled stream is not picked up again.
+    audio.src = `/api/broadcast/${encodeURIComponent(source)}/${encodeURIComponent(one.id)}?at=${Date.now()}`;
+    loudness();
+    audio.play().catch((error) => {
+      if (station.on?.id !== one.id || error.name === "AbortError") return;
+      station.state = "failed";
+      // A browser may refuse to start sound nobody tapped for, or not know the kind of sound.
+      station.message = { NotAllowedError: "This browser would not start the sound. Tap play again.", NotSupportedError: "This browser cannot play that station's kind of sound." }[error.name] ?? "That station could not be played.";
+      update("all");
+    });
+    update("all");
+  }
+
   // The waterfall, kept as one picture that every drawing of the radio shows.
   const fall = { canvas: null, ctx: null, zoom: null, left: null, floor: null, colors: null };
 
@@ -184,9 +241,9 @@
   // As loud as the person set it, and nearly silent while Clank is being
   // spoken to or is speaking, so that he can hear and be heard.
   function loudness() {
-    if (!set.gain) return;
     const level = set.volume * set.volume * (set.quiet ? QUIET_SHARE : 1);
-    set.gain.gain.setTargetAtTime(level, set.audio.currentTime, 0.08);
+    if (station.audio) station.audio.volume = clamp(level, 0, 1);
+    if (set.gain) set.gain.gain.setTargetAtTime(level, set.audio.currentTime, 0.08);
   }
 
   // Sound as it arrives, queued to play one piece straight after another.
@@ -289,6 +346,8 @@
 
   function listen(again = false) {
     if (!set.receiver) return;
+    // One thing at a time through the speaker.
+    if (station.on) stationStop();
     speaker();
     // Whether this receiver has been heard since Listen was pressed.
     if (!again) {
@@ -391,6 +450,8 @@
     const every = [0.5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000].find((size) => wide / size <= 7) ?? 5000;
     const marks = [];
     for (let at = Math.ceil(left / every) * every; at <= left + wide; at += every) {
+      // The unit is written at the left end, so a mark there gives way to it.
+      if ((at - left) / wide < 0.07) continue;
       const mark = element("span", "radio-mark", plain.format(at));
       mark.style.left = `${((at - left) / wide) * 100}%`;
       marks.push(mark);
@@ -437,11 +498,13 @@
   function radioLine() {
     const line = element("div", "radio-line");
     const words = element("span", "radio-note grow");
-    const button = key("", () => (playing() ? stop() : listen()));
+    const button = key("", () => (stationOn() ? stationStop() : playing() ? stop() : listen()));
     const say = () => {
       const state = { playing: "playing", connecting: "finding the receiver", failed: set.message || "stopped", off: "stopped" }[set.state];
-      words.textContent = `The radio is on ${kilohertz.format(set.freq)} kHz ${MODES.find(([mode]) => mode === set.mode)[1]}: ${state}${set.state === "playing" && set.receiver ? `, through ${set.receiver.name}` : ""}`;
-      button.textContent = playing() ? "Stop" : "Listen";
+      words.textContent = stationOn()
+        ? `Playing ${station.on.name}`
+        : `The radio is on ${kilohertz.format(set.freq)} kHz ${MODES.find(([mode]) => mode === set.mode)[1]}: ${state}${set.state === "playing" && set.receiver ? `, through ${set.receiver.name}` : ""}`;
+      button.textContent = playing() || stationOn() ? "Stop" : "Listen";
     };
     say();
     line.append(words, button);
@@ -475,7 +538,7 @@
     const band = element("div", "radio-band");
     readout.append(figure, element("small", "", "kHz"));
     const status = element("div", "radio-status");
-    const power = key("Listen", () => (playing() ? stop() : listen()), "button primary");
+    const power = key("Listen", () => (stationOn() ? stationStop() : playing() ? stop() : listen()), "button primary");
     const top = element("div", "radio-top");
     const said = element("div", "radio-said");
     said.append(readout, band);
@@ -615,11 +678,12 @@
       closer.disabled = set.zoom >= MAX_ZOOM;
       drawScale(scale, pass);
       if (what === "dial") return;
-      power.textContent = playing() ? "Stop" : "Listen";
-      power.disabled = !set.receiver;
+      power.textContent = playing() || stationOn() ? "Stop" : "Listen";
+      power.disabled = !set.receiver && !stationOn();
       node.dataset.state = set.state;
       const words = { connecting: set.tried.size ? "That one did not answer. Trying another receiver" : "Finding the receiver", failed: set.message || "The radio stopped", off: set.message };
-      status.textContent = words[set.state] ?? "";
+      const broadcast = { starting: `Finding ${station.on?.name}`, playing: `Playing ${station.on?.name}, not the receiver`, failed: station.message }[station.state];
+      status.textContent = broadcast ?? words[set.state] ?? "";
       status.hidden = !status.textContent;
       another.remove();
       if (set.state === "failed") status.after(another);
@@ -799,7 +863,9 @@
     settings: [{ key: "source", label: "Receivers from", type: "source", kind: "radio_receivers" }],
     styles: `
       .radio-map { display: flex; flex-direction: column; gap: 0.5rem; width: 100%; height: 100%; min-height: 0; }
-      .radio-map-box { flex: 1 1 0; min-height: 8rem; border-radius: 0.5rem; overflow: hidden; }
+      .radio-map-box { flex: 1 1 0; min-height: 3rem; border-radius: 0.5rem; overflow: hidden; }
+      .radio-map.full .radio-map-box { min-height: 12rem; }
+      @container (max-height: 12rem) { .radio-map:not(.full) > .radio-note { display: none; } }
       .radio-map > .radio-note { flex: none; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
       .radio-map.full { flex-direction: row; gap: 1rem; }
       .radio-map.full .radio-map-box { flex: 3 1 0; }
@@ -830,7 +896,10 @@
           onTap: maximized ? () => switchTo(one, toast) : undefined,
         }));
         const here = receivers.find((one) => one.id === on);
-        const node = map("receivers", { bounds: [[-55, -170], [72, 180]], marks, moves: maximized, look: here && maximized ? [here.lat, here.lon, 3] : undefined });
+        // A tile shows the part of the world round the receiver in use; the
+        // whole world would be too small in it to make anything out.
+        const near = here ? [[Math.max(here.lat - 9, -60), here.lon - 45], [Math.min(here.lat + 9, 75), here.lon + 45]] : [[31, -125], [49, -68]];
+        const node = map("receivers", { bounds: maximized ? [[-55, -170], [72, 180]] : near, marks, moves: maximized, look: here && maximized ? [here.lat, here.lon, 3] : undefined });
         if (!box.contains(node)) box.append(node);
         const free = receivers.filter((one) => one.room > one.listeners).length;
         note.textContent = `${receivers.length.toLocaleString()} receivers, ${free.toLocaleString()} with room`;
@@ -951,6 +1020,74 @@
           }))
           .filter((spot) => spot.call && spot.freq > 1000 && spot.freq < TOP && !spot.gone && Number.isFinite(spot.heard))
           .sort((a, b) => b.heard - a.heard);
+        redraw();
+      });
+    },
+  });
+
+  registerWidget("radio-stations", {
+    name: "Radio: broadcasts",
+    description: "Stations you have named in the config, such as your area's weather radio or a fire department's channel. Tap one to play it through the radio's speaker.",
+    accent: "var(--peach)",
+    title: "Broadcasts",
+    size: [4, 3],
+    settings: [{ key: "source", label: "Stations from", type: "source", kind: "broadcasts" }],
+    styles: `
+      .radio-stations { display: flex; flex-direction: column; gap: 0.5rem; width: 100%; }
+      .radio-stations > * { flex: none; }
+      .radio-stations > .radio-list { margin: 0; }
+      .radio-stations.full { height: 100%; min-height: 0; }
+      .radio-stations.full > .radio-list { flex: 1 1 0; min-height: 0; overflow-y: auto; }
+      .radio-station > .figure { color: var(--text); }
+      .radio-station.on .radio-spot-call { color: var(--accent); }
+      .radio-station .button { white-space: nowrap; font-size: max(0.9rem, 12px); }
+      .radio-stations:not(.full) .list-row { padding: 0.3rem 0; }
+    `,
+    render(context) {
+      const { body, settings, refresh, load, maximized, open } = context;
+      const source = settings.source || "radio_stations";
+      let stations = null;
+      const wrap = element("div", `radio-stations${maximized ? " full" : ""}`);
+      const redraw = () => {
+        if (!body.contains(wrap)) body.replaceChildren(wrap);
+        if (!stations) return wrap.replaceChildren(message("No stations are set up yet. docs/operations.md says how to name some."));
+        const list = element("div", "radio-list");
+        for (const one of stations) {
+          const on = station.on?.id === one.id && station.on.source === source;
+          const main = element("span", "radio-spot-main");
+          const said = on ? { starting: "Finding it", playing: "Playing", failed: station.message }[station.state] : "";
+          main.append(element("span", "radio-spot-call", one.name), element("span", "radio-spot-park", said || one.about));
+          let button;
+          if (one.plays) {
+            button = key("", () => (on && stationOn() ? stationStop() : stationPlay(source, one)), "icon-button");
+            button.append(icon(on && stationOn() ? "square" : "play"));
+            button.setAttribute("aria-label", on && stationOn() ? `Stop ${one.name}` : `Play ${one.name}`);
+          } else if (one.page) {
+            button = key("Open", () => open(one.page));
+          }
+          const row = listRow({ main, aside: button, clamp: false });
+          row.classList.add("radio-spot", "radio-station");
+          row.classList.toggle("on", on && stationOn());
+          list.append(row);
+        }
+        if (!stations.length) list.append(message("No stations are named in the config"));
+        const parts = [list];
+        if (maximized) {
+          parts.unshift(radioLine());
+          if (stations.some((one) => !one.plays && one.page)) {
+            parts.push(element("div", "radio-note", "A station with Open has no stream address here, so it plays on its own site. Some sites give the address only to subscribers; with one set in the config it plays here like the others."));
+          }
+        }
+        wrap.replaceChildren(...parts);
+      };
+      set.others.add({ node: wrap, redraw });
+      redraw();
+      refresh(3600, async () => {
+        try {
+          stations = (await load(source)).stations ?? [];
+        } catch {
+          stations = null;
+        }
         redraw();
       });
     },
