@@ -905,6 +905,9 @@ function reportProblem(text) {
 function setVoiceState(state) {
   talkButton.dataset.state = state;
   stopButton.hidden = state !== "thinking" && state !== "speaking";
+  // Dashboards are told, so that one making a sound of its own (the radio)
+  // can go quiet while Clank is spoken to and while he speaks.
+  for (const entry of entries.values()) entry.frame.contentWindow?.postMessage({ type: "voice-state", state }, location.origin);
 }
 
 // Cut his speech short and drop the request, which ends his work on the

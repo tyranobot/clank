@@ -1120,6 +1120,27 @@ url = "{mail_bridge_url}"
 days = 45
 refresh_seconds = 300
 
+# The radio (the Radio dashboard): shortwave receivers their owners have put on
+# the internet for anyone to listen through, from the community's map of them.
+# Only those whose owners leave room for programs like this one are kept. The
+# display never connects to one: this server does, and passes the sound on
+# (desk_display/radio.py).
+[sources.radio_receivers]
+type = "kiwi_receivers"
+kind = "radio_receivers"
+label = "Radio receivers"
+refresh_seconds = 1800
+
+# Amateur stations on the air right now from parks (Parks on the Air), each
+# with the frequency it is calling on: something to tune the radio to.
+[sources.radio_spots]
+type = "json"
+kind = "radio_spots"
+label = "On the air from parks"
+url = "https://api.pota.app/spot/activator"
+select = "{spots: [].{id: spotId, call: activator, freq: frequency, mode: mode, park: name, where: locationDesc, at: spotTime, note: comments, lat: latitude, lon: longitude}}"
+refresh_seconds = 120
+
 # When to leave for what is next on the calendar: each coming event that has
 # a place, with the drive from home timed for arriving at its start. The home
 # dashboard's alert watches it. Needs home_latitude, home_longitude and

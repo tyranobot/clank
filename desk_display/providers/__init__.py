@@ -9,6 +9,7 @@ from desk_display.providers.computer import COMPUTER_PROVIDER
 from desk_display.providers.garmin import GARMIN_PROVIDER
 from desk_display.providers.git_branches import GIT_BRANCHES_PROVIDER
 from desk_display.providers.homekit import HOMEKIT_PROVIDER
+from desk_display.providers.kiwi import KIWI_PROVIDER
 from desk_display.providers.leave_by import LEAVE_BY_PROVIDER
 from desk_display.providers.lock_queue import LOCK_QUEUE_PROVIDER
 from desk_display.providers.mail_bridge import MAIL_BRIDGE_PROVIDER
@@ -40,4 +41,5 @@ PROVIDERS = {
     "tasks_bridge": TASKS_BRIDGE_PROVIDER,
     "garmin": GARMIN_PROVIDER,
     "parcels": PARCELS_PROVIDER,
+    "kiwi_receivers": KIWI_PROVIDER,
 }

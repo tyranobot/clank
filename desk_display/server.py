@@ -62,6 +62,7 @@ from desk_display.locks import LOCKS_FILE, Locks, passphrase_pattern
 from desk_display.providers import PROVIDERS
 from desk_display.providers.web import run_declared
 from desk_display.push import PUSH_FILE, Push
+from desk_display.radio import Radio
 from desk_display.reflexes import Reflex
 from desk_display.relay import Fetched, Relay, RelayError
 from desk_display.screen import Screen, View, clamp_side
@@ -640,6 +641,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
     assistant.kept_out = kept_from_clank
 
     wake_models = WakeModels(settings.wake)
+    radio = Radio(source_cache)
 
     # What has to be in place before Clank can take a request, and whether
     # each is: a display keeps its buttons to him off until they all are, and
@@ -1824,6 +1826,17 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             hub.displays.pop(websocket, None)
             hub.shells.pop(websocket, None)
 
+    async def radio_socket(websocket: WebSocket) -> None:
+        """A display's radio: it says what to tune to, and a public receiver's
+        sound and waterfall come back (desk_display/radio.py)."""
+        origin = websocket.headers.get("origin")
+        own_hosts = {websocket.headers.get("host"), websocket.headers.get("x-forwarded-host")}
+        if origin is not None and urlsplit(origin).netloc not in own_hosts:
+            await websocket.close(code=1008)
+            return
+        await websocket.accept()
+        await radio.serve(websocket)
+
     async def listen(websocket: WebSocket) -> None:
         """A display's open microphone. Sound arrives as binary messages
         (16 kHz, 16-bit, mono); what happens goes back as JSON: "wake" when the
@@ -2223,6 +2236,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             Route("/dashboards/{name}", dashboard_page),
             WebSocketRoute("/ws", socket),
             WebSocketRoute("/ws/listen", listen),
+            WebSocketRoute("/ws/radio", radio_socket),
             Route("/api/wake/recent", wake_recent),
             Mount("/client", RevalidatedStaticFiles(directory=settings.client_dir)),
         ],

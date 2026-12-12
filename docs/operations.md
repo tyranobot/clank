@@ -162,6 +162,12 @@ The Deliveries dashboard works out what is on its way from order and shipping em
 
 Things to know. It knows only what emails say, and no carrier is asked. A shop that never writes when a parcel arrives would leave it "on its way" for ever, so a parcel is taken to have come by itself a day after it was out for delivery or due, or a week after it shipped with no day given, and is then shown as likely arrived. Where that is wrong, its page has "It has not come"; and any parcel's page has "Mark as arrived". After a restart it reads the mailbox again a part at a time, newest first, and says so until it has caught up, usually within half an hour of the dashboard being open. A sender that is not a shop can be left out with `skip = ["their-address.com"]` on `[sources.parcels]`. "Gmail has been asked a lot this minute" clears by itself.
 
+## The radio
+
+The Radio dashboard needs nothing set up: tap Listen. It plays shortwave through a receiver somebody shares on the internet, picked as the nearest one to the place in the config that hears well and has room.
+
+Things to know. What can be heard depends on the receiver, the band and the hour, as on any shortwave set: the lower bands carry at night and the higher ones by day. A receiver may be full, switched off, or limit how long one listener stays; the radio passes over one that does not answer, and "Choose a receiver" or the map picks another. About half of all receivers sit behind one shared proxy, and when that is down none of them answers. The radio stops by itself after an hour without a touch. While Clank is being spoken to or is speaking it drops to a whisper, but its sound still reaches the tablet's microphone the rest of the time, so with it playing the wake phrase may be missed more often, or heard when nobody said it.
+
 ## Connecting the television
 
 Clank can turn a Samsung television on the home network on and off, change its volume, press a few keys of its remote (mute, play, pause, home, back, the inputs) and open one of its apps. He cannot see its screen, so he is given no arrows and no OK: choosing a show inside an app stays with the remote.

@@ -49,6 +49,7 @@ Read the part that covers what you are changing. `CLAUDE.md` has the rules and t
 | `homekit` | `homekit.py` | A thermostat on the home network, read over HomeKit with keys from `tools/homekit_pair.py`. Read-only, and a source of this type belongs in `config.local.toml`. A watcher asks it every minute and keeps a day and a half in memory |
 | `mail_bridge` | `mail_bridge.py` | Recent Gmail matching a search, through `tools/google-mail-bridge.gs` |
 | `parcels` | `parcels.py` | Parcels on their way, worked out from order and shipping emails read through the same mail bridge: see "Email" below. Its `arrived` action records that the person said a parcel came |
+| `kiwi_receivers` | `kiwi.py` | The public KiwiSDR receivers a display's radio may listen through, from the community map's list: only those whose owners leave room for programs that are not their own page. See "The radio" below |
 | `spotify` | `spotify.py` | What is playing on the person's Spotify and their devices (`what = "player"`), their playlists (`what = "playlists"`), or the songs played lately (`what = "recent"`); its actions control playback |
 | `git_branches` | `git_branches.py` | Local repositories compared with a base branch |
 | `mcp` | `mcp_tool.py` | The result of one tool call on a remote MCP server (`server` or `url`, `tool`, optional `arguments` with `{placeholders}`, `headers`, `select`); a declared action may call a tool |
@@ -204,6 +205,21 @@ Reading is paced, because Gmail allows an account only so much a minute and ever
 
 Clank can read the parcels with `read_source`, as he can the important-email list. What is in a parcel going to another address is most likely a present, and his prompt tells him to keep it to the person asking about their own orders. A lock on the dashboard does not close the source to him (see "Groups locked with a PIN"), so a household that wants its presents kept from a voice in the room should leave `parcels` out of the config.
 
+## The radio
+
+The Radio dashboard is a shortwave receiver's front panel: a dial, bands, modes, a signal meter and a waterfall. The receiver itself is somebody else's: one of the several hundred KiwiSDRs (0 to 30 MHz) that their owners have put on the internet for anyone to listen through. It only listens; nothing in it can transmit.
+
+`desk_display/radio.py`, `/ws/radio` in `server.py`, `desk_display/providers/kiwi.py`, `client/widgets/radio.js`.
+
+- **Which receivers.** The `radio_receivers` source reads the community map's list (the receivers' own official list sits behind a check for automated visitors, and is left alone). A receiver is offered only if it is running, covers the ordinary 0 to 30 MHz, and its owner has left room for programs that are not their own web page: each says how many such listeners it allows, about one in six says none, and one that says none is never asked. Each comes with how far it is from the place in the config.
+- **The line.** A display cannot reach a receiver itself (they speak plain `ws://`, which a page served over HTTPS may not), so the server holds the line and passes on what comes down it. The display opens `/ws/radio` and sends `tune` (a receiver's id, a frequency in kHz, a mode, how far the waterfall is zoomed) and `stop`; the server opens two connections to the receiver, one for sound and one for the waterfall, and relays both as binary messages, with JSON lines saying how things stand. The comment at the top of `radio.py` has the format. Sound is 16-bit, 12,000 samples a second, about 24 KB a second; the waterfall is 1,024 strengths a line, a couple of lines a second.
+- **Where it may connect.** The display names a receiver by its id in the list and the server looks up the address, so nothing a display sends can name a place to connect to. Every address the receiver's name resolves to must be on the public internet, and the line is opened to that address itself, so the name cannot come to mean this computer or the home network in between. The route answers only this app's own pages, as `/ws/listen` does.
+- **Being a good guest.** A receiver is shared with a few other listeners. A line is held only while a display is listening: it closes when the display goes, when the person stops it, and by itself after an hour in which the radio was not touched. Two displays may listen at once. The server gives its name to the receiver as "desk display"; the receiver's owner sees the home's public address, as any site visited does. Nothing is recorded or written down.
+- **The display's side.** The widget keeps one radio for the page, outside any one drawing of it, so it plays on while its widget is filled to the screen and put back and while other dashboards are looked at. Sound is queued through the browser's own audio, a tenth of a second behind. The waterfall is one canvas whose colors are read from the flavor's palette. A receiver that does not answer is passed over and the next few tried.
+- **Clank and the radio.** The shell tells every dashboard when Clank starts listening, thinking or speaking (`voice-state`), and the radio drops to a whisper until he is done, so that he can hear and be heard. He can bring the dashboard into view like any other; he has no tool that tunes it or starts it.
+
+The companions on the dashboard are a map of the receivers (`radio-receivers`) and a list of amateur stations calling from parks right now (`radio-spots`, from the Parks on the Air site's open list), either of which tunes the radio when one is tapped.
+
 ## Spotify
 
 `desk_display/spotify.py` holds one Spotify account and asks Spotify's Web API as that person. Spotify's servers know every device signed in to the account and can start, stop and move the music between them, so the tablet's Spotify app is only one device among them; nothing is controlled through the tablet.
@@ -256,6 +272,7 @@ Names of songs, playlists and devices are text from outside, shown and said only
 | `GET, POST, DELETE /api/push` | The key a browser subscribes to notifications with; keep a subscription; forget one |
 | `GET /push-worker.js` | The script a browser keeps to show notifications while Clank is closed |
 | `WS /ws`, `WS /ws/listen` | Pushes to displays; a display's open microphone |
+| `WS /ws/radio` | A display's radio: it says what to tune to, and a public receiver's sound and waterfall come back |
 | `POST /api/restart` | The Restart button |
 | `PUT /api/screen/<name>`, `POST /api/client-log`, `POST /api/pace` | What a display reports about itself |
 | `GET`, `PUT /api/checks/<name>` | What the latest drawing of a dashboard found wrong with it |

@@ -89,6 +89,7 @@ Everything personal goes in `config.local.toml`, which git never sees. `config.l
 - Spotify, a thermostat, sports odds
 - what your Garmin watch records (sleep, steps, heart rate, activities), with a key you make on Garmin Connect
 - parcels on their way to you and to people you are sending to, worked out from your order and shipping emails
+- shortwave radio: a receiver you tune, with a dial, bands and a waterfall, heard through receivers their owners share on the internet
 - a PIN that locks a group of dashboards, and a passphrase that lets Clank into them
 
 Then just ask Clank. He builds dashboards, widgets and data sources himself and shows you the result. `docs/clank-playbook.md` is the method he follows.

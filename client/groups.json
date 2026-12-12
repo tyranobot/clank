@@ -1,6 +1,6 @@
 {
   "groups": [
-    { "name": "Everyday", "dashboards": ["home", "calendar", "christmas", "house", "outside", "earthquakes", "traffic", "mail", "deliveries", "news", "stocks", "spotify", "garmin"] },
+    { "name": "Everyday", "dashboards": ["home", "calendar", "christmas", "house", "outside", "earthquakes", "traffic", "mail", "deliveries", "news", "stocks", "spotify", "radio", "garmin"] },
     { "name": "Sports", "dashboards": ["sports", "game-stats", "fantasy", "fantasy-league", "odds"] },
     { "name": "Games", "dashboards": ["champions", "games"] },
     { "name": "Nearby", "dashboards": ["planes", "river", "traffic"] },
