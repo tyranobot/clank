@@ -160,7 +160,16 @@ The Deliveries dashboard works out what is on its way from order and shipping em
 1. Put your own town under `[variables]` in `config.local.toml`: `parcels_home = "Springfield, IL"` (a list of towns works too). Without it every parcel is shown together, since nothing says which are going to other people.
 2. Reload the sources (ask Clank, or `./clank restart`).
 
-Things to know. It knows only what emails say, and no carrier is asked. A shop that never writes when a parcel arrives would leave it "on its way" for ever, so a parcel is taken to have come by itself a day after it was out for delivery or due, or a week after it shipped with no day given, and is then shown as likely arrived. Where that is wrong, its page has "It has not come"; and any parcel's page has "Mark as arrived". After a restart it reads the mailbox again a part at a time, newest first, and says so until it has caught up, usually within half an hour of the dashboard being open. A sender that is not a shop can be left out with `skip = ["their-address.com"]` on `[sources.parcels]`. "Gmail has been asked a lot this minute" clears by itself.
+Where an email links to the shop's own page for the order, that page is read every half hour for news later than the email: whether it has shipped, the day it is due, when it came. This works for shops run on Shopify, which is most small ones; it cannot be done for Amazon (its pages want you signed in) or for the carriers' own tracking pages (they answer only a browser a person is using). A parcel's page on the dashboard says when its order page was last read and what it said. It needs a browser on this computer, named by `browser` on `[sources.parcels]`: `google-chrome` unless `config.local.toml` gives the whole path, as on a Mac:
+
+```
+[sources.parcels]
+browser = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+```
+
+If no page is ever read, the log says why once ("an order page could not be read").
+
+Things to know. Apart from those pages it knows only what emails say, and no carrier is asked. A shop that never writes when a parcel arrives would leave it "on its way" for ever, so a parcel is taken to have come by itself a day after it was out for delivery or due, or a week after it shipped with no day given, and is then shown as likely arrived. Where that is wrong, its page has "It has not come"; and any parcel's page has "Mark as arrived". After a restart it reads the mailbox again a part at a time, newest first, and says so until it has caught up, usually within half an hour of the dashboard being open. A sender that is not a shop can be left out with `skip = ["their-address.com"]` on `[sources.parcels]`. "Gmail has been asked a lot this minute" clears by itself.
 
 ## The radio
 

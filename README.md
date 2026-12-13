@@ -88,7 +88,7 @@ Everything personal goes in `config.local.toml`, which git never sees. `config.l
 - your calendar, your important email, your Google Drive and your to-do and shopping lists, through small scripts you deploy to your own Google account (`tools/*.gs`)
 - Spotify, a thermostat, sports odds
 - what your Garmin watch records (sleep, steps, heart rate, activities), with a key you make on Garmin Connect
-- parcels on their way to you and to people you are sending to, worked out from your order and shipping emails
+- parcels on their way to you and to people you are sending to, worked out from your order and shipping emails, and from the shop's own page for an order where there is one
 - shortwave radio: a receiver you tune, with a dial, bands and a waterfall, heard through receivers their owners share on the internet
 - a PIN that locks a group of dashboards, and a passphrase that lets Clank into them
 

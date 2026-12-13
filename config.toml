@@ -205,7 +205,9 @@ shipping emails say is on its way: for each parcel the shop, what is in it, \
 how far it has got, the day it is due, and the first name and town it is \
 going to, with mine true for the person's own town. A parcel with assumed \
 true was never called delivered by anyone: its day passed, so say it should \
-have arrived, not that it did. Read it when asked what \
+have arrived, not that it did. A parcel with checked set has its shop's own \
+order page read every half hour, and page_says holds what that page says: \
+give that as the shop's word. Read it when asked what \
 is coming, where an order is, or whether presents will arrive in time, and \
 answer with the few that matter, not the whole list. A parcel going to \
 someone else is most likely a present: say what is in a parcel only to the \
@@ -1119,6 +1121,11 @@ label = "Parcels"
 url = "{mail_bridge_url}"
 days = 45
 refresh_seconds = 300
+# The browser that reads a shop's own page for an order, for news later than
+# its emails (desk_display/providers/order_pages.py). Give the whole path in
+# config.local.toml if it is not on the PATH; take the line out and no page
+# is read.
+browser = "google-chrome"
 
 # The radio (the Radio dashboard): shortwave receivers their owners have put on
 # the internet for anyone to listen through, from the community's map of them.

@@ -96,6 +96,7 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `desk_display/dashboards.py` | Listing, validating, saving and trashing dashboards |
 | `desk_display/screen.py` | The picture and report of the screen that Clank reads |
 | `desk_display/relay.py` | Map tiles and pictures fetched for a display that cannot reach the internet itself |
+| `desk_display/browsing.py` | A web page read as a browser shows it, for a shop's order page the parcels source follows: a headless browser that can reach the public internet only and keeps nothing |
 | `desk_display/radio.py` | The radio: a display listens to shortwave through a public receiver, this server in between (`/ws/radio`). It only listens |
 | `desk_display/alarms.py` | Alarms and timers |
 | `desk_display/alerts.py` | Alerts: watching what the layouts ask to be told about, by a source or by the clock, and raising it on the displays |
@@ -150,7 +151,7 @@ Built-in tools: `Read`, `Edit`, `Write`, `Glob`, `Grep`, `WebSearch`, `WebFetch`
 | `tv` | A Samsung television on the home network, once a person has paired it (`tools/tv_pair.py`): whether it is on, on and off, volume, a few keys of its remote (mute, play, pause, home, back, inputs) and opening one of its apps. No arrows and no OK: he cannot see its screen, so nothing that moves around inside an app |
 | `spotify` | See what is playing on the person's Spotify, play, pause, skip, set the volume, and move the music between their devices. Needs the sign-in in `docs/operations.md` |
 
-He reads the important-email list through the `mail` source, and through the `parcels` source the few facts the server takes from order and shipping emails (shop, stage, the day due, carrier, a first name and a town), and nothing more of the mailbox. He sees the display through `screen-state.json` and `screen.png`. Between conversations he remembers only what is in files: this one, the repository, and `clank-notes.md`.
+He reads the important-email list through the `mail` source, and through the `parcels` source the few facts the server takes from order and shipping emails (shop, stage, the day due, carrier, a first name and a town) and what the shop's own page for an order says now where the server reads one, and nothing more of the mailbox. He sees the display through `screen-state.json` and `screen.png`. Between conversations he remembers only what is in files: this one, the repository, and `clank-notes.md`.
 
 ## This installation
 

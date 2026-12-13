@@ -86,6 +86,12 @@
 scan_dirs = ["~/code"]
 # repos = ["~/code/some-repo"]
 
+# The browser that reads a shop's own page for an order, for the Deliveries
+# dashboard (docs/operations.md, "Following parcels"), if "google-chrome" is
+# not on the PATH:
+# [sources.parcels]
+# browser = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
+
 # Notifications on a phone (the bell in the dock). A push service wants to
 # know whom to write to about what it is sent; leave this out and a stand-in
 # is given. If you set it, use "mailto:" and an address, or an https address.

@@ -137,20 +137,29 @@
         ["Pieces", pieces],
         ["Sent from", parcel.sent_from],
       ]));
+      // An order whose own page is read has two things that could have
+      // said it came.
+      const silent = parcel.checked ? "neither an email nor the shop's order page has said it came" : "no email has said it came";
       if (misses(parcel, settings.needed_by)) wrap.append(element("div", "parcels-note warn", `Due after ${settings.occasion || shortFormat.format(dayOf(settings.needed_by))}.`));
-      else if (overdue(parcel)) wrap.append(element("div", "parcels-note warn", "The day it was due has passed and no email has said it came."));
-      if (parcel.assumed) wrap.append(element("div", "parcels-note", `No email said it came. ${REASONS[parcel.why] ?? ""}`));
+      else if (overdue(parcel)) wrap.append(element("div", "parcels-note warn", `The day it was due has passed and ${silent}.`));
+      if (parcel.assumed) wrap.append(element("div", "parcels-note", `${silent.replace(/^./, (letter) => letter.toUpperCase()).replace("has said", "said")}. ${REASONS[parcel.why] ?? ""}`));
       if (parcel.held) wrap.append(element("div", "parcels-note", "You said it has not come, so it stays with what is on its way until an email or you say it has."));
       if (settings.contents !== false && parcel.items.length) {
         wrap.append(element("div", "parcels-head", "What is in it"));
         for (const item of parcel.items) wrap.append(listRow({ main: item, clamp: false }));
       }
-      wrap.append(element("div", "parcels-head", "What the emails said"));
+      wrap.append(element("div", "parcels-head", parcel.checked ? "What the emails and the order page said" : "What the emails said"));
       for (const step of parcel.steps) {
         const picture = STAGES[step.status]?.[1] ?? "mail";
         wrap.append(listRow({ figure: icon(picture), main: STEPS[step.status] ?? step.status, aside: momentFormat.format(new Date(step.at)) }));
       }
       wrap.append(element("div", "parcels-note", `From ${parcel.emails} ${parcel.emails === 1 ? "email" : "emails"}, the latest ${timeAgo(new Date(parcel.updated).getTime())}.`));
+      // The shop's own page for the order, which the server reads for news
+      // later than the emails. Its words are the shop's: shown, not trusted.
+      if (parcel.checked) {
+        const read = timeAgo(new Date(parcel.checked).getTime());
+        wrap.append(element("div", "parcels-note", parcel.page_says ? `The shop's page for this order, read ${read}, says: ${parcel.page_says}.` : `The shop's page for this order was read ${read}.`));
+      }
       const buttons = element("div", "button-row");
       if (parcel.track) {
         buttons.append(actionButton(parcel.carrier && parcel.tracking ? `Follow it at ${parcel.carrier}` : "See the order", () => open(parcel.track), "button primary"));
@@ -197,6 +206,7 @@
     }
     if (!shown.length) list.append(message(view.filter === "delivered" ? "Nothing has come in the past few days" : "Nothing on its way"));
     wrap.append(list);
+    if (data.following) wrap.append(element("div", "parcels-note", `${data.following === 1 ? "One order's own page is" : `${data.following} orders' own pages are`} read every half hour for news later than the emails.`));
     return wrap;
   }
 

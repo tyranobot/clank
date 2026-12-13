@@ -18,16 +18,27 @@ Emails about the same order (or the same tracking number) are one parcel:
    said where), marked: the person said it arrived, assumed: nobody said so
    and it is taken to have (why: "out", "due" or "transit"), held: the person
    said it has not come,
+   checked: when the shop's own page for the order was last read, or null,
+   page_says: its words for where the parcel is ("Arrives Dec 21"),
    steps: [{status, at}], updated, emails}
 
-and the source's data is {name, home, parcels: [...], counts, reading}, the
-parcels still to come first, soonest first. `reading` is how many emails are
-still to be read after a restart; they are read over the next few fetches.
+and the source's data is {name, home, parcels: [...], counts, reading,
+following}, the parcels still to come first, soonest first. `reading` is how
+many emails are still to be read after a restart; they are read over the
+next few fetches. `following` is how many orders' own pages are being read.
+
+An email is a moment, and many shops write once and never again. Where an
+email links to the shop's own page for the order, and it is of a kind that
+is understood, that page is read every half hour in the background and what
+it says now (shipped, the day due, the carrier, delivered) is laid over what
+the emails said: providers/order_pages.py has the how and the limits.
 
 Options:
-  url    the mail bridge's address, normally "{mail_bridge_url}"
-  days   how far back to look (45)
-  skip   senders to leave out, as parts of their addresses (["doordash"])
+  url      the mail bridge's address, normally "{mail_bridge_url}"
+  days     how far back to look (45)
+  skip     senders to leave out, as parts of their addresses (["doordash"])
+  browser  the browser that order pages are read with ("google-chrome", or
+           the whole path to one). Without it no page is followed
 
 `parcels_home` under [variables] in config.local.toml names the town or towns
 parcels to the person themselves go to ("Springfield" or ["Springfield, IL"]);
@@ -52,6 +63,7 @@ import json
 import logging
 import re
 import time
+from collections.abc import Callable
 from datetime import date, datetime, timedelta
 from email.utils import parseaddr
 from pathlib import Path
@@ -59,6 +71,7 @@ from urllib.parse import quote
 
 import httpx
 
+from desk_display.providers import order_pages
 from desk_display.providers.mail_bridge import tidy
 from desk_display.providers.web import resolve_url
 from desk_display.sources import FetchContext, Provider, Source, SourceError
@@ -102,6 +115,9 @@ OUT_DAYS = 1
 DUE_GRACE_DAYS = 1
 UNSHIPPED_GRACE_DAYS = 3
 TRANSIT_DAYS = 7
+# While its own page, just read, still says a parcel is on its way, the
+# parcel is not taken to have come until this long after it would have been.
+PAGE_HOLDS_DAYS = 5
 # How a mark begins when the person says a parcel has not come.
 NOT_COME = "no "
 # An order's emails are one parcel when they are this close together.
@@ -507,6 +523,9 @@ def understood(thread: dict, message: dict, skip: tuple[str, ...]) -> list[dict]
         "pieces": None,
         "tracking": None,
         "carrier": None,
+        # The shop's own page for the order, to be read for later news. It
+        # opens the order, so it is kept here and goes nowhere else.
+        "page": None,
     }
     if amazon:
         said["shop"] = "Amazon"
@@ -550,6 +569,7 @@ def understood(thread: dict, message: dict, skip: tuple[str, ...]) -> list[dict]
             said["place"] = f"{words(named(found[1]), 40)}, {found[2]}"
     else:
         said["order"] = order_number(subject) or order_number(text[:6000])
+        said["page"] = order_pages.shop_page(links)
         said["to"], said["place"] = going_to(lines)
         said["items"], said["pieces"] = things(lines)
     return [said]
@@ -681,12 +701,67 @@ def taken_to_have_come(
     return None
 
 
-def gathered(told: list[dict], homes: list[str], marks: dict[str, str], days: int) -> list[dict]:
-    """Every parcel the emails speak of, each made of all that was said of it."""
+def from_page(seen: dict, like: dict) -> dict:
+    """What an order's own page says, as one more thing said of the parcel:
+    dated when the page says it happened, or else when the page was first
+    seen to say it."""
+    day = seen["arriving"]
+    return {
+        **like,
+        "at": seen["happened"] or datetime.fromtimestamp(seen["since"]).astimezone(),
+        "status": seen["status"],
+        "late": False,
+        "thread": "",
+        "carrier_mail": False,
+        "arriving": (day, day) if day else None,
+        "to": "",
+        "place": "",
+        "sent_from": "",
+        "items": [],
+        "pieces": None,
+        "tracking": seen["tracking"],
+        "carrier": seen["carrier"],
+        "page": None,
+        "shop": "",
+        "seen": True,
+    }
+
+
+def gathered(
+    told: list[dict],
+    homes: list[str],
+    marks: dict[str, str],
+    days: int,
+    reading: Callable[[str], dict | None] | None = None,
+    to_follow: dict[str, tuple[str, str | None, bool]] | None = None,
+) -> list[dict]:
+    """Every parcel the emails speak of, each made of all that was said of
+    it, and of what its own page says now where `reading` has that. The
+    pages worth reading again are put in `to_follow`, soonest due first:
+    for each, its link, the order's number and whether a slow watch will do.
+    A link is not for a display, nor for Clank, so it goes nowhere else."""
     now = datetime.now().astimezone()
     parcels = []
     for key, events in grouped(told).items():
         events.sort(key=lambda said: said["at"])
+        link = next((said["page"] for said in reversed(events) if said["page"]), None)
+        seen = reading(order_pages.page_token(link)) if link and reading else None
+        # What a page said lately outweighs an email; what it said long ago
+        # (it can no longer be read) is one more thing that was said.
+        fresh = bool(seen) and time.time() - seen["read"] < order_pages.FRESH_SECONDS
+        if seen:
+            shown = from_page(seen, events[0])
+            # A page's times may be on the carrier's clock, not this one's:
+            # a stage did not come before the emails about earlier stages,
+            # nor after now.
+            before = [
+                said["at"]
+                for said in events
+                if said["status"] in RANK and RANK[said["status"]] < RANK[shown["status"]]
+            ]
+            shown["at"] = min(max([shown["at"], *before]), now)
+            events.append(shown)
+            events.sort(key=lambda said: said["at"])
         stages = [said for said in events if said["status"] in RANK]
         if not stages:
             continue
@@ -710,14 +785,20 @@ def gathered(told: list[dict], homes: list[str], marks: dict[str, str], days: in
         held = mark.startswith(NOT_COME) and status != "delivered"
         marked = bool(mark) and not held and status != "delivered"
         dated = next((said for said in reversed(events) if said["arriving"] or said["late"]), None)
+        on_the_page = (seen["arriving"], seen["arriving"]) if fresh and seen["arriving"] else None
         why = ""
         if marked:
             status, delivered = "delivered", local(mark) or now
         elif not held and status != "delivered":
             # Most shops never write to say a parcel came, so it is taken to
             # have come when what was said of it leaves little doubt.
-            due = latest("arriving")
+            due = on_the_page or latest("arriving")
             guess = taken_to_have_come(status, stages, due[1] if due else None, dated, now)
+            # A page that follows the parcel and still has it on its way is
+            # believed over the guess, for some days.
+            tracked = fresh and seen["status"] in ("shipped", "out")
+            if guess and tracked and (now - guess[1]).days < PAGE_HOLDS_DAYS:
+                guess = None
             if guess:
                 why, delivered = guess
                 status = "delivered"
@@ -731,7 +812,7 @@ def gathered(told: list[dict], homes: list[str], marks: dict[str, str], days: in
         if quiet > days:
             continue
 
-        span = latest("arriving") if status != "delivered" else None
+        span = (on_the_page or latest("arriving")) if status != "delivered" else None
         earliest, arriving = span or (None, None)
         if status == "out" and arriving is None:
             # Out for delivery is due that day; later it is overdue.
@@ -749,7 +830,13 @@ def gathered(told: list[dict], homes: list[str], marks: dict[str, str], days: in
                 if item.lower() not in (one.lower() for one in items):
                     items.append(item)
         steps = []
-        for said in stages:
+        # A page gives its times to the minute: within one minute, the
+        # earlier stage comes first.
+        in_order = sorted(
+            stages,
+            key=lambda said: (said["at"].replace(second=0, microsecond=0), RANK[said["status"]]),
+        )
+        for said in in_order:
             if not steps or steps[-1]["status"] != said["status"]:
                 steps.append(
                     {"status": said["status"], "at": said["at"].isoformat(timespec="minutes")}
@@ -796,9 +883,25 @@ def gathered(told: list[dict], homes: list[str], marks: dict[str, str], days: in
                 "assumed": assumed,
                 "why": why,
                 "held": held,
+                # When the shop's own page for the order was last read, and
+                # its words for where the parcel is.
+                "checked": datetime.fromtimestamp(seen["read"])
+                .astimezone()
+                .isoformat(timespec="minutes")
+                if seen
+                else None,
+                "page_says": words(seen["says"], 40) if seen else "",
                 "steps": steps[-MAX_STEPS:],
                 "updated": last["at"].isoformat(timespec="minutes"),
-                "emails": len({(said["thread"], said["at"]) for said in events}),
+                "emails": len(
+                    {(said["thread"], said["at"]) for said in events if not said.get("seen")}
+                ),
+                # Taken out again below: the page to go on reading, and
+                # whether a slow watch will do.
+                "page": link
+                if link and not marked and (assumed or status != "delivered")
+                else None,
+                "slow": status == "ordered",
             }
         )
 
@@ -817,7 +920,12 @@ def gathered(told: list[dict], homes: list[str], marks: dict[str, str], days: in
         key=lambda one: one["delivered"],
         reverse=True,
     )
-    return [*coming, *came][:MAX_PARCELS]
+    parcels = [*coming, *came][:MAX_PARCELS]
+    for one in parcels:
+        link, slow = one.pop("page"), one.pop("slow")
+        if link and to_follow is not None:
+            to_follow[order_pages.page_token(link)] = (link, one["order"], slow or one["stale"])
+    return parcels
 
 
 def counted(parcels: list[dict]) -> dict:
@@ -975,12 +1083,23 @@ async def fetch_parcels(source: Source, context: FetchContext, url: str) -> dict
         raise SourceError("Gmail has been asked a lot this minute. It will be tried again.")
 
     told = [said for thread in wanted for said in read_before.get(slot(thread), [])]
-    parcels = gathered(told, homes, read_marks(), days)
+    follower = order_pages.FOLLOWER
+    browser = source.options.get("browser")
+    browser = browser.strip() if isinstance(browser, str) else ""
+    to_follow: dict[str, tuple[str, str | None, bool]] = {}
+    parcels = gathered(told, homes, read_marks(), days, follower.reading, to_follow)
+    follower.follow(to_follow, browser)
+    # A page that is due to be read is waited for a little, and the parcels
+    # put together again with what it says.
+    if await follower.first_look():
+        parcels = gathered(told, homes, read_marks(), days, follower.reading)
     return {
         "name": source.label,
         "home": bool(homes),
         "parcels": parcels,
         "counts": counted(parcels),
+        # How many orders' own pages are being read for later news.
+        "following": len(follower.pages) if browser else 0,
         # Emails and searches still to come: after a restart the mailbox is
         # read a part at a time, the newest first.
         "reading": unread,
