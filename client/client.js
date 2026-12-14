@@ -2285,6 +2285,8 @@ function showRest(mode) {
   restMode = mode;
   rest.hidden = !mode;
   rest.dataset.mode = mode ?? "";
+  // In the tablet's app, asleep also turns the screen's own light right down.
+  window.ClankShell?.asleep?.(mode === "sleep");
   clearInterval(restPhotoTimer);
   if (mode === "photos") {
     nextRestPhoto();

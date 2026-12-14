@@ -51,6 +51,7 @@ public class MainActivity extends Activity {
     private static final int MICROPHONE_REQUEST = 1;
     private static final int LOCATION_REQUEST = 2;
     private static final int NOTICES_REQUEST = 3;
+    private static final int CAMERA_REQUEST = 4;
     private static final long RETRY_MS = 5000;
     private static final String TAILSCALE = "com.tailscale.ipn";
 
@@ -59,6 +60,8 @@ public class MainActivity extends Activity {
     private final Handler handler = new Handler(Looper.getMainLooper());
     // The page asked for the microphone before the person had allowed it.
     private PermissionRequest waitingForMicrophone;
+    // The page asked for the camera before the person had allowed it.
+    private PermissionRequest waitingForCamera;
     // The page asked where the tablet is before the person had allowed that.
     private String waitingForLocationOrigin;
     private GeolocationPermissions.Callback waitingForLocation;
@@ -209,6 +212,15 @@ public class MainActivity extends Activity {
             waitingForLocation = null;
             return;
         }
+        if (request == CAMERA_REQUEST && waitingForCamera != null) {
+            if (results.length > 0 && results[0] == PackageManager.PERMISSION_GRANTED) {
+                waitingForCamera.grant(new String[] {PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+            } else {
+                waitingForCamera.deny();
+            }
+            waitingForCamera = null;
+            return;
+        }
         if (request == MICROPHONE_REQUEST) {
             // Allowed just now, perhaps: his hearing can be kept from here on.
             keepHearing();
@@ -324,7 +336,7 @@ public class MainActivity extends Activity {
                 || checkSelfPermission(Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED;
     }
 
-    /** Lets the display, and only the display, use the microphone and the tablet's location. */
+    /** Lets the display, and only the display, use the microphone, the camera and the tablet's location. */
     private class Permissions extends WebChromeClient {
         @Override
         public void onGeolocationPermissionsShowPrompt(String origin, GeolocationPermissions.Callback callback) {
@@ -345,10 +357,21 @@ public class MainActivity extends Activity {
         @Override
         public void onPermissionRequest(PermissionRequest request) {
             boolean wantsMicrophone = false;
+            boolean wantsCamera = false;
             for (String resource : request.getResources()) {
                 wantsMicrophone |= PermissionRequest.RESOURCE_AUDIO_CAPTURE.equals(resource);
+                wantsCamera |= PermissionRequest.RESOURCE_VIDEO_CAPTURE.equals(resource);
             }
-            if (!wantsMicrophone || !isDisplay(request.getOrigin())) {
+            if (wantsCamera && !wantsMicrophone && isDisplay(request.getOrigin())) {
+                // The camera by itself, for a picture a person is taking: the
+                // display never asks for it together with the microphone.
+                if (checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                    request.grant(new String[] {PermissionRequest.RESOURCE_VIDEO_CAPTURE});
+                } else {
+                    waitingForCamera = request;
+                    requestPermissions(new String[] {Manifest.permission.CAMERA}, CAMERA_REQUEST);
+                }
+            } else if (!wantsMicrophone || wantsCamera || !isDisplay(request.getOrigin())) {
                 request.deny();
             } else if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 request.grant(new String[] {PermissionRequest.RESOURCE_AUDIO_CAPTURE});
@@ -421,6 +444,27 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void setOverApps(boolean wanted) {
             preferences.edit().putBoolean(OVER_APPS, wanted).apply();
+        }
+
+        /** Whether the tablet has a camera the display may ask to use. */
+        @JavascriptInterface
+        public boolean camera() {
+            return getPackageManager().hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY);
+        }
+
+        /** The display has gone to sleep, or woken: asleep, the screen's own
+         *  light is turned down as far as Android allows, so that a dark
+         *  picture is a dark screen; awake, it is the tablet's setting again.
+         *  The screen still takes the touch that wakes it. */
+        @JavascriptInterface
+        public void asleep(boolean sleeping) {
+            handler.post(() -> {
+                WindowManager.LayoutParams window = getWindow().getAttributes();
+                window.screenBrightness = sleeping
+                        ? WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_OFF
+                        : WindowManager.LayoutParams.BRIGHTNESS_OVERRIDE_NONE;
+                getWindow().setAttributes(window);
+            });
         }
 
         /** Which version of the shell this is. */

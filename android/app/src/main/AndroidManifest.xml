@@ -13,6 +13,11 @@
     <!-- So that widgets can show the weather and the planes where the tablet is. -->
     <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
+    <!-- So that a person can show the display a schedule or an invitation
+         (the calendar's Add, then Photo). Asked the first time it is wanted;
+         a tablet with no camera can still install the app. -->
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-feature android:name="android.hardware.camera.any" android:required="false" />
 
     <!-- So that Clank can see which apps are installed and open them. -->
     <queries>
