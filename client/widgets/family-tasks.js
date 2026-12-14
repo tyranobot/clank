@@ -21,7 +21,7 @@
   const tasks = () => (built ??= build(window.familyKit));
 
   function build(kit) {
-    const { parseMoment, startOfDay, addDays, sameDay, startOfWeek, isoDay, newId, familyOf, avatar, ring, direct, switchOf, line, field, roundButton, picker, profilePicker, boxed, repeatFields, repeatsOn, repeatWords, filterBox, weekdayShort, weekdayNarrow, longDate, shortDate, headDate, shortTime } = kit;
+    const { parseMoment, startOfDay, addDays, sameDay, startOfWeek, isoDay, newId, familyOf, avatar, ring, direct, switchOf, line, field, roundButton, picker, profilePicker, boxed, repeatFields, repeatsOn, repeatWords, filterBox, sortable, weekdayShort, weekdayNarrow, longDate, shortDate, headDate, shortTime } = kit;
     const partNow = () => (new Date().getHours() < 12 ? "morning" : new Date().getHours() < 18 ? "afternoon" : "evening");
     const partOf = (key) => PARTS.find(([part]) => part === key);
     const repeating = (task) => task.kind === "routine" || Boolean(task.repeat);
@@ -485,6 +485,26 @@
           draw();
         });
         node.append(open, tick);
+        node.dataset.task = task.id;
+        node.dataset.part = row.part;
+        // A routine, held and dragged, changes places with the others of
+        // its time of day in the same column.
+        if (row.part && row.who) {
+          sortable(node, {
+            among: () => [...node.parentElement.querySelectorAll(`.tk-row[data-part="${row.part}"]`)],
+            done(dropped) {
+              if (dropped) {
+                const ids = [...node.parentElement.querySelectorAll(`.tk-row[data-part="${row.part}"]`)].map((other) => other.dataset.task);
+                const now = storeOf(context);
+                const places = now.tasks.map((other, at) => (ids.includes(other.id) ? at : -1)).filter((at) => at >= 0);
+                const next = [...now.tasks];
+                [...new Set(ids)].forEach((id, at) => (next[places[at]] = now.tasks.find((other) => other.id === id)));
+                now.save({ tasks: next });
+              }
+              draw();
+            },
+          });
+        }
         return node;
       }
 
@@ -555,6 +575,25 @@
             draw();
           });
           const rows = sections(visible(all), shown, canMark);
+          card.dataset.profile = profile.id;
+          // A column, held by its name and dragged, changes places with the
+          // others; the order is the family's, wherever its people are listed.
+          sortable(card, {
+            handle: head,
+            among: () => [...columns.querySelectorAll(".tk-col[data-profile]")],
+            axis: "x",
+            done(dropped) {
+              const order = [...columns.querySelectorAll(".tk-col[data-profile]")].map((other) => other.dataset.profile);
+              const kept = fam.kept.profiles;
+              if (dropped && kept) {
+                const places = kept.map((other, at) => (order.includes(other.id) ? at : -1)).filter((at) => at >= 0);
+                const next = [...kept];
+                order.forEach((id, at) => (next[places[at]] = kept.find((other) => other.id === id)));
+                fam.save({ profiles: next });
+              }
+              draw();
+            },
+          });
           card.append(head, ...rows);
           if (!rows.length) card.append(element("div", "muted tk-none", total && done >= total ? "All done" : "Nothing to do"));
           columns.append(card);

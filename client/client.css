@@ -1207,6 +1207,44 @@ body {
   opacity: 0;
 }
 
+/* Sleep mode and the photo screensaver. Asleep, the screen is as dark as it
+   can be made; the screensaver shows a photograph whole, with the time. A
+   touch anywhere ends either. */
+#rest {
+  position: fixed;
+  inset: 0;
+  z-index: 36;
+  background: #000;
+  touch-action: none;
+}
+
+#rest[hidden] {
+  display: none;
+}
+
+#rest-photo {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+#rest-clock {
+  position: absolute;
+  left: 2rem;
+  bottom: 1.6rem;
+  color: var(--text);
+  font-size: 2.6rem;
+  font-weight: 300;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.2;
+  text-shadow: 0 0 0.8rem var(--crust), 0 0 0.2rem var(--crust);
+  white-space: pre-line;
+}
+
+#rest[data-mode="sleep"] > * {
+  display: none;
+}
+
 /* A ringing alarm or timer: over everything until it is stopped. */
 #alarm {
   position: fixed;

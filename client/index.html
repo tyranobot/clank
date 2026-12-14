@@ -56,6 +56,12 @@
 
   <!-- After dark the display dims: a veil over everything but a ringing alarm. -->
   <div id="veil" hidden></div>
+  <!-- Sleep mode (a dark screen) and the photo screensaver: over everything
+       but a ringing alarm, until the screen is touched. -->
+  <div id="rest" hidden>
+    <img id="rest-photo" alt="">
+    <div id="rest-clock"></div>
+  </div>
 
   <!-- An alarm or timer that is ringing: over everything until it is stopped. -->
   <section id="alarm" role="alertdialog" aria-label="Alarm" hidden>

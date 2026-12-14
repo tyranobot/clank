@@ -155,7 +155,20 @@ function drawTabs() {
   byId("tabs").hidden = !shown;
   document.body.classList.toggle("tabbed", shown);
   currentTab = shown ? Math.min(currentTab, tabs.length - 1) : 0;
-  if (shown) byId("tabs").replaceChildren(choice(tabs.map((tab, at) => [at, tab.title]), currentTab, (at) => showTab(at, true)));
+  // A layout may ask for its tabs down the side, each with an icon over its
+  // title, in the manner of a wall calendar's navigation bar.
+  const side = shown && layout.tabsAt === "side";
+  document.body.classList.toggle("tabs-side", side);
+  if (!shown) return;
+  if (!side) return byId("tabs").replaceChildren(choice(tabs.map((tab, at) => [at, tab.title]), currentTab, (at) => showTab(at, true)));
+  byId("tabs").replaceChildren(
+    ...tabs.map((tab, at) => {
+      const button = actionButton("", () => showTab(at, true), "side-tab");
+      button.setAttribute("aria-pressed", String(at === currentTab));
+      button.append(icon(typeof tab.icon === "string" ? tab.icon : "circle"), element("span", "", tab.title));
+      return button;
+    })
+  );
 }
 
 // Whether a tab's `when` is so: { source, path, is | above | below }. `path`
@@ -1757,7 +1770,7 @@ function renameTabs(text) {
     if (titles.length > 1) widget.tab = titles[places[at]];
     else delete widget.tab;
   });
-  if (titles.length > 1) layout.tabs = titles.map((title, at) => (before[at]?.when ? { title, when: before[at].when } : title));
+  if (titles.length > 1) layout.tabs = titles.map((title, at) => (before[at]?.when || before[at]?.icon ? { ...before[at], title } : title));
   else delete layout.tabs;
   applyLayout(layout);
   scheduleSave();

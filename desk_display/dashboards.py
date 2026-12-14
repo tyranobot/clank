@@ -296,6 +296,8 @@ def validate_layout(layout: object) -> None:
         raise LayoutError("tabs is a list of titles, or of {title, when} objects")
     if len(set(titles)) != len(titles) or len(titles) > MAX_TABS:
         raise LayoutError(f"Tabs need different titles, and at most {MAX_TABS} of them")
+    if layout.get("tabsAt", "top") not in ("top", "side"):
+        raise LayoutError('tabsAt is "top" or "side"')
     values = layout.get("values", {})
     if not isinstance(values, dict) or not all(
         isinstance(value, (str, int, float)) for value in values.values()

@@ -41,7 +41,7 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocket, WebSocketDisconnect
 from watchfiles import awatch
 
-from desk_display import history, housekeeping, reflexes, savepoints, spotify, state
+from desk_display import history, housekeeping, photos, reflexes, savepoints, spotify, state
 from desk_display.alarms import AlarmClock, AlarmError
 from desk_display.alerts import LEVELS, Alerts
 from desk_display.config import Settings, load_settings
@@ -155,6 +155,10 @@ WAKE_SOUNDS = re.compile(
 # Written beside the config: what the running server has loaded and what is
 # failing. Claude cannot ask the server anything, but it can read this.
 STATUS_FILE = "server-status.json"
+# A picture a person took of a schedule or an invitation for Clank to read
+# events from: one file beside the config, overwritten by the next.
+EVENT_PHOTO_FILE = "event-photo.jpg"
+MAX_EVENT_PHOTO_BYTES = 4_000_000
 # uvicorn's own logger, so client reports land in the same log as requests.
 log = logging.getLogger("uvicorn.error")
 # Long enough for the reply to a restart request to reach the browser first.
@@ -1459,6 +1463,41 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             headers=NO_CACHE,
         )
 
+    async def photos_api(request: Request) -> JSONResponse | FileResponse:
+        """The photographs for a display's screensaver: their names, or one of them."""
+        found = await asyncio.to_thread(photos.pictures, settings.photos_dir)
+        name = request.path_params.get("name")
+        if name is None:
+            return JSONResponse({"photos": list(found)}, headers=NO_CACHE)
+        if name not in found:
+            return json_error("There is no such photograph", 404)
+        return FileResponse(found[name], headers={"Cache-Control": "private, max-age=3600"})
+
+    async def event_photo(request: Request) -> JSONResponse:
+        """Keep the picture a display just took for Clank to read events from.
+        It is a JPEG the page has already made small; anything else is refused."""
+        require_own_page(request)
+        if request.headers.get("content-type", "").split(";")[0].strip() != "image/jpeg":
+            return json_error("Send a JPEG picture", 415)
+        try:
+            declared = int(request.headers.get("content-length", "0"))
+        except ValueError:
+            declared = 0
+        if declared > MAX_EVENT_PHOTO_BYTES:
+            return json_error("That picture is too large", 413)
+        picture = b""
+        async for chunk in request.stream():
+            picture += chunk
+            if len(picture) > MAX_EVENT_PHOTO_BYTES:
+                return json_error("That picture is too large", 413)
+        if not picture.startswith(b"\xff\xd8\xff"):
+            return json_error("Send a JPEG picture", 415)
+        target = settings.config_path.parent / EVENT_PHOTO_FILE
+        scratch = target.with_suffix(".tmp")
+        await asyncio.to_thread(scratch.write_bytes, picture)
+        await asyncio.to_thread(scratch.replace, target)
+        return JSONResponse({"ok": True, "file": EVENT_PHOTO_FILE})
+
     async def voice_status(request: Request) -> JSONResponse:
         return JSONResponse(
             {
@@ -2230,6 +2269,9 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             Route("/api/shell/next", shell_next),
             Route("/api/shell/answer", shell_answer, methods=["POST"]),
             Route("/api/ambient", ambient),
+            Route("/api/photos", photos_api),
+            Route("/api/event-photo", event_photo, methods=["PUT"]),
+            Route("/api/photos/{name}", photos_api),
             Route("/api/voice", voice_status),
             Route("/api/voice/turn", voice_turn, methods=["POST"]),
             Route("/api/voice/text", voice_text, methods=["POST"]),

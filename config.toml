@@ -37,6 +37,10 @@ first_dashboard = "home"
 # back for a couple of minutes. Dark is by the sun where [variables] has a
 # latitude and longitude, otherwise from nine in the evening to seven.
 night_dim = 0.45
+# Photographs for a display's screensaver (the Calendar dashboard's Settings
+# tab switches it on): any pictures put in this folder, which is not tracked.
+# Name another folder in config.local.toml to use one elsewhere.
+photos_dir = "photos"
 
 [http]
 # Sent with every data-source request.

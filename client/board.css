@@ -26,6 +26,82 @@
   padding-top: 0.6rem;
 }
 
+/* Tabs down the side (a layout's "tabsAt": "side"): a bar along the left
+   edge, each tab an icon over its title, and the grid beside it. */
+.tabs-side #tabs {
+  position: fixed;
+  z-index: 2;
+  inset: 0 auto 0 0;
+  flex-direction: column;
+  justify-content: flex-start;
+  gap: 0.25rem;
+  width: 5.2rem;
+  height: auto;
+  padding: 0.8rem 0.4rem;
+  border-right: 1px solid var(--line);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.tabs-side #grid {
+  height: 100%;
+  margin-left: 5.2rem;
+  padding-top: 1rem;
+}
+
+.side-tab {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 3.6rem;
+  padding: 0.5rem 0.1rem 0.4rem;
+  border: 0;
+  border-radius: 0.9rem;
+  background: none;
+  color: var(--muted);
+  font: inherit;
+  font-size: 0.72rem;
+  cursor: pointer;
+}
+
+.side-tab .icon {
+  font-size: 1.45rem;
+}
+
+.side-tab[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+  color: var(--text);
+  font-weight: 600;
+}
+
+/* On a screen as narrow as a phone the bar lies along the top instead, and
+   is slid along with a finger. */
+@media (max-width: 34rem) {
+  .tabs-side #tabs {
+    position: static;
+    flex-direction: row;
+    width: auto;
+    height: 4.4rem;
+    padding: 0.4rem 0.6rem;
+    border-right: 0;
+    border-bottom: 1px solid var(--line);
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+  }
+
+  .tabs-side .side-tab {
+    min-width: 4.2rem;
+    min-height: 0;
+  }
+
+  .tabs-side #grid {
+    margin-left: 0;
+  }
+}
+
 button {
   color: inherit;
   font: inherit;

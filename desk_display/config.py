@@ -32,6 +32,8 @@ class Settings:
     lock_passphrase: tuple[str, ...]
     # How far displays dim after dark, 0 (not at all) to 1 (black).
     night_dim: float
+    # The folder of photographs a display shows as its screensaver.
+    photos_dir: Path
     # Who a push service may write to about the notifications sent; empty for a stand-in.
     push_contact: str
     user_agent: str
@@ -189,6 +191,7 @@ def load_settings(config_path: Path) -> Settings:
         lock_pin=str(raw.get("locks", {}).get("pin", "")),
         lock_passphrase=passphrases(raw.get("locks", {}).get("passphrase", "")),
         night_dim=min(max(float(display.get("night_dim", 0)), 0), 0.9),
+        photos_dir=(base / str(display.get("photos_dir", "photos"))).expanduser().resolve(),
         push_contact=str(raw.get("push", {}).get("contact", "")),
         user_agent=http["user_agent"],
         http_timeout_seconds=http["timeout_seconds"],

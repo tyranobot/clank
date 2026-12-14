@@ -20,7 +20,7 @@
   const lists = () => (built ??= build(window.familyKit));
 
   function build(kit) {
-    const { COLOURS, newId, direct, switchOf, line, field, roundButton, picker, filterBox } = kit;
+    const { COLOURS, newId, direct, switchOf, line, field, roundButton, picker, filterBox, sortable } = kit;
 
     // What the lists widget keeps: here, or on the first one on the dashboard.
     function storeOf(context) {
@@ -277,6 +277,27 @@
         words.type = "button";
         words.addEventListener("click", () => detail(item.text, itemBox(list, item)));
         row.append(box, words);
+        row.dataset.item = item.id;
+        // Held and dragged, it moves up and down its list, into another
+        // section if it is let go there.
+        sortable(row, {
+          among: () => [...row.parentElement.querySelectorAll(".ls-item")],
+          done(dropped) {
+            if (dropped) {
+              const order = [];
+              let section;
+              for (const node of row.parentElement.children) {
+                if (node.dataset.section !== undefined) section = node.dataset.section;
+                if (node.dataset.item !== undefined) order.push([node.dataset.item, section]);
+              }
+              change(context, list.id, (now) => {
+                const moved = order.map(([id, under]) => [now.items.find((other) => other.id === id), under]).filter(([found]) => found).map(([found, under]) => ({ ...found, section: under }));
+                return { ...now, items: [...moved, ...now.items.filter((other) => !order.some(([id]) => id === other.id))] };
+              });
+            }
+            draw();
+          },
+        });
         return row;
       }
 
@@ -310,6 +331,7 @@
         for (const item of shown.filter((other) => !sections.includes(other.section))) rows.append(itemNode(list, item));
         for (const name of sections) {
           const section = element("div", "ls-section");
+          section.dataset.section = name;
           const rename = direct(element("button", "ls-section-name", name));
           rename.type = "button";
           rename.addEventListener("click", () =>
@@ -407,14 +429,14 @@
       .ls-add .text-input { flex: 1; min-width: 0; min-height: 2.6rem; }
       .fam-round.ls-send { width: 2.4rem; height: 2.4rem; border-color: var(--green); color: var(--green); }
       .ls-rows { flex: 1; display: flex; flex-direction: column; min-height: 0; overflow-y: auto; scrollbar-width: none; }
-      .ls-item { display: flex; align-items: center; min-height: 2.7rem; border-bottom: 1px solid var(--line); }
+      .ls-item { display: flex; flex: none; align-items: center; min-height: 2.7rem; border-bottom: 1px solid var(--line); }
       .ls-box { display: grid; place-items: center; flex: none; width: 2.7rem; height: 2.7rem; padding: 0; border: 0; background: none; color: var(--bg); cursor: pointer; }
       .ls-box::before { content: ""; grid-area: 1 / 1; width: 1.4rem; height: 1.4rem; border: 2px solid var(--muted); border-radius: 0.35rem; box-sizing: border-box; }
       .ls-box > .icon { grid-area: 1 / 1; z-index: 1; font-size: 0.9rem; }
       .ls-item.done .ls-box::before { border-color: var(--chip); background: var(--chip); }
       .ls-words { flex: 1; min-width: 0; min-height: 2.7rem; padding: 0.3rem 0.2rem; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
       .ls-item.done .ls-words { color: var(--muted); text-decoration: line-through; }
-      .ls-section { display: flex; align-items: center; gap: 0.4rem; margin-top: 0.6rem; }
+      .ls-section { display: flex; flex: none; align-items: center; gap: 0.4rem; margin-top: 0.6rem; }
       .ls-section-name { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--chip); font: inherit; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; text-align: left; cursor: pointer; }
       .ls-none { padding: 0.6rem 0.2rem; font-size: 0.85rem; }
       .ls-menu-row { display: flex; align-items: center; gap: 0.8rem; width: 100%; min-height: 3rem; padding: 0 0.4rem; border: 0; border-bottom: 1px solid var(--line); background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }

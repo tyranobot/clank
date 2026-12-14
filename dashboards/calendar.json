@@ -1,12 +1,39 @@
 {
   "title": "Calendar",
+  "tabsAt": "side",
   "tabs": [
-    "Home",
-    "Calendar",
-    "Tasks",
-    "Lists",
-    "Meals",
-    "Rewards"
+    {
+      "title": "Home",
+      "icon": "house"
+    },
+    {
+      "title": "Calendar",
+      "icon": "calendar-days"
+    },
+    {
+      "title": "Tasks",
+      "icon": "list-checks"
+    },
+    {
+      "title": "Lists",
+      "icon": "list-todo"
+    },
+    {
+      "title": "Meals",
+      "icon": "utensils"
+    },
+    {
+      "title": "Rewards",
+      "icon": "star"
+    },
+    {
+      "title": "Sleep",
+      "icon": "moon"
+    },
+    {
+      "title": "Settings",
+      "icon": "settings"
+    }
   ],
   "widgets": [
     {
@@ -18,7 +45,9 @@
       "w": 12,
       "h": 8,
       "portraitRows": 12,
-      "settings": {}
+      "settings": {
+        "shadeWeekends": true
+      }
     },
     {
       "id": "chores",
@@ -123,6 +152,28 @@
       "h": 4,
       "portraitOrder": 2,
       "portraitRows": 6,
+      "settings": {}
+    },
+    {
+      "id": "sleep",
+      "type": "family-sleep",
+      "tab": "Sleep",
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 8,
+      "portraitRows": 8,
+      "settings": {}
+    },
+    {
+      "id": "settings",
+      "type": "family-settings",
+      "tab": "Settings",
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 8,
+      "portraitRows": 12,
       "settings": {}
     }
   ]

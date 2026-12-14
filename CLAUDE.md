@@ -98,6 +98,7 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `desk_display/relay.py` | Map tiles and pictures fetched for a display that cannot reach the internet itself |
 | `desk_display/browsing.py` | A web page read as a browser shows it, for a shop's order page the parcels source follows: a headless browser that can reach the public internet only and keeps nothing |
 | `desk_display/radio.py` | The radio: a display listens to shortwave through a public receiver, this server in between (`/ws/radio`). It only listens |
+| `desk_display/photos.py` | The photographs a display shows as its screensaver: read from one folder, never written |
 | `desk_display/alarms.py` | Alarms and timers |
 | `desk_display/alerts.py` | Alerts: watching what the layouts ask to be told about, by a source or by the clock, and raising it on the displays |
 | `desk_display/push.py` | Alerts and ringing alarms sent as notifications to a phone or browser that asked for them |

@@ -3,6 +3,7 @@ __pycache__/
 *.pyc
 config.local.toml
 dashboards/.trash/
+photos/
 dashboards/*.local.json
 dashboards/.order.json
 dashboards/.groups.json
@@ -13,4 +14,6 @@ server-status.json
 screen.png
 screen-state.json
 preview.png
+event-photo.jpg
+event-photo.tmp
 .claude/settings.local.json

@@ -16,7 +16,7 @@
   const meals = () => (built ??= build(window.familyKit));
 
   function build(kit) {
-    const { COLOURS, parseMoment, startOfDay, addDays, sameDay, isoDay, newId, familyOf, avatar, direct, switchOf, line, field, roundButton, picker, profilePicker, boxed, repeatFields, repeatsOn, repeatWords, filterBox, weekdayShort, longDate, shortDate } = kit;
+    const { COLOURS, parseMoment, startOfDay, addDays, sameDay, isoDay, newId, familyOf, avatar, direct, switchOf, line, field, roundButton, picker, profilePicker, boxed, repeatFields, repeatsOn, repeatWords, filterBox, holdDrag, weekdayShort, longDate, shortDate } = kit;
 
     // What the meal plan keeps: here, or on the first one on the dashboard.
     function storeOf(context) {
@@ -296,6 +296,8 @@
           for (const day of days) {
             const bubble = direct(element("div", "ml-bubble"));
             bubble.style.setProperty("--chip", colour);
+            bubble.dataset.date = isoDay(day);
+            bubble.dataset.kind = kind.name;
             if (sameDay(day, today)) bubble.classList.add("today");
             if (day < today) bubble.classList.add("past");
             const dishes = store.menu.filter((dish) => dish.category === kind.name && falls(dish, day));
@@ -305,6 +307,26 @@
               one.addEventListener("click", (tap) => {
                 tap.stopPropagation();
                 detail("Meal", dishBox(dish));
+              });
+              // Held and dragged, a dish moves to the bubble it is let go over.
+              const under = (x, y) => document.elementFromPoint(x, y)?.closest(".ml-bubble") ?? null;
+              const mark = (target) => {
+                for (const other of grid.querySelectorAll(".ml-bubble.over")) other.classList.remove("over");
+                target?.classList.add("over");
+              };
+              holdDrag(one, {
+                start: () => one.classList.add("fam-dragging"),
+                move: (x, y) => mark(under(x, y)),
+                end(x, y, dropped) {
+                  const target = dropped ? under(x, y) : null;
+                  mark(null);
+                  one.classList.remove("fam-dragging");
+                  if (target && (target.dataset.date !== isoDay(day) || target.dataset.kind !== kind.name)) {
+                    const now = storeOf(context);
+                    now.save({ menu: tidy(now.menu.map((other) => (other.id === dish.id ? { ...other, date: target.dataset.date, category: target.dataset.kind } : other))) });
+                  }
+                  draw();
+                },
               });
               bubble.append(one);
             }
@@ -362,6 +384,7 @@
       .ml-kind-name { display: grid; place-items: center; writing-mode: vertical-rl; transform: rotate(180deg); border-radius: 0.6rem; background: color-mix(in srgb, var(--chip) 18%, transparent); color: var(--chip); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; }
       .ml-bubble { display: flex; flex-direction: column; gap: 0.25rem; min-width: 0; min-height: 0; padding: 0.35rem; border: 1px solid var(--line); border-radius: 0.8rem; background: var(--bg); overflow: hidden; cursor: pointer; }
       .ml-bubble.today { border-color: var(--peach); }
+      .ml-bubble.over { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--bg)); }
       .ml-bubble.past { opacity: 0.55; }
       .ml-dish { min-width: 0; padding: 0.3rem 0.5rem; border: 0; border-radius: 0.5rem; background: color-mix(in srgb, var(--chip) 82%, var(--bg)); color: var(--bg); font: inherit; font-size: 0.82rem; font-weight: 600; line-height: 1.25; text-align: left; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; cursor: pointer; }
       .ml-add { flex: 1; display: grid; place-items: center; min-height: 1.6rem; border: 0; background: none; color: var(--muted); cursor: pointer; }

@@ -806,6 +806,14 @@ window.addEventListener("message", (event) => {
   if (message.type === "ask" && typeof message.text === "string" && message.text.trim()) {
     if (turnComplete) sendTyped(message.text.trim().slice(0, 2000));
   }
+  // A dashboard's settings for this display's sleep mode and screensaver:
+  // asking what they are, changing them, and going to sleep now.
+  if (message.type === "rest" && message.settings) keepRest(message.settings);
+  if (message.type === "rest" || message.type === "rest?") event.source?.postMessage({ type: "rest-is", settings: restSettings, photos: restPhotos.length }, location.origin);
+  if (message.type === "sleep-now") {
+    sleepAsked = true;
+    checkRest();
+  }
 });
 
 // ---- Keep the screen on while the display is open ----
@@ -2202,6 +2210,119 @@ function answerShell(message) {
   sendShellAnswer(message.id, result);
 }
 
+// ---- Sleep mode and the photo screensaver ----
+//
+// Both are this display's own, kept in its browser, and set from a dashboard
+// (the family calendar's Sleep and Settings tabs). Sleep mode darkens the
+// screen between two times of day, or at once when asked; a touch wakes it,
+// and within its hours it goes back to sleep when left alone. The
+// screensaver shows the photographs in the server's photo folder once the
+// display has not been touched for a while. A touch, Clank being spoken to
+// or an alarm ends either.
+
+const rest = document.getElementById("rest");
+const restPhoto = document.getElementById("rest-photo");
+const restClock = document.getElementById("rest-clock");
+const REST_KEY = "clank-rest";
+const REST_CHECK_MS = 15 * 1000;
+const RESLEEP_MS = 2 * 60 * 1000;
+const PHOTO_MS = 20 * 1000;
+const PHOTOS_CHECK_MS = 15 * 60 * 1000;
+const restClockTime = new Intl.DateTimeFormat([], { hour: "numeric", minute: "2-digit" });
+const restClockDate = new Intl.DateTimeFormat([], { weekday: "long", month: "long", day: "numeric" });
+let restSettings = readRest();
+let restMode = null;
+let restPhotos = [];
+let restPhotoAt = 0;
+let restPhotoTimer = null;
+// Asked to sleep now, by hand: until the next touch.
+let sleepAsked = false;
+
+// The settings as they may be: switches, two times of day, and one to ten
+// minutes before the photographs come on.
+function restFrom(given) {
+  const time = (value, otherwise) => (/^([01]\d|2[0-3]):[0-5]\d$/.test(value) ? value : otherwise);
+  return {
+    sleep: { on: given?.sleep?.on === true, from: time(given?.sleep?.from, "22:00"), to: time(given?.sleep?.to, "06:30") },
+    saver: { on: given?.saver?.on === true, after: Math.min(10, Math.max(1, Math.round(Number(given?.saver?.after)) || 5)) },
+  };
+}
+
+function readRest() {
+  try {
+    return restFrom(JSON.parse(localStorage.getItem(REST_KEY)));
+  } catch {
+    return restFrom(null);
+  }
+}
+
+function keepRest(given) {
+  restSettings = restFrom(given);
+  try {
+    localStorage.setItem(REST_KEY, JSON.stringify(restSettings));
+  } catch {
+    // A browser that keeps nothing: the settings last until the page is closed.
+  }
+  checkRest();
+}
+
+function inSleepHours() {
+  if (!restSettings.sleep.on) return false;
+  const now = new Date().getHours() * 60 + new Date().getMinutes();
+  const [from, to] = [restSettings.sleep.from, restSettings.sleep.to].map((time) => Number(time.slice(0, 2)) * 60 + Number(time.slice(3)));
+  return from <= to ? from <= now && now < to : now >= from || now < to;
+}
+
+function nextRestPhoto() {
+  if (!restPhotos.length) return;
+  restPhoto.src = `/api/photos/${encodeURIComponent(restPhotos[restPhotoAt % restPhotos.length])}`;
+  restPhotoAt += 1;
+  restClock.textContent = `${restClockTime.format(new Date())}\n${restClockDate.format(new Date())}`;
+}
+
+function showRest(mode) {
+  if (restMode === mode) return;
+  restMode = mode;
+  rest.hidden = !mode;
+  rest.dataset.mode = mode ?? "";
+  clearInterval(restPhotoTimer);
+  if (mode === "photos") {
+    nextRestPhoto();
+    restPhotoTimer = setInterval(nextRestPhoto, PHOTO_MS);
+  }
+}
+
+function checkRest() {
+  const busy = talkButton.dataset.state !== "idle" || ringing.length > 0;
+  const idle = Date.now() - lastTouch;
+  if (busy) return showRest(null);
+  if (sleepAsked || (inSleepHours() && idle >= RESLEEP_MS)) return showRest("sleep");
+  if (restSettings.saver.on && restPhotos.length && idle >= restSettings.saver.after * 60 * 1000) return showRest("photos");
+  showRest(null);
+}
+
+async function findRestPhotos() {
+  try {
+    const found = (await (await fetch("/api/photos")).json()).photos;
+    if (Array.isArray(found)) restPhotos = found;
+  } catch {
+    // Out of reach of the server: keep the ones known.
+  }
+}
+
+// The touch that wakes the display does nothing else.
+rest.addEventListener("pointerdown", (event) => {
+  event.preventDefault();
+  event.stopPropagation();
+  sleepAsked = false;
+  lastTouch = Date.now();
+  checkRest();
+});
+
+findRestPhotos();
+setInterval(findRestPhotos, PHOTOS_CHECK_MS);
+setInterval(checkRest, REST_CHECK_MS);
+
 // ---- Dimming after dark ----
 //
 // The server says when it is dark where the display is, and how far to dim.
@@ -2217,6 +2338,8 @@ let liftTimer = null;
 
 function showDim() {
   const busy = talkButton.dataset.state !== "idle" || ringing.length > 0;
+  // Clank being spoken to, or an alarm, wakes a sleeping display as well.
+  if (busy && restMode) checkRest();
   const dimmed = dimTo > 0 && !busy && Date.now() >= liftedUntil;
   veil.hidden = !dimmed;
   veil.style.opacity = dimmed ? String(dimTo) : "";
