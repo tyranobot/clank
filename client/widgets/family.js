@@ -285,20 +285,31 @@
     every.value = String(now?.every ?? 1);
     every.inputMode = "numeric";
     const unit = picker(units, now?.unit ?? "week", () => (days.hidden = unit.value() !== "week"));
+    // The day of the week it falls on is the day it starts on, and follows
+    // that day as it is changed, until a person picks the days themselves.
+    let chosen = Boolean(now?.days);
     const ticked = new Set(now?.days ?? [start().getDay()]);
     const days = element("div", "fam-weekdays");
+    const show = () => {
+      if (!chosen) {
+        ticked.clear();
+        ticked.add(start().getDay());
+      }
+      [...days.children].forEach((day, index) => day.setAttribute("aria-pressed", String(ticked.has(index))));
+    };
     for (let index = 0; index < 7; index++) {
       const day = direct(element("button", "fam-weekday-pick", weekdayNarrow.format(new Date(2023, 0, 1 + index))));
       day.type = "button";
       day.setAttribute("aria-label", new Intl.DateTimeFormat([], { weekday: "long" }).format(new Date(2023, 0, 1 + index)));
-      day.setAttribute("aria-pressed", String(ticked.has(index)));
       day.addEventListener("click", () => {
+        chosen = true;
         if (ticked.has(index)) ticked.delete(index);
         else ticked.add(index);
-        day.setAttribute("aria-pressed", String(ticked.has(index)));
+        show();
       });
       days.append(day);
     }
+    show();
     days.hidden = unit.value() !== "week";
     const until = boxed("date", now?.until ?? isoDay(addDays(start(), 90)));
     until.node.hidden = !now?.until;
@@ -307,7 +318,10 @@
     wrap.append(how, days, line("Repeats until", switchOf(Boolean(now?.until), (on) => (until.node.hidden = !on), "Repeats until")), until.node);
     return {
       node: wrap,
+      // Called as the start changes or the fields come into view.
+      follow: show,
       value() {
+        show();
         const picked = unit.value();
         const repeat = { every: Math.min(99, Math.max(1, Math.round(Number(every.value)) || 1)), unit: picked };
         if (picked === "week") repeat.days = ticked.size ? [...ticked].sort() : [start().getDay()];
@@ -845,7 +859,11 @@
       const repeat = repeatFields(() => parseMoment(date.input.value || isoDay(first)));
       repeat.node.hidden = true;
       const canRepeat = !event && calendarOf()?.repeats;
-      const repeats = switchOf(false, (on) => (repeat.node.hidden = !on), "Repeats");
+      const repeats = switchOf(false, (on) => {
+        repeat.node.hidden = !on;
+        repeat.follow();
+      }, "Repeats");
+      date.input.addEventListener("input", () => repeat.follow());
       repeats.disabled = !canRepeat;
 
       const where = element("input", "text-input");

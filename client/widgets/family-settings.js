@@ -40,7 +40,7 @@
       .fs-times[hidden] { display: none; }
       .fs .button { align-self: flex-start; display: inline-flex; align-items: center; gap: 0.4rem; }
       .fs-section { margin-top: 0.6rem; color: var(--muted); font-size: 0.78rem; font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; }
-      .fs-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(19rem, 1fr)); gap: 0.5rem 2.4rem; align-content: start; height: 100%; overflow-y: auto; scrollbar-width: none; }
+      .fs-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.5rem 1.6rem; align-content: start; height: 100%; overflow-y: auto; scrollbar-width: none; }
       .fs-column { display: flex; flex-direction: column; gap: 0.2rem; min-width: 0; }
       .fs-column .fam-form .text-input { min-height: 2.6rem; }
     `,
