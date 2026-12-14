@@ -616,7 +616,7 @@
       const owner = fam.profile(fam.kept.calendarProfiles?.[source.name]) ?? fam.profiles[Math.min(index, fam.profiles.length - 1)];
       // Only the live Google calendar can be changed; an .ics feed is read-only.
       const editable = source.type === "calendar_bridge";
-      calendars.push({ name: source.name, label: source.label, editable, owner, repeats: result.value?.repeats === true });
+      calendars.push({ name: source.name, label: source.label, editable, owner, repeats: result.value?.repeats === true, single: result.value?.single === true });
       if (result.reason) return problems.push(`${source.label}: ${result.reason.message}`);
       for (const event of result.value.events ?? []) {
         const startsAt = parseMoment(event.start);
@@ -639,6 +639,8 @@
           calendar: source.label,
           source: source.name,
           editable,
+          // Whether one occurrence of it can be changed or deleted alone.
+          single: Boolean(event.recurring) && result.value.single === true,
           key,
           owner,
           who: who.length ? who : [owner],
@@ -756,24 +758,33 @@
           }, "Count down to it"))
         );
       }
-      const really = actionButton(event.recurring ? "Delete every one" : "Delete event", async () => {
-        really.disabled = true;
-        really.textContent = "Deleting…";
-        try {
-          await context.action(event.source, "delete", { id: event.id });
-          // What was kept about it here goes with it.
-          assign(state, event, []);
-          if (event.counting) count(state, event, false);
-          context.toast(`Deleted ${event.title}`);
-          close();
-          state.draw();
-        } catch (error) {
-          context.toast(error.message || "The calendar could not be reached");
-          really.disabled = false;
-          really.textContent = "Delete event";
-        }
-      }, "button danger");
-      sure.append(element("span", "muted grow", event.recurring ? "This repeats, and every one of them will go. Deleting events cannot be undone." : "Deleting events cannot be undone."), really, actionButton("Keep it", () => (sure.hidden = true)));
+      // `only`, for an event that repeats, is the one occurrence to delete.
+      const remover = (words, only) => {
+        const button = actionButton(words, async () => {
+          button.disabled = true;
+          button.textContent = "Deleting…";
+          try {
+            await context.action(event.source, "delete", only ? { id: event.id, only } : { id: event.id });
+            // What was kept about it here goes with the last of it.
+            if (!only) {
+              assign(state, event, []);
+              if (event.counting) count(state, event, false);
+            }
+            context.toast(`Deleted ${event.title}`);
+            close();
+            state.draw();
+          } catch (error) {
+            context.toast(error.message || "The calendar could not be reached");
+            button.disabled = false;
+            button.textContent = words;
+          }
+        }, "button danger");
+        return button;
+      };
+      const occurrence = event.all_day ? isoDay(event.firstDay) : event.startsAt.toISOString();
+      if (event.single) sure.append(element("span", "muted grow", "This repeats. Deleting events cannot be undone."), remover("This event", occurrence), remover("All events", null));
+      else sure.append(element("span", "muted grow", event.recurring ? "This repeats, and every one of them will go. Deleting events cannot be undone." : "Deleting events cannot be undone."), remover(event.recurring ? "Delete every one" : "Delete event", null));
+      sure.append(actionButton("Keep it", () => (sure.hidden = true)));
       const said = `"${event.title.slice(0, 120)}" (${whenText(event)})`;
       const buttons = element("div", "button-row");
       buttons.append(actionButton("Remind me", () => context.ask(`Set a reminder before ${said}. Ask me how long before.`)));
@@ -907,9 +918,16 @@
         if (writable.length > 1) form.append(field("Pick a Synced Calendar", target.node));
       }
       if (!locked) form.append(field("Where", where), field("Notes", notes));
-      if (event?.recurring && !locked) form.append(element("div", "muted", "This repeats. Every one of them will change."));
-      const doing = event ? ["Save", "Saving…"] : ["Save", "Adding…"];
-      const send = actionButton(doing[0], () => form.requestSubmit(), "button primary");
+      // One that repeats is changed alone or with all the others, as the
+      // person says; where the calendar cannot change one alone, all change.
+      const choosy = Boolean(event?.single) && !locked;
+      let onlyThis = choosy;
+      if (event?.recurring && !locked && !choosy) form.append(element("div", "muted", "This repeats. Every one of them will change."));
+      const doing = event ? [choosy ? "This event" : "Save", "Saving…"] : ["Save", "Adding…"];
+      const send = actionButton(doing[0], () => {
+        onlyThis = choosy;
+        form.requestSubmit();
+      }, "button primary");
 
       // What to send: an all-day event runs from the first day to the last,
       // the calendar's end date being the day after. A timed one ends at the
@@ -956,7 +974,8 @@
         send.disabled = true;
         send.textContent = doing[1];
         try {
-          const made = await context.action(calendar.name, event ? "update" : "create", event ? { id: event.id, ...wanted() } : wanted());
+          const one = onlyThis ? { only: event.all_day ? isoDay(event.firstDay) : event.startsAt.toISOString() } : {};
+          const made = await context.action(calendar.name, event ? "update" : "create", event ? { id: event.id, ...one, ...wanted() } : wanted());
           const key = event?.key ?? (made?.id ? `${calendar.name}:${made.id}` : null);
           if (key) assign(state, { key, owner: calendar.owner }, ids);
           context.toast(event ? `Changed ${name}` : `Added ${name}`);
@@ -970,6 +989,13 @@
       });
       const row = element("div", "button-row");
       row.append(send);
+      if (choosy) {
+        row.prepend(element("span", "muted", "This repeats. Change:"));
+        row.append(actionButton("All events", () => {
+          onlyThis = false;
+          form.requestSubmit();
+        }));
+      }
       content.append(form, row);
       if (!event) title.focus();
     };

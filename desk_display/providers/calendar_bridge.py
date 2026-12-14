@@ -7,8 +7,9 @@ Options: `url` (the bridge's address, normally "{calendar_bridge_url}"),
 `days_ahead`, `days_behind` (days before today to include, so a month on a
 wall calendar is whole) and `max_events`. The data has the same shape as an "ics" source, and each event
 also has the `id` the calendar knows it by and whether it is `recurring`.
-`repeats` says whether the script deployed can add events that repeat: one
-deployed before that was written cannot, and the form says so.
+`repeats` says whether the script deployed can add events that repeat, and
+`single` whether it can change or delete one occurrence of such an event
+alone: one deployed before those were written cannot, and the forms say so.
 
 A display can change the calendar too, through three actions, so that a tap on
 a form does it in a second without a conversation with Clank:
@@ -19,7 +20,9 @@ Times are ISO 8601 with an offset; an all-day event takes plain dates, its end
 not included. `repeat` is {every, unit, days, until}: every so many "day"s,
 "week"s, "month"s or "year"s; for weeks, the days of the week it falls on (0
 is Sunday); and the last day it may fall on, if it ends. Changing or deleting
-a repeating event does so to every one.
+a repeating event does so to every one, unless `only` names one occurrence by
+when it starts (the time, or the date of one that lasts all day), which is
+then changed or deleted alone.
 """
 
 import re
@@ -39,8 +42,10 @@ MAX_LOCATION_LENGTH = 300
 MAX_ID_LENGTH = 300
 MAX_REPEAT_EVERY = 99
 REPEAT_UNITS = ("day", "week", "month", "year")
-# The first version of the script that can add events that repeat.
+# The first version of the script that can add events that repeat, and the
+# first that can change or delete one occurrence alone.
 REPEATS_FROM_VERSION = 2
+SINGLE_FROM_VERSION = 3
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -90,6 +95,7 @@ async def fetch_events(source: Source, context: FetchContext, url: str) -> dict:
         "name": source.label,
         "events": events[:max_events],
         "repeats": isinstance(version, int) and version >= REPEATS_FROM_VERSION,
+        "single": isinstance(version, int) and version >= SINGLE_FROM_VERSION,
     }
 
 
@@ -163,6 +169,15 @@ def repeating(params: dict) -> dict | None:
     return repeat
 
 
+def only_one(params: dict) -> dict:
+    """The one occurrence a change is for, where one was named, as the bridge wants it."""
+    asked = params.get("only")
+    if asked is None:
+        return {}
+    text = str(asked)
+    return {"only": text if DAY.match(text) else moment(text, False)}
+
+
 def notes(params: dict) -> str:
     return str(params.get("description") or "").strip()[:MAX_DESCRIPTION_LENGTH]
 
@@ -207,11 +222,13 @@ async def update_event(source: Source, context: FetchContext, params: dict) -> d
     if params.get("description") is not None:
         request["description"] = notes(params)
     request.update(span(params, params.get("all_day") is True))
+    request.update(only_one(params))
     return await send(source, context, request)
 
 
 async def delete_event(source: Source, context: FetchContext, params: dict) -> dict:
-    return await send(source, context, {"action": "delete", "id": event_id(params)})
+    request = {"action": "delete", "id": event_id(params), **only_one(params)}
+    return await send(source, context, request)
 
 
 CALENDAR_BRIDGE_PROVIDER = Provider(

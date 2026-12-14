@@ -29,8 +29,8 @@
  */
 
 // What this script can do, told to the display with each list of events:
-// 2 added events that repeat.
-const VERSION = 2;
+// 2 added events that repeat; 3, changing or deleting one of them alone.
+const VERSION = 3;
 
 // Leave blank for your main calendar, or put another calendar's ID here.
 const CALENDAR_ID = "";
@@ -97,6 +97,24 @@ function findEvent(calendar, id) {
   return event;
 }
 
+// One occurrence of an event that repeats: the one that starts at `only`
+// (a time, or a plain date for one that lasts all day). What is done to it
+// is done to it alone, where the event found by its id stands for them all.
+function findOccurrence(calendar, id, only) {
+  const plain = /^\d{4}-\d{2}-\d{2}$/.test(only);
+  const from = plain ? parseDay(only) : new Date(new Date(only).getTime() - 60 * 1000);
+  const to = plain ? new Date(from.getTime() + 24 * 60 * 60 * 1000) : new Date(new Date(only).getTime() + 60 * 1000);
+  const found = calendar.getEvents(from, to).filter(function (event) {
+    return event.getId() === id && (plain ? event.isAllDayEvent() : Math.abs(event.getStartTime().getTime() - new Date(only).getTime()) < 60 * 1000);
+  });
+  if (!found.length) throw new Error("That occurrence of the event was not found.");
+  return found[0];
+}
+
+function eventFor(calendar, request) {
+  return request.only ? findOccurrence(calendar, request.id, request.only) : findEvent(calendar, request.id);
+}
+
 function handle(request) {
   const calendar = openCalendar();
   switch (request.action) {
@@ -135,7 +153,7 @@ function handle(request) {
     }
 
     case "update": {
-      const event = findEvent(calendar, request.id);
+      const event = eventFor(calendar, request);
       if (request.title != null) event.setTitle(request.title);
       if (request.location != null) event.setLocation(request.location);
       if (request.description != null) event.setDescription(request.description);
@@ -154,7 +172,7 @@ function handle(request) {
     }
 
     case "delete": {
-      const event = findEvent(calendar, request.id);
+      const event = eventFor(calendar, request);
       const removed = describe(event);
       event.deleteEvent();
       return removed;
