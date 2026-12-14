@@ -1,54 +1,71 @@
 {
   "title": "Calendar",
   "tabs": [
+    "Home",
     "Calendar",
-    "Chores",
+    "Tasks",
+    "Lists",
     "Meals",
-    "Lists"
+    "Rewards"
   ],
   "widgets": [
     {
       "id": "wall",
       "type": "family-calendar",
-      "x": 0,
-      "y": 0,
-      "w": 9,
-      "h": 8,
-      "portraitOrder": 1,
-      "portraitRows": 9,
-      "settings": {}
-    },
-    {
-      "id": "clock",
-      "type": "clock",
-      "x": 9,
-      "y": 0,
-      "w": 3,
-      "h": 2,
-      "portraitOrder": 0,
-      "settings": {}
-    },
-    {
-      "id": "today",
-      "type": "calendar",
-      "x": 9,
-      "y": 2,
-      "w": 3,
-      "h": 6,
-      "portraitOrder": 3,
-      "settings": {
-        "title": "Today and tomorrow",
-        "days": 2
-      }
-    },
-    {
-      "id": "chores",
-      "type": "chores",
-      "tab": "Chores",
+      "tab": "Calendar",
       "x": 0,
       "y": 0,
       "w": 12,
       "h": 8,
+      "portraitRows": 12,
+      "settings": {}
+    },
+    {
+      "id": "chores",
+      "type": "chores",
+      "tab": "Tasks",
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 8,
+      "portraitRows": 12,
+      "settings": {}
+    },
+    {
+      "id": "lists",
+      "type": "family-lists",
+      "tab": "Lists",
+      "x": 0,
+      "y": 0,
+      "w": 8,
+      "h": 8,
+      "portraitOrder": 0,
+      "portraitRows": 8,
+      "settings": {}
+    },
+    {
+      "id": "board",
+      "type": "sketch-board",
+      "tab": "Lists",
+      "x": 8,
+      "y": 0,
+      "w": 4,
+      "h": 5,
+      "portraitOrder": 1,
+      "portraitRows": 6,
+      "settings": {
+        "title": "Whiteboard"
+      }
+    },
+    {
+      "id": "timer",
+      "type": "timer",
+      "tab": "Lists",
+      "x": 8,
+      "y": 5,
+      "w": 4,
+      "h": 3,
+      "portraitOrder": 2,
       "settings": {}
     },
     {
@@ -57,45 +74,56 @@
       "tab": "Meals",
       "x": 0,
       "y": 0,
-      "w": 8,
+      "w": 12,
       "h": 8,
+      "portraitRows": 12,
       "settings": {}
     },
     {
-      "id": "groceries",
-      "type": "todo",
-      "tab": "Meals",
-      "x": 8,
-      "y": 0,
-      "w": 4,
-      "h": 8,
-      "settings": {
-        "title": "Groceries"
-      }
-    },
-    {
-      "id": "todo",
-      "type": "todo",
-      "tab": "Lists",
+      "id": "rewards",
+      "type": "family-rewards",
+      "tab": "Rewards",
       "x": 0,
       "y": 0,
-      "w": 6,
+      "w": 12,
       "h": 8,
+      "portraitRows": 10,
+      "settings": {}
+    },
+    {
+      "id": "home-calendar",
+      "type": "family-calendar",
+      "x": 0,
+      "y": 0,
+      "w": 7,
+      "h": 8,
+      "portraitOrder": 0,
+      "portraitRows": 9,
       "settings": {
-        "title": "To do"
+        "opens": "week"
       }
     },
     {
-      "id": "board",
-      "type": "sketch-board",
-      "tab": "Lists",
-      "x": 6,
+      "id": "home-tasks",
+      "type": "chores",
+      "x": 7,
       "y": 0,
-      "w": 6,
-      "h": 8,
-      "settings": {
-        "title": "Family board"
-      }
+      "w": 5,
+      "h": 4,
+      "portraitOrder": 1,
+      "portraitRows": 6,
+      "settings": {}
+    },
+    {
+      "id": "home-lists",
+      "type": "family-lists",
+      "x": 7,
+      "y": 4,
+      "w": 5,
+      "h": 4,
+      "portraitOrder": 2,
+      "portraitRows": 6,
+      "settings": {}
     }
   ]
 }

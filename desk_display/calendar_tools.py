@@ -101,7 +101,9 @@ def create_server(bridge: CalendarBridge) -> MCPServer:
     def list_events(start: str, end: str) -> list[dict]:
         """Events on the calendar between two moments, each with the id that
         update_event and delete_event need."""
-        return bridge.call("list", start=start, end=end)
+        listed = bridge.call("list", start=start, end=end)
+        # A script deployed lately says its version beside the events.
+        return listed["events"] if isinstance(listed, dict) else listed
 
     @server.tool()
     def create_event(

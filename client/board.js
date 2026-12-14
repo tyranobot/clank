@@ -245,6 +245,13 @@ setInterval(() => isOnScreen() && followMoment(), FOLLOW_EVERY_MS);
 //       here(type)            the id of a widget of that type on this
 //                             dashboard, or null: whether there is a map here
 //                             to show something on
+//       kept(type)            what the first widget of that type on this
+//                             dashboard keeps, as { settings, save(patch) },
+//                             or null: how several widgets share one thing
+//                             (a family's people, kept by its calendar, read
+//                             by its chores and meals). Read it inside
+//                             refresh(): the widget is drawn again whenever
+//                             that widget saves
 //       setTitle(text)        change the heading (unless the user set their own)
 //       sources(kind)         promise of the configured sources of that kind
 //       action(source, name, params)   run a source action on the server
@@ -663,9 +670,29 @@ setInterval(() => {
   for (const instance of instances.values()) if (instance.refreshed.size) markStale(instance);
 }, 30000);
 
+// Save a change to what a widget keeps, whoever asked: the widget itself or
+// another one here that shares it. Every other widget showing that reads what
+// this type keeps is drawn again, and so is the keeper when it was not the
+// one that asked.
+function keep(widget, patch, asker) {
+  widget.settings = { ...widget.settings, ...patch };
+  const shown = instances.get(widget.id);
+  if (shown) {
+    Object.assign(shown.settings ?? {}, patch);
+    shown.signature = signatureOf(widget);
+  }
+  scheduleSave();
+  for (const instance of instances.values()) {
+    if (instance === asker) continue;
+    if (instance !== shown && !instance.keepers.has(widget.type)) continue;
+    for (const entry of instance.tasks) entry.run();
+  }
+}
+
 function createContext(instance, definition) {
   const { body } = instance;
   const settings = settingsWithDefaults(definition, instance.widget);
+  instance.settings = settings;
   for (const [key, value] of Object.entries(settings)) {
     settings[key] = Array.isArray(value) ? value.map((item) => fillValues(item, instance)) : fillValues(value, instance);
   }
@@ -710,10 +737,15 @@ function createContext(instance, definition) {
       instance.intervals.push(setInterval(run, milliseconds));
     },
     save(patch) {
-      Object.assign(settings, patch);
-      instance.widget.settings = { ...instance.widget.settings, ...patch };
-      instance.signature = signatureOf(instance.widget);
-      scheduleSave();
+      keep(instance.widget, patch, instance);
+    },
+    kept(type) {
+      const widget = layout.widgets.find((other) => other.type === type);
+      const kind = widgetTypes.get(type);
+      if (!widget || !kind) return null;
+      const own = widget.id === instance.widget.id;
+      if (!own) instance.keepers.add(type);
+      return { settings: own ? settings : settingsWithDefaults(kind, widget), save: (patch) => keep(widget, patch, instance) };
     },
     detail: (title, build, options) => openDetail(instance, title, build, options),
     expand: (title, build) => openDetail(instance, title, build),
@@ -793,6 +825,8 @@ function mount(widget) {
     // filled with.
     topics: new Set(),
     fills: new Set(),
+    // The types of widget here whose kept things this one reads.
+    keepers: new Set(),
     signature: signatureOf(widget),
     // What the kit remembers between drawings: rolling numbers, charts.
     kit: widgetKit(node),

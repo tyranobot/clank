@@ -7,14 +7,19 @@ Options: `url` (the bridge's address, normally "{calendar_bridge_url}"),
 `days_ahead`, `days_behind` (days before today to include, so a month on a
 wall calendar is whole) and `max_events`. The data has the same shape as an "ics" source, and each event
 also has the `id` the calendar knows it by and whether it is `recurring`.
+`repeats` says whether the script deployed can add events that repeat: one
+deployed before that was written cannot, and the form says so.
 
 A display can change the calendar too, through three actions, so that a tap on
 a form does it in a second without a conversation with Clank:
-  create  {title, start, end, all_day, location}
-  update  {id, ...whatever of title, start, end, location should change}
+  create  {title, start, end, all_day, location, description, repeat}
+  update  {id, ...whatever of title, start, end, location, description should change}
   delete  {id}
 Times are ISO 8601 with an offset; an all-day event takes plain dates, its end
-not included. Changing or deleting a repeating event does so to every one.
+not included. `repeat` is {every, unit, days, until}: every so many "day"s,
+"week"s, "month"s or "year"s; for weeks, the days of the week it falls on (0
+is Sunday); and the last day it may fall on, if it ends. Changing or deleting
+a repeating event does so to every one.
 """
 
 import re
@@ -32,6 +37,10 @@ MAX_DESCRIPTION_LENGTH = 2000
 MAX_TITLE_LENGTH = 200
 MAX_LOCATION_LENGTH = 300
 MAX_ID_LENGTH = 300
+MAX_REPEAT_EVERY = 99
+REPEAT_UNITS = ("day", "week", "month", "year")
+# The first version of the script that can add events that repeat.
+REPEATS_FROM_VERSION = 2
 DAY = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 
 
@@ -68,12 +77,20 @@ async def fetch_events(source: Source, context: FetchContext, url: str) -> dict:
     body = response.json()
     if not body.get("ok"):
         raise SourceError(str(body.get("error", "The calendar refused the request.")))
+    # A script deployed before it told its version answers with the bare list.
+    result = body["result"]
+    listed = result if isinstance(result, list) else result.get("events", [])
+    version = 1 if isinstance(result, list) else result.get("version", 1)
     events = sorted(
-        (describe(event) for event in body["result"]),
+        (describe(event) for event in listed),
         key=lambda event: (event["sort_key"], event["title"]),
     )
     max_events = source.options.get("max_events", DEFAULT_MAX_EVENTS)
-    return {"name": source.label, "events": events[:max_events]}
+    return {
+        "name": source.label,
+        "events": events[:max_events],
+        "repeats": isinstance(version, int) and version >= REPEATS_FROM_VERSION,
+    }
 
 
 async def send(source: Source, context: FetchContext, request: dict) -> dict:
@@ -120,6 +137,36 @@ def span(params: dict, all_day: bool) -> dict:
     return found
 
 
+def repeating(params: dict) -> dict | None:
+    """How a new event repeats, checked, or None when it does not."""
+    asked = params.get("repeat")
+    if asked is None:
+        return None
+    if not isinstance(asked, dict) or asked.get("unit") not in REPEAT_UNITS:
+        raise SourceError("An event repeats by the day, week, month or year.")
+    every = asked.get("every", 1)
+    if not isinstance(every, int) or isinstance(every, bool) or not 1 <= every <= MAX_REPEAT_EVERY:
+        raise SourceError("How often it repeats is a whole number from 1 to 99.")
+    repeat: dict = {"every": every, "unit": asked["unit"]}
+    days = asked.get("days")
+    if asked["unit"] == "week" and days is not None:
+        if not isinstance(days, list) or not all(
+            isinstance(day, int) and not isinstance(day, bool) and 0 <= day <= 6 for day in days
+        ):
+            raise SourceError("Days of the week are numbers from 0 (Sunday) to 6.")
+        repeat["days"] = sorted(set(days))
+    until = asked.get("until")
+    if until is not None:
+        if not isinstance(until, str) or not DAY.match(until):
+            raise SourceError("The last day it repeats on is a date like 2026-11-24.")
+        repeat["until"] = until
+    return repeat
+
+
+def notes(params: dict) -> str:
+    return str(params.get("description") or "").strip()[:MAX_DESCRIPTION_LENGTH]
+
+
 def event_id(params: dict) -> str:
     wanted = params.get("id")
     if not isinstance(wanted, str) or not wanted or len(wanted) > MAX_ID_LENGTH:
@@ -136,7 +183,16 @@ async def create_event(source: Source, context: FetchContext, params: dict) -> d
     if "start" not in times or (not all_day and "end" not in times):
         raise SourceError("An event needs a start, and an end unless it lasts all day.")
     location = str(params.get("location") or "").strip()[:MAX_LOCATION_LENGTH]
-    request = {"action": "create", "title": title, "all_day": all_day, "location": location}
+    request = {
+        "action": "create",
+        "title": title,
+        "all_day": all_day,
+        "location": location,
+        "description": notes(params),
+    }
+    repeat = repeating(params)
+    if repeat:
+        request["repeat"] = repeat
     return await send(source, context, {**request, **times})
 
 
@@ -148,6 +204,8 @@ async def update_event(source: Source, context: FetchContext, params: dict) -> d
             raise SourceError("An event needs a name.")
     if params.get("location") is not None:
         request["location"] = str(params["location"]).strip()[:MAX_LOCATION_LENGTH]
+    if params.get("description") is not None:
+        request["description"] = notes(params)
     request.update(span(params, params.get("all_day") is True))
     return await send(source, context, request)
 

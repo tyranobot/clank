@@ -153,6 +153,15 @@ The Garmin dashboard reads what the watch has recorded through Garmin's Personal
 
 Things to know. Garmin sends an email about a week before a key runs out; when it has, every Garmin tile says "Garmin did not accept the key", and the cure is a new key in the same place. The watch sends what it has recorded only when it syncs with the phone, so a tile can be as old as the last sync: the full-screen views say when that was. The day so far is asked for every ten minutes, activities every fifteen and the past year every hour, and only while a display is showing them; Garmin publishes no limit on how often it may be asked, and "Garmin says it has been asked too often" on a tile means one was met: raise `refresh_seconds` on the `garmin_*` sources in `config.toml`. An account kept on Garmin's servers in China needs `china = true` on each of those sources. What is fetched is held in memory and in the snapshots under `.cache/state/`, like every source, and nowhere else. "Garmin is not answering just now" is Garmin's own servers being busy; it is tried again within a minute. The key is exchanged for a token that lasts a day, kept in `.cache/garmin-token.json`: asking for many tokens in a few minutes makes Garmin's sign-in stop answering for a while, which is why it is kept.
 
+## The family calendar
+
+The Calendar dashboard works the way a kitchen touch calendar does, and `docs/decisions.md` says where it differs from one. What a person needs to know to run it:
+
+- **Profiles** are made the first time it is shown: one for each person the old chore chart named, or one called Family, and a label for each calendar that is only read (the holidays). Add, rename, recolor and remove them from Filter on any of its tabs. Whose each calendar is, is at the bottom of the calendar's own Filter; an event can be given to other people from its pencil.
+- **Its settings** (days in the Schedule view, the week's first day, the 24-hour clock, color-coding, countdowns, dimming what is past, shading weekends) are the calendar widget's, on the Calendar tab: hold the dashboard to edit it, then the widget's settings button.
+- **Events that repeat** need the calendar script that can make them. One deployed before 13 December 2026 cannot, and the form's Repeats switch says so. To bring it up to date, open the project at script.google.com, replace what is in the editor with the whole of `tools/google-calendar-bridge.gs`, then Deploy > Manage deployments, the pencil, Version: "New version", Deploy. The address stays the same, and nothing here needs changing; the switch works once the calendar has next been read.
+- **Lists said aloud** ("add milk to my shopping list") go to Google Tasks, which the Lists tab shows beside its own lists when `tasks_bridge_url` is set. Its own lists (the Grocery List the meal plan fills, sections, colors) are kept on the display and are not in Google.
+
 ## Following parcels
 
 The Deliveries dashboard works out what is on its way from order and shipping emails, through the mail bridge (`tools/google-mail-bridge.gs`, its second version or later: the one that can show a whole email). Nothing new is deployed for it.
