@@ -2312,8 +2312,10 @@ async function findRestPhotos() {
   }
 }
 
-// The touch that wakes the display does nothing else.
-rest.addEventListener("pointerdown", (event) => {
+// The touch that wakes the display does nothing else: the dark screen stays
+// under the finger until it lifts, so the tap cannot fall through to
+// whatever is behind it.
+rest.addEventListener("click", (event) => {
   event.preventDefault();
   event.stopPropagation();
   sleepAsked = false;

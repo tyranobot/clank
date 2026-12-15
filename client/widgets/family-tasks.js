@@ -560,20 +560,13 @@
           const all = column(store, profile.id, state.day, today);
           const { done, total } = tally(all);
           const card = element("div", "tk-col");
-          const head = direct(element("button", "tk-col-head"));
-          head.type = "button";
+          const head = direct(element("div", "tk-col-head"));
           head.append(ring(profile, done, total), element("span", "tk-name", profile.name), element("span", "tk-count", total ? `${done}/${total}` : ""));
           if (store.stars[profile.id]) {
             const stars = element("span", "tk-stars");
             stars.append(icon("star"), String(store.stars[profile.id]));
             head.append(stars);
           }
-          head.addEventListener("click", () => {
-            state.who = profile.id;
-            state.view = "week";
-            save({ view: "week" });
-            draw();
-          });
           const rows = sections(visible(all), shown, canMark);
           card.dataset.profile = profile.id;
           // A column, held by its name and dragged, changes places with the
@@ -706,8 +699,12 @@
         add.prepend(icon("plus"));
         todayButton.classList.add("fam-today");
         bar.append(todayButton, filter, views.node, add);
+        // A tile that shares the screen is today's tasks, whatever view the
+        // whole tab was left in: it has no room for a week, nor for the
+        // button that would bring the day back.
+        const tile = body.clientWidth < 46 * parseFloat(getComputedStyle(document.documentElement).fontSize);
         const view = element("div", "tk-view");
-        view.append(state.view === "week" ? weekView(today) : dayView(today));
+        view.append(state.view === "week" && !tile ? weekView(today) : dayView(today));
         if (!store.tasks.length) view.prepend(element("p", "muted", "No tasks yet. Add a chore (done any time) or a routine (every day, at its time of day)."));
         wrap.append(bar, view);
         body.replaceChildren(wrap);
@@ -750,7 +747,9 @@
       .tk-columns { flex: 1; display: flex; align-items: flex-start; gap: 0.6rem; min-height: 0; overflow: auto; overscroll-behavior-x: contain; scrollbar-width: none; }
       .tk-col { flex: 1 0 13rem; display: flex; flex-direction: column; gap: 0.3rem; min-width: 0; max-width: 24rem; padding: 0.6rem; border: 1px solid var(--line); border-radius: 0.9rem; background: var(--bg); }
       .tk-col.today { border-color: var(--peach); }
-      .tk-col-head { display: flex; align-items: center; gap: 0.5rem; min-height: 2.2rem; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+      .tk-col-head { display: flex; align-items: center; gap: 0.5rem; min-height: 2.2rem; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: left; }
+      .tk-columns .tk-col-head { cursor: grab; }
+      .tk-week-grid .tk-col-head { cursor: pointer; }
       .tk-col-head .fam-ring { width: 2.1rem; height: 2.1rem; }
       .tk-col-head .fam-ring-middle { width: 1.6rem; height: 1.6rem; font-size: 0.85rem; background: var(--bg); }
       .tk-name { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 1.05rem; font-weight: 600; }

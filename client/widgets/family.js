@@ -501,8 +501,8 @@
   // `end(x, y, dropped)` when it lifts (`dropped` is false if the drag was
   // broken off). A finger that moves before the half second is scrolling,
   // and nothing happens; the lift after a drag is not a tap.
-  const HOLD_MS = 450;
-  const HOLD_SLOP_PX = 10;
+  const HOLD_MS = 400;
+  const HOLD_SLOP_PX = 14;
   function holdDrag(node, handlers) {
     let timer = null;
     let from = null;
@@ -520,6 +520,7 @@
       document.removeEventListener("pointerup", finish, true);
       document.removeEventListener("pointercancel", finish, true);
       active = false;
+      letGo();
       handlers.end?.(event.clientX, event.clientY, event.type === "pointerup");
       const swallow = (click) => {
         click.stopPropagation();
@@ -534,6 +535,15 @@
       timer = setTimeout(() => {
         timer = null;
         active = true;
+        // The board's own long hold, which opens its edit mode, is not
+        // meant by a hold that has picked something up; and where the
+        // device can, a short buzz says the thing has come away.
+        window.cancelHold?.();
+        try {
+          navigator.vibrate?.(15);
+        } catch {
+          // No buzzer, or not allowed one: the outline says it instead.
+        }
         document.addEventListener("pointermove", moved, true);
         document.addEventListener("pointerup", finish, true);
         document.addEventListener("pointercancel", finish, true);
@@ -542,6 +552,8 @@
     });
     node.addEventListener("pointermove", (event) => {
       if (!active && from && Math.hypot(event.clientX - from.x, event.clientY - from.y) > HOLD_SLOP_PX) letGo();
+      // A finger still down keeps the board's long hold from counting too.
+      if (active) window.cancelHold?.();
     });
     node.addEventListener("pointerup", () => !active && letGo());
     node.addEventListener("pointercancel", () => !active && letGo());
