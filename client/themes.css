@@ -382,7 +382,7 @@
 :root[data-theme="hardware"] #talk {
   background: var(--key-hot);
   box-shadow: 0 3px 0 var(--key-hot-edge), 0 6px 10px rgb(0 0 0 / 0.2);
-  color: var(--crust);
+  color: var(--text);
 }
 
 :root[data-theme="hardware"] :is(#voice, #ears, #over)[aria-pressed="false"] {
