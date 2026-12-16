@@ -181,7 +181,7 @@
     /* The words under the number sit in the dial's opening at the bottom,
        clear of the ring, where there is room for two lines of them; inside
        the ring there was not, once the text was drawn larger. */
-    .house-dial-word { position: absolute; left: 50%; top: calc(50% + 29cqmin); transform: translateX(-50%); width: max-content; max-width: 44cqmin; color: var(--muted); font-size: max(0.7rem, 4.6cqmin); line-height: 1.2; text-align: center; }
+    .house-dial-word { position: absolute; left: 50%; top: calc(50% + 31cqmin); transform: translateX(-50%); width: max-content; max-width: 62cqmin; color: var(--muted); font-size: max(0.7rem, 4.6cqmin); line-height: 1.2; text-align: center; }
     .house-state { display: inline-flex; align-items: center; gap: 0.4em; font-size: max(0.9rem, 7.5cqmin); font-weight: 600; }
     .house-state .icon { width: 1.1em; height: 1.1em; }
     .house-state.heating { color: var(--peach); }
