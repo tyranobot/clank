@@ -228,7 +228,7 @@ body {
   border-radius: 999px;
   background: var(--surface);
   color: var(--text);
-  font: 600 15px "Inter", system-ui, sans-serif;
+  font: 600 15px var(--font);
   white-space: nowrap;
   pointer-events: none;
 }
@@ -289,7 +289,7 @@ body {
   border-radius: 999px;
   background: var(--surface);
   color: var(--muted);
-  font: 600 14px "Inter", system-ui, sans-serif;
+  font: 600 14px var(--font);
   pointer-events: auto;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -396,7 +396,7 @@ body {
 }
 
 .group-card-name {
-  font: 600 24px "Inter", system-ui, sans-serif;
+  font: 600 24px var(--font);
 }
 
 .group-card[aria-current="true"] .group-card-name {
@@ -405,7 +405,7 @@ body {
 
 .group-card-count {
   color: var(--muted);
-  font: 500 15px "Inter", system-ui, sans-serif;
+  font: 500 15px var(--font);
 }
 
 .group-card-list {
@@ -419,7 +419,7 @@ body {
   border-radius: 999px;
   background: var(--overlay);
   color: var(--text);
-  font: 500 13px "Inter", system-ui, sans-serif;
+  font: 500 13px var(--font);
 }
 
 .group-card-item.here {
@@ -508,7 +508,7 @@ body {
 
 .group-hint {
   color: var(--muted);
-  font: 500 14px "Inter", system-ui, sans-serif;
+  font: 500 14px var(--font);
 }
 
 .group-bar .group-hint {
@@ -523,7 +523,7 @@ body {
   border-radius: 999px;
   background: var(--surface);
   color: var(--text);
-  font: 600 15px "Inter", system-ui, sans-serif;
+  font: 600 15px var(--font);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -542,6 +542,200 @@ body {
   font-size: 13px;
 }
 
+/* Picking the look the displays wear: one card for each, a small picture of
+   it over its name. The picture is marked with the look's name, so the
+   palette and themes.css give it that look's colours and lettering while
+   the page round it wears another. */
+#group-sheet.theming {
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+}
+
+.theme-card {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border: 2px solid var(--line);
+  border-radius: 22px;
+  background: var(--surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  transition: transform 0.12s ease;
+}
+
+.theme-card:active {
+  transform: scale(0.97);
+}
+
+.theme-card[aria-current="true"] {
+  border-color: var(--accent);
+}
+
+.theme-name {
+  font: 600 20px var(--font);
+}
+
+.theme-card[aria-current="true"] .theme-name {
+  color: var(--accent);
+}
+
+.theme-swatch {
+  display: grid;
+  grid-template-columns: 5fr 6fr;
+  grid-template-rows: 1fr auto;
+  gap: 8px;
+  height: 132px;
+  box-sizing: border-box;
+  padding: 10px;
+  border-radius: 12px;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+}
+
+.theme-tile {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface);
+}
+
+.theme-number {
+  font: 300 40px/1 var(--figure-font);
+  text-align: center;
+}
+
+.theme-title {
+  width: 46%;
+  height: 6px;
+  background: var(--accent);
+}
+
+.theme-line {
+  height: 4px;
+  background: var(--muted);
+  opacity: 0.6;
+}
+
+.theme-line:last-child {
+  width: 70%;
+}
+
+.theme-strip {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.theme-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--overlay);
+}
+
+.theme-dot.on {
+  width: 16px;
+  border-radius: 3px;
+  background: var(--accent);
+}
+
+.theme-talk {
+  width: 16px;
+  height: 16px;
+  margin-left: auto;
+  border: 1px solid var(--accent);
+  border-radius: 50%;
+  background: var(--surface);
+}
+
+/* Each picture's own shapes. */
+.theme-swatch[data-theme="tonal"] .theme-tile {
+  border: 0;
+  border-radius: 18px;
+}
+
+.theme-swatch[data-theme="tonal"] .theme-tile-tall {
+  background: var(--lime);
+  color: var(--on-lime);
+}
+
+.theme-swatch[data-theme="tonal"] .theme-number {
+  font-weight: 600;
+}
+
+.theme-swatch[data-theme="tonal"] .theme-talk {
+  border: 0;
+  background: var(--accent);
+}
+
+.theme-swatch[data-theme="hardware"] .theme-tile {
+  border: 3px solid var(--bezel);
+  border-radius: 8px;
+}
+
+.theme-swatch[data-theme="hardware"] .theme-number {
+  font-weight: 900;
+}
+
+.theme-swatch[data-theme="hardware"] .theme-dot {
+  background: var(--key-edge);
+}
+
+.theme-swatch[data-theme="hardware"] .theme-dot.on,
+.theme-swatch[data-theme="hardware"] .theme-talk {
+  border: 0;
+  background: var(--key-hot);
+}
+
+.theme-swatch[data-theme="glance"] .theme-tile {
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+}
+
+.theme-swatch[data-theme="glance"] .theme-number {
+  font-weight: 200;
+}
+
+.theme-swatch[data-theme="glance"] .theme-title {
+  background: var(--muted);
+}
+
+.theme-swatch[data-theme="glance"] .theme-talk {
+  border-color: var(--muted);
+  background: none;
+}
+
+.theme-swatch[data-theme="pixel"] .theme-tile {
+  border: 3px solid var(--crust);
+  box-shadow: 3px 3px 0 var(--crust);
+}
+
+.theme-swatch[data-theme="pixel"] .theme-tile-tall {
+  background: var(--yellow);
+  color: var(--crust);
+}
+
+.theme-swatch[data-theme="pixel"] .theme-number {
+  font-weight: 700;
+}
+
+.theme-swatch[data-theme="pixel"] .theme-talk {
+  border: 2px solid var(--crust);
+  background: var(--green);
+}
+
 /* Groups locked with a PIN (see "Groups locked with a PIN" in client.js). */
 .group-pin {
   padding: 5px 12px;
@@ -549,7 +743,7 @@ body {
   border-radius: 999px;
   background: var(--surface);
   color: var(--accent);
-  font: 600 13px "Inter", system-ui, sans-serif;
+  font: 600 13px var(--font);
   cursor: pointer;
 }
 
@@ -576,7 +770,7 @@ body {
   border-radius: 22px;
   background: var(--surface);
   color: var(--text);
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: var(--font);
 }
 
 .pin-title {
@@ -619,7 +813,7 @@ body {
   border-radius: 16px;
   background: var(--overlay);
   color: var(--text);
-  font: 500 24px "Inter", system-ui, sans-serif;
+  font: 500 24px var(--font);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -668,7 +862,7 @@ body {
   border-radius: 999px;
   background: var(--accent);
   color: var(--on-accent);
-  font: 600 15px "Inter", system-ui, sans-serif;
+  font: 600 15px var(--font);
   box-shadow: 0 8px 24px color-mix(in srgb, var(--crust) 60%, transparent);
   pointer-events: none;
 }
@@ -687,7 +881,7 @@ body {
 
 .group-tick-title {
   margin-right: 6px;
-  font: 600 16px "Inter", system-ui, sans-serif;
+  font: 600 16px var(--font);
 }
 
 .group-tick-option {
@@ -696,7 +890,7 @@ body {
   border-radius: 999px;
   background: none;
   color: var(--muted);
-  font: 600 15px "Inter", system-ui, sans-serif;
+  font: 600 15px var(--font);
   cursor: pointer;
 }
 
@@ -733,7 +927,7 @@ body {
 }
 
 .group-arrange-title {
-  font: 600 22px "Inter", system-ui, sans-serif;
+  font: 600 22px var(--font);
 }
 
 .group-edit-groups {
@@ -753,7 +947,7 @@ body {
   border-radius: 999px;
   background: var(--overlay);
   color: var(--text);
-  font: 600 15px "Inter", system-ui, sans-serif;
+  font: 600 15px var(--font);
 }
 
 .group-rows {
@@ -771,7 +965,7 @@ body {
 .group-row-name {
   flex: 0 0 170px;
   color: var(--text);
-  font: 600 17px "Inter", system-ui, sans-serif;
+  font: 600 17px var(--font);
 }
 
 .group-row-options {
@@ -787,7 +981,7 @@ body {
   border-radius: 999px;
   background: none;
   color: var(--muted) !important;
-  font: 600 15px "Inter", system-ui, sans-serif;
+  font: 600 15px var(--font);
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
 }
@@ -819,7 +1013,7 @@ body {
   border-radius: 12px;
   background: var(--bg);
   color: var(--text);
-  font: 500 16px "Inter", system-ui, sans-serif;
+  font: 500 16px var(--font);
 }
 
 /* An alert: a line across the top, over whatever is showing, dimmed or not. */
@@ -860,14 +1054,14 @@ body {
 
 #alert-where {
   color: var(--peach);
-  font: 600 12px "Inter", system-ui, sans-serif;
+  font: 600 12px var(--font);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
 
 #alert-text {
   overflow: hidden;
-  font: 500 16px/1.3 "Inter", system-ui, sans-serif;
+  font: 500 16px/1.3 var(--font);
   overflow-wrap: anywhere;
 }
 
@@ -921,14 +1115,14 @@ body {
 
 #outside-name {
   overflow: hidden;
-  font: 600 18px/1.3 "Inter", system-ui, sans-serif;
+  font: 600 18px/1.3 var(--font);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 #outside-hint {
   color: var(--accent);
-  font: 600 12px "Inter", system-ui, sans-serif;
+  font: 600 12px var(--font);
   letter-spacing: 0.04em;
   text-transform: uppercase;
 }
@@ -968,7 +1162,7 @@ body {
   border-radius: 999px;
   background: color-mix(in srgb, var(--peach) 18%, transparent);
   color: var(--accent);
-  font: 500 13px "Inter", system-ui, sans-serif;
+  font: 500 13px var(--font);
 }
 
 /* Tap to talk */
@@ -1084,7 +1278,7 @@ body {
   border-radius: 999px;
   background: var(--surface);
   color: var(--text);
-  font: 500 13px "Inter", system-ui, sans-serif;
+  font: 500 13px var(--font);
   font-variant-numeric: tabular-nums;
   pointer-events: auto;
   cursor: pointer;
@@ -1258,7 +1452,7 @@ body {
   background: color-mix(in srgb, var(--base) 88%, transparent);
   color: var(--text);
   text-align: center;
-  font-family: "Inter", system-ui, sans-serif;
+  font-family: var(--font);
   pointer-events: auto;
 }
 
@@ -1372,7 +1566,7 @@ body {
   background: var(--mantle);
   box-shadow: 0 -18px 50px color-mix(in srgb, var(--crust) 70%, transparent);
   color: var(--text);
-  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font);
   transition: opacity 0.4s ease, transform 0.4s ease;
   animation: answer-in 0.32s cubic-bezier(0.2, 0.8, 0.2, 1);
 }
@@ -1587,7 +1781,7 @@ body {
   border-radius: 999px;
   background: color-mix(in srgb, var(--red) 18%, var(--base));
   color: var(--red);
-  font: 600 13px "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 600 13px var(--font);
   pointer-events: auto;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
@@ -1610,7 +1804,7 @@ body {
   border-radius: 999px;
   background: color-mix(in srgb, var(--peach) 18%, var(--base));
   color: var(--peach);
-  font: 600 13px "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font: 600 13px var(--font);
   pointer-events: auto;
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;

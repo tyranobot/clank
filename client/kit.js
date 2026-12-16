@@ -742,7 +742,10 @@ function widgetKit(tile) {
       held.Plot = Plot;
       const muted = paletteColour("muted");
       const grid = { stroke: paletteColour("line"), width: 1 };
-      const axis = { stroke: muted, grid, ticks: { show: false }, font: "12px Inter, system-ui, sans-serif" };
+      // The numbers along a chart's edges are drawn on a canvas, which takes
+      // its face by name: the one the look in force sets everything in.
+      const face = getComputedStyle(document.documentElement).getPropertyValue("--font").trim() || "Inter, system-ui, sans-serif";
+      const axis = { stroke: muted, grid, ticks: { show: false }, font: `12px ${face}` };
       const timeAxis = {
         ...axis,
         size: 50,

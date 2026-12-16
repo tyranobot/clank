@@ -153,6 +153,10 @@ The Garmin dashboard reads what the watch has recorded through Garmin's Personal
 
 Things to know. Garmin sends an email about a week before a key runs out; when it has, every Garmin tile says "Garmin did not accept the key", and the cure is a new key in the same place. The watch sends what it has recorded only when it syncs with the phone, so a tile can be as old as the last sync: the full-screen views say when that was. The day so far is asked for every ten minutes, activities every fifteen and the past year every hour, and only while a display is showing them; Garmin publishes no limit on how often it may be asked, and "Garmin says it has been asked too often" on a tile means one was met: raise `refresh_seconds` on the `garmin_*` sources in `config.toml`. An account kept on Garmin's servers in China needs `china = true` on each of those sources. What is fetched is held in memory and in the snapshots under `.cache/state/`, like every source, and nowhere else. "Garmin is not answering just now" is Garmin's own servers being busy; it is tried again within a minute. The key is exchanged for a token that lasts a day, kept in `.cache/garmin-token.json`: asking for many tokens in a few minutes makes Garmin's sign-in stop answering for a while, which is why it is kept.
 
+## The look of the display
+
+Tap the groups button in the left corner of the strip, then Theme, then a look. Every display changes within a second or two and keeps the look across restarts. The name is in `dashboards/.theme.json`; deleting that file puts every display back in Classic at its next load, and so does `curl -X PUT -H 'Content-Type: application/json' -d '{"theme": "classic"}' http://127.0.0.1:8765/api/theme`.
+
 ## The family calendar
 
 The Calendar dashboard works the way a kitchen touch calendar does, and `docs/decisions.md` says where it differs from one. What a person needs to know to run it:

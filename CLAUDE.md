@@ -47,7 +47,8 @@ Development sessions also have project skills in `.claude/skills/`: `clank-servi
 
 **Style.**
 
-- Colours come only from `client/palette.css`: palette names (`var(--mauve)`) or roles (`var(--accent)`, `var(--surface)`, `var(--muted)`, `var(--text)`, `var(--line)`). Never a literal colour; the four flavours depend on it.
+- Colours come only from `client/palette.css`: palette names (`var(--mauve)`) or roles (`var(--accent)`, `var(--surface)`, `var(--muted)`, `var(--text)`, `var(--line)`). Never a literal colour; the four flavours and the five looks depend on it.
+- Every display wears one of five looks (Classic, Tonal, Hardware, Glance, Pixel), picked under Theme in the display's overview and kept by the server. A look's colours are in `palette.css` and its shapes and type in `client/themes.css`; nothing is written per look in a widget. So a widget never names a typeface (`var(--font)` is the face), and its one large number has a class ending in `-figure`. The playbook says how to check a widget in each look.
 - Words a person reads on a display, and what Clank says, are spelled the American way (color, center, canceled). Names in code (`colour`, `paletteColour`) stay as they are.
 - No emoji anywhere in the interface. Widgets are built from the kit (`client/kit.js`): rolling numbers, sparklines, charts, maps, Lucide icons, a glow for events. A graph a finger can read (the kit's `chart()`) is always preferred to one that only shows. The playbook says when to use what.
 - The display loads no code from another site. Libraries and fonts live in `client/vendor/`, with their licences. What cannot be kept here (map tiles, a team's badge, a story's picture) is fetched as data to show, by the display or, where it cannot, by the server for it.
@@ -113,8 +114,8 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `client/index.html`, `client.js`, `client.css` | The shell: frames, dock, talk button, voice and hearing on and off, hands-free, conversation panel, alarm screen |
 | `client/board.html`, `board.js`, `board.css` | The widget board: grid, edit mode, settings forms |
 | `client/widgets/*.js` | Widget types, loaded automatically |
-| `client/dashboard.js`, `dashboard.css`, `palette.css`, `type.css` | Shared helpers, base styles, every colour, the typeface |
-| `client/kit.js`, `client/vendor/` | The kit every widget builds from, and the libraries behind it (NumberFlow, uPlot, MapLibre, Lucide, Inter) |
+| `client/dashboard.js`, `dashboard.css`, `palette.css`, `type.css`, `themes.css` | Shared helpers, base styles, every colour, the typefaces, and the looks a display can wear |
+| `client/kit.js`, `client/vendor/` | The kit every widget builds from, and the libraries and typefaces behind it (NumberFlow, uPlot, MapLibre, Lucide, Inter, and the looks' Outfit, Doto, Geist Mono, Pixelify Sans and Silkscreen) |
 | `dashboards/*.json`, `*.html` | Layouts on a 12 x 8 grid, and free-form pages |
 | `dashboards/*.local.json` | Not tracked: what each layout's widgets keep, and what a person has put in them |
 | `models/hey-clank.onnx` | The wake phrase model |

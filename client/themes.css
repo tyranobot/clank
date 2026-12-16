@@ -1,0 +1,640 @@
+/* The looks a display can wear, beside the first ("classic", which is every
+   other stylesheet as it stands and needs nothing here). A look is named on
+   <html> as data-theme, written there by the server (see theme_for in
+   server.py), and picked in the display's overview. Each look has two parts:
+   its colours, in palette.css under the usual names and roles, and its
+   shapes and type, here.
+
+   A look dresses what every dashboard shares: the tile, its title, rows,
+   buttons, tabs, sheets, and the shell's strip of buttons. What a widget
+   draws inside its tile follows through the colours and through --font.
+   Widgets are not written per look. The one thing asked of them is that
+   their one large number has a class ending in "-figure" (or is named in
+   FIGURES below), so a look can set it in a face of its own. */
+
+/* ---- Faces ---- */
+
+:root[data-theme="tonal"],
+[data-theme="tonal"] {
+  --font: "Outfit", "Inter", system-ui, sans-serif;
+  --figure-font: var(--font);
+  --label-font: var(--font);
+}
+
+:root[data-theme="hardware"],
+[data-theme="hardware"] {
+  --figure-font: "Dot Digits", "Geist Mono", ui-monospace, monospace;
+  --label-font: "Geist Mono", ui-monospace, monospace;
+}
+
+:root[data-theme="glance"],
+[data-theme="glance"] {
+  --font: "Inter", system-ui, sans-serif;
+  --figure-font: var(--font);
+  --label-font: var(--font);
+}
+
+:root[data-theme="pixel"],
+[data-theme="pixel"] {
+  --font: "Pixel Digits", "Pixelify Sans", "Inter", system-ui, sans-serif;
+  --figure-font: var(--font);
+  --label-font: "Silkscreen", "Pixelify Sans", monospace;
+}
+
+/* The first look's faces, for its picture in the theme picker only. */
+[data-theme="classic"] {
+  --font: "Inter", system-ui, sans-serif;
+  --figure-font: var(--font);
+}
+
+/* FIGURES: a widget's one large number. */
+:root[data-theme] :is(
+  [class$="-figure"], [class*="-figure "], .clock-time, .alarm-next, .countdown-big,
+  .days-since-count, .fx-rate, .mnext-days, .plane-nearest-call, .radio-freq, .rx-big,
+  .sat-next-when, .status-count, .stock-price, .sun-time, .timer-face, .weather-now,
+  .wedding-big
+) {
+  font-family: var(--figure-font);
+}
+
+/* The clock's digits are filled with a fade of two colours in the first
+   look; in the others they are one plain colour. */
+:root[data-theme] .clock-time {
+  background: none;
+  color: var(--text);
+}
+
+/* =====================================================================
+   Tonal: large round shapes in flat tones, and one tile filled in lime.
+   ===================================================================== */
+
+:root[data-theme="tonal"] #grid {
+  gap: 0.7rem;
+}
+
+:root[data-theme="tonal"] .widget {
+  border: 0;
+  border-radius: 2rem;
+  background: var(--surface);
+  box-shadow: none;
+}
+
+:root[data-theme="tonal"] .widget-title {
+  color: var(--text);
+  font-size: 0.85rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The clock is the lime slab; what is on it is drawn in the dark of the
+   lime's own ink. */
+:root[data-theme="tonal"] .widget[data-type="clock"]:not(.maximized) {
+  --text: var(--on-lime);
+  --muted: color-mix(in srgb, var(--on-lime) 72%, var(--lime));
+  /* A widget may be given an accent of its own, written on it; on the lime
+     that would be lost, so the slab's ink outranks it. */
+  --accent: var(--on-lime) !important;
+  --on-accent: var(--lime);
+  --line: color-mix(in srgb, var(--on-lime) 30%, var(--lime));
+  background: var(--lime);
+  color: var(--text);
+}
+
+:root[data-theme="tonal"] .clock-time {
+  font-weight: 600;
+}
+
+:root[data-theme="tonal"] .clock-date {
+  font-weight: 500;
+}
+
+/* The weather sits on a tone of its own. */
+:root[data-theme="tonal"] .widget[data-type="weather"]:not(.maximized) {
+  --surface: color-mix(in srgb, var(--teal) 17%, var(--surface0));
+}
+
+:root[data-theme="tonal"] .widget.maximized,
+:root[data-theme="tonal"] .sheet-panel {
+  border: 0;
+  border-radius: 2rem;
+}
+
+:root[data-theme="tonal"] .button,
+:root[data-theme="tonal"] .icon-button {
+  border-color: transparent;
+  background: var(--line);
+}
+
+:root[data-theme="tonal"] .button.primary {
+  background: var(--accent);
+}
+
+:root[data-theme="tonal"] .choice {
+  border: 0;
+  background: var(--line);
+}
+
+:root[data-theme="tonal"] .side-tab {
+  border-radius: 1.4rem;
+}
+
+:root[data-theme="tonal"] .side-tab[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* The strip of buttons: pills with no outline, and Clank's own in lime. */
+:root[data-theme="tonal"] :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+  border-color: transparent;
+  background: var(--surface);
+  color: var(--text);
+}
+
+:root[data-theme="tonal"] #talk {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+:root[data-theme="tonal"] #dots button {
+  width: 9px;
+  height: 9px;
+}
+
+:root[data-theme="tonal"] #dots button[aria-current="true"] {
+  width: 30px;
+  border-radius: 5px;
+}
+
+:root[data-theme="tonal"] .group-card {
+  border-color: transparent;
+  border-radius: 32px;
+  box-shadow: none;
+}
+
+:root[data-theme="tonal"] .group-card[aria-current="true"] {
+  border-color: var(--accent);
+}
+
+:root[data-theme="tonal"] #answer {
+  border-top: 0;
+  border-radius: 36px 36px 0 0;
+}
+
+/* =====================================================================
+   Hardware: the screen as a device. A grey body, each tile a pale LCD
+   behind a dark bezel, round keys along the bottom.
+   ===================================================================== */
+
+:root[data-theme="hardware"] .widget {
+  /* What is boxed inside a tile is a darker patch of the same LCD, not the
+     grey of the body. */
+  --bg: var(--mantle);
+  /* The bezel takes its width out of the tile's own margin, so what is
+     inside has the room it has in any look. */
+  padding: 0.68rem 0.88rem;
+  border: 0.24rem solid var(--bezel);
+  border-radius: 0.8rem;
+  background: var(--surface);
+  box-shadow: inset 0 0.15rem 0.5rem rgb(0 0 0 / 0.28);
+}
+
+/* A tile's title is a strip of the LCD turned dark, as an LCD marks a mode. */
+:root[data-theme="hardware"] .widget-title {
+  align-self: flex-start;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 0.1rem 0.45rem;
+  background: var(--text);
+  color: var(--surface);
+  font-family: var(--label-font);
+  font-size: 0.66rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+:root[data-theme="hardware"] .label:not(.widget-title) {
+  font-family: var(--label-font);
+  letter-spacing: 0.06em;
+}
+
+:root[data-theme="hardware"] :is(
+  [class$="-figure"], [class*="-figure "], .clock-time, .alarm-next, .countdown-big,
+  .days-since-count, .fx-rate, .mnext-days, .plane-nearest-call, .radio-freq, .rx-big,
+  .sat-next-when, .status-count, .stock-price, .sun-time, .timer-face, .weather-now,
+  .wedding-big
+) {
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+/* The weather's line is a number and words together, and the dot-matrix
+   face is too wide for words; the letters after the clock's digits are too
+   small for it. */
+:root[data-theme="hardware"] .weather-now,
+:root[data-theme="hardware"] .clock-period {
+  font-family: var(--font);
+}
+
+:root[data-theme="hardware"] .weather-now {
+  font-weight: 600;
+}
+
+:root[data-theme="hardware"] .list-row {
+  border-top: 2px dotted var(--line);
+}
+
+:root[data-theme="hardware"] .list-row:first-child {
+  border-top: 0;
+}
+
+:root[data-theme="hardware"] .list-row.picked {
+  box-shadow: inset 4px 0 0 var(--text);
+  background: var(--inset);
+}
+
+/* Buttons on the LCD are soft keys: an outline, and the whole key dark
+   when it is the one in force. */
+:root[data-theme="hardware"] .button,
+:root[data-theme="hardware"] .icon-button {
+  border-color: var(--text);
+  border-radius: 0.3rem;
+  background: none;
+}
+
+:root[data-theme="hardware"] .button.primary {
+  background: var(--text);
+  color: var(--surface);
+}
+
+:root[data-theme="hardware"] .choice {
+  border-color: var(--text);
+  border-radius: 0.3rem;
+}
+
+:root[data-theme="hardware"] .choice-option {
+  border-radius: 0.15rem;
+  color: var(--text);
+}
+
+:root[data-theme="hardware"] .widget.maximized {
+  padding: 1.2rem 1.4rem;
+  box-shadow: 0 0 0 100vmax var(--base);
+}
+
+:root[data-theme="hardware"] .sheet-panel {
+  border: 0.24rem solid var(--bezel);
+  border-radius: 0.8rem;
+}
+
+/* Tabs are keys on the body, above the LCDs: the one pressed sits lower,
+   with its light on. */
+:root[data-theme="hardware"] #tabs .choice {
+  gap: 0.45rem;
+  padding: 0;
+  border: 0;
+}
+
+:root[data-theme="hardware"] #tabs .choice-option,
+:root[data-theme="hardware"] .side-tab {
+  border-radius: 0.45rem;
+  background: var(--key);
+  box-shadow: 0 0.15rem 0 var(--key-edge);
+  color: var(--text);
+  font-weight: 600;
+}
+
+:root[data-theme="hardware"] #tabs .choice-option[aria-pressed="true"],
+:root[data-theme="hardware"] .side-tab[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--key-edge) 45%, var(--key));
+  box-shadow: inset 0 0.1rem 0.2rem rgb(0 0 0 / 0.3);
+  color: var(--text);
+}
+
+:root[data-theme="hardware"] #tabs .choice-option[aria-pressed="true"]::before {
+  content: "";
+  display: inline-block;
+  width: 0.45rem;
+  height: 0.45rem;
+  margin-right: 0.45rem;
+  border-radius: 50%;
+  background: var(--key-hot);
+}
+
+:root[data-theme="hardware"] .tabs-side #tabs {
+  gap: 0.5rem;
+  border-right: 0;
+}
+
+/* The strip of buttons: round keys, raised, and Clank's own in orange. */
+:root[data-theme="hardware"] :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+  border: 0;
+  background: var(--key);
+  box-shadow: 0 3px 0 var(--key-edge), 0 6px 10px rgb(0 0 0 / 0.16);
+  color: var(--text);
+}
+
+:root[data-theme="hardware"] :is(#talk, #type, #voice, #ears, #over, #bell, #groups):active {
+  box-shadow: 0 1px 0 var(--key-edge);
+  transform: translateY(2px);
+}
+
+:root[data-theme="hardware"] #groups {
+  border-radius: 9px;
+}
+
+:root[data-theme="hardware"] #talk {
+  background: var(--key-hot);
+  box-shadow: 0 3px 0 var(--key-hot-edge), 0 6px 10px rgb(0 0 0 / 0.2);
+  color: var(--crust);
+}
+
+:root[data-theme="hardware"] :is(#voice, #ears, #over)[aria-pressed="false"] {
+  color: var(--red);
+}
+
+:root[data-theme="hardware"] #dots button {
+  background: var(--key-edge);
+}
+
+:root[data-theme="hardware"] #dots button[aria-current="true"] {
+  background: var(--key-hot);
+}
+
+:root[data-theme="hardware"] .group-card {
+  border: 5px solid var(--bezel);
+  border-radius: 16px;
+  box-shadow: inset 0 3px 10px rgb(0 0 0 / 0.28);
+}
+
+:root[data-theme="hardware"] .group-card[aria-current="true"] {
+  border: 5px solid var(--bezel);
+  box-shadow: inset 0 3px 10px rgb(0 0 0 / 0.28), 0 0 0 3px var(--key-hot);
+}
+
+:root[data-theme="hardware"] .group-card-item {
+  background: none;
+  border: 1px solid var(--text);
+  border-radius: 4px;
+}
+
+:root[data-theme="hardware"] #answer {
+  border-top: 6px solid var(--bezel);
+  border-radius: 0;
+  background: var(--surface);
+  box-shadow: none;
+}
+
+/* =====================================================================
+   Glance: no boxes. Thin type on black, a hairline over each tile, and
+   one red-orange mark.
+   ===================================================================== */
+
+:root[data-theme="glance"] body {
+  font-weight: 300;
+}
+
+:root[data-theme="glance"] #grid {
+  gap: 0;
+  padding: 1rem 1.4rem;
+}
+
+:root[data-theme="glance"] .widget {
+  padding: 1rem 1.1rem;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+:root[data-theme="glance"] .widget-title {
+  color: var(--muted);
+  font-size: 0.66rem;
+  font-weight: 500;
+  letter-spacing: 0.14em;
+}
+
+:root[data-theme="glance"] :is(
+  [class$="-figure"], [class*="-figure "], .clock-time, .alarm-next, .countdown-big,
+  .days-since-count, .fx-rate, .mnext-days, .plane-nearest-call, .radio-freq, .rx-big,
+  .sat-next-when, .status-count, .stock-price, .sun-time, .timer-face, .weather-now,
+  .wedding-big
+) {
+  font-weight: 200;
+}
+
+/* The mark is kept for what is happening now; a tile's ordinary numbers and
+   the date are in the plain colour of the type. */
+:root[data-theme="glance"] .figure,
+:root[data-theme="glance"] .clock-date {
+  color: var(--text);
+}
+
+:root[data-theme="glance"] .widget.maximized {
+  border: 0;
+  background: var(--bg);
+}
+
+:root[data-theme="glance"] .widget-detail {
+  background: var(--bg);
+}
+
+:root[data-theme="glance"] .sheet-panel {
+  border-radius: 0.5rem;
+}
+
+:root[data-theme="glance"] .button:not(.primary),
+:root[data-theme="glance"] .icon-button {
+  background: none;
+}
+
+:root[data-theme="glance"] .choice {
+  border: 0;
+  padding: 0;
+}
+
+:root[data-theme="glance"] .choice-option {
+  border-radius: 0;
+}
+
+:root[data-theme="glance"] .choice-option[aria-pressed="true"] {
+  background: none;
+  box-shadow: inset 0 -2px 0 var(--accent);
+  color: var(--text);
+  font-weight: 500;
+}
+
+:root[data-theme="glance"] .side-tab[aria-pressed="true"] {
+  background: none;
+  box-shadow: inset 2px 0 0 var(--accent);
+  border-radius: 0;
+}
+
+/* The strip of buttons all but disappears: marks with no rings round them. */
+:root[data-theme="glance"] :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+  border-color: transparent;
+  background: none;
+  color: var(--muted);
+}
+
+:root[data-theme="glance"] #talk {
+  color: var(--text);
+}
+
+:root[data-theme="glance"] #dots button {
+  width: 5px;
+  height: 5px;
+}
+
+:root[data-theme="glance"] #dots button[aria-current="true"] {
+  width: 24px;
+  height: 3px;
+  border-radius: 0;
+}
+
+:root[data-theme="glance"] .group-card {
+  border-radius: 10px;
+  box-shadow: none;
+}
+
+:root[data-theme="glance"] #answer {
+  border-radius: 0;
+  background: var(--bg);
+  box-shadow: none;
+}
+
+/* =====================================================================
+   Pixel: an old handheld. Square corners everywhere, thick black
+   outlines with hard shadows, pixel lettering.
+   ===================================================================== */
+
+:root[data-theme="pixel"] *,
+:root[data-theme="pixel"] *::before,
+:root[data-theme="pixel"] *::after {
+  border-radius: 0 !important;
+}
+
+:root[data-theme="pixel"] #grid {
+  gap: 0.85rem;
+  padding: 0.9rem 1.2rem 1.2rem 0.9rem;
+}
+
+:root[data-theme="pixel"] .widget {
+  padding: 0.72rem 0.92rem;
+  border: 0.2rem solid var(--crust);
+  background: var(--surface);
+  box-shadow: 0.3rem 0.3rem 0 var(--crust);
+}
+
+:root[data-theme="pixel"] .label {
+  font-family: var(--label-font);
+  font-size: 0.64rem;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+:root[data-theme="pixel"] .widget-title {
+  font-size: 0.68rem;
+}
+
+/* The clock is the yellow block, drawn on in black. */
+:root[data-theme="pixel"] .widget[data-type="clock"]:not(.maximized) {
+  --text: var(--crust);
+  --muted: color-mix(in srgb, var(--crust) 72%, var(--yellow));
+  --accent: var(--crust) !important;
+  --on-accent: var(--yellow);
+  background: var(--yellow);
+  color: var(--text);
+}
+
+:root[data-theme="pixel"] .clock-time {
+  font-weight: 700;
+  letter-spacing: 0;
+}
+
+:root[data-theme="pixel"] .list-row {
+  border-top: 2px dashed var(--line);
+}
+
+:root[data-theme="pixel"] .list-row:first-child {
+  border-top: 0;
+}
+
+:root[data-theme="pixel"] .button,
+:root[data-theme="pixel"] .icon-button {
+  border: 0.15rem solid var(--crust);
+  box-shadow: 0.15rem 0.15rem 0 var(--crust);
+}
+
+/* The outline is thick, so the button gives up some of its own margin. */
+:root[data-theme="pixel"] .button {
+  padding: 0.35rem 0.8rem;
+}
+
+:root[data-theme="pixel"] .button.primary {
+  border-color: var(--crust);
+}
+
+:root[data-theme="pixel"] .choice {
+  border: 0.15rem solid var(--crust);
+  background: var(--inset);
+}
+
+:root[data-theme="pixel"] .widget.maximized {
+  padding: 1.2rem 1.4rem;
+  box-shadow: 0 0 0 100vmax var(--bg);
+}
+
+:root[data-theme="pixel"] .sheet-panel {
+  border: 0.2rem solid var(--crust);
+  box-shadow: 0.4rem 0.4rem 0 var(--crust);
+}
+
+:root[data-theme="pixel"] .side-tab[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* The strip of buttons: square, outlined, each with its hard shadow, and
+   Clank's own in mint. */
+:root[data-theme="pixel"] :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+  border: 3px solid var(--crust);
+  background: var(--surface);
+  box-shadow: 3px 3px 0 var(--crust);
+  color: var(--text);
+}
+
+:root[data-theme="pixel"] #talk {
+  background: var(--green);
+  color: var(--crust);
+}
+
+:root[data-theme="pixel"] :is(#voice, #ears, #over)[aria-pressed="false"] {
+  color: var(--peach);
+}
+
+:root[data-theme="pixel"] #dots button {
+  width: 10px;
+  height: 10px;
+}
+
+:root[data-theme="pixel"] #dots button[aria-current="true"] {
+  width: 16px;
+  height: 16px;
+  border: 3px solid var(--crust);
+}
+
+:root[data-theme="pixel"] .group-card {
+  border: 4px solid var(--crust);
+  box-shadow: 6px 6px 0 var(--crust);
+}
+
+:root[data-theme="pixel"] .group-card[aria-current="true"] {
+  border: 4px solid var(--crust);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+}
+
+:root[data-theme="pixel"] #answer {
+  border-top: 4px solid var(--crust);
+  box-shadow: none;
+}

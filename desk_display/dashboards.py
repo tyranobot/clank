@@ -33,6 +33,11 @@ ORDER_FILE = ".order.json"
 # Without it, a display uses the starting set in client/groups.json.
 GROUPS_FILE = ".groups.json"
 MAX_GROUPS = 12
+# The look every display wears, picked on a display: one of THEMES, kept as
+# {"theme": name}. The stylesheets for each are client/themes.css; "classic"
+# is the look the display began with, and what is worn when nothing is kept.
+THEME_FILE = ".theme.json"
+THEMES = ("classic", "tonal", "hardware", "glance", "pixel")
 MAX_GROUP_NAME = 40
 LOCAL_SUFFIX = ".local.json"
 MAX_LAYOUT_BYTES = 512 * 1024
@@ -104,6 +109,28 @@ def write_order(directory: Path, names: list[str]) -> list[str]:
     scratch.write_text(json.dumps(kept, indent=2) + "\n", encoding="utf-8")
     scratch.replace(directory / ORDER_FILE)
     return kept
+
+
+def read_theme(directory: Path) -> str:
+    """The look the displays wear (see THEMES): "classic" unless a person
+    has picked another."""
+    try:
+        found = json.loads((directory / THEME_FILE).read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return THEMES[0]
+    name = found.get("theme") if isinstance(found, dict) else None
+    return name if name in THEMES else THEMES[0]
+
+
+def write_theme(directory: Path, name: str) -> str:
+    """Keep the look a person picked. Only a name from THEMES is ever
+    written, so the file cannot grow."""
+    if name not in THEMES:
+        raise ValueError(f"No theme is called {name}")
+    scratch = directory / f"{THEME_FILE}.tmp"
+    scratch.write_text(json.dumps({"theme": name}) + "\n", encoding="utf-8")
+    scratch.replace(directory / THEME_FILE)
+    return name
 
 
 def read_groups(directory: Path) -> list[dict] | None:

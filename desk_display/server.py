@@ -46,6 +46,7 @@ from desk_display.alarms import AlarmClock, AlarmError
 from desk_display.alerts import LEVELS, Alerts
 from desk_display.config import Settings, load_settings
 from desk_display.dashboards import (
+    THEMES,
     change_alert,
     clean_groups,
     dashboard_path,
@@ -53,10 +54,12 @@ from desk_display.dashboards import (
     list_dashboards,
     read_groups,
     read_layout,
+    read_theme,
     save_layout,
     trash_dashboard,
     write_groups,
     write_order,
+    write_theme,
 )
 from desk_display.locks import LOCKS_FILE, Locks, passphrase_pattern
 from desk_display.providers import PROVIDERS
@@ -174,7 +177,14 @@ def client_version(client_dir: Path) -> str:
 # The files only the shell page uses. A change to one of these means the
 # whole display must load again; a change to anything else under client/ (a
 # widget, the board, the kit) only means its dashboards must.
-SHELL_FILES = ("index.html", "client.js", "client.css", "type.css", "palette.css")
+SHELL_FILES = (
+    "index.html",
+    "client.js",
+    "client.css",
+    "type.css",
+    "palette.css",
+    "themes.css",
+)
 SHELL_ONLY_FILES = ("index.html", "client.js", "client.css")
 
 
@@ -193,12 +203,18 @@ def board_version(client_dir: Path) -> str:
     )
 
 
-def render_page(client_dir: Path, name: str) -> HTMLResponse:
+def render_page(client_dir: Path, name: str, theme: str = THEMES[0]) -> HTMLResponse:
     """A client page with the client version added to its script and style URLs,
-    so a browser can never pair it with older copies of those files."""
+    so a browser can never pair it with older copies of those files, and the
+    look the displays wear written on it, so it is drawn in that look from
+    its first moment."""
     version = client_version(client_dir)
     html = (client_dir / name).read_text(encoding="utf-8")
     html = CLIENT_ASSET_PATTERN.sub(rf'\1="\2?c={version}"', html)
+    # The first look is the stylesheets as they stand, and is marked by
+    # having no name written.
+    if theme in THEMES[1:]:
+        html = html.replace('<html lang="en">', f'<html lang="en" data-theme="{theme}">', 1)
     return HTMLResponse(html, headers=NO_CACHE)
 
 
@@ -886,6 +902,9 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             "dashboards": [asdict(item) for item in dashboards],
             # The groups a person sorted them into; None until they have.
             "groups": groups_for(display),
+            # The look every display wears; one that is wearing another
+            # changes to this.
+            "theme": read_theme(settings.dashboards_dir),
             # Clients reload themselves when this changes.
             "client_version": client_version(settings.client_dir),
             # The same, told apart: the shell's own files, which need the whole
@@ -913,8 +932,15 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         await tell_dashboards()
         await hub.broadcast_each(lambda display: alerts_message(None, display))
 
+    def theme_for(request: Request) -> str:
+        """The look a page is drawn in: the one the displays wear, or one
+        named in the address (?theme=), which is how a drawing shows a look
+        without every display changing to it."""
+        asked = request.query_params.get("theme")
+        return asked if asked in THEMES else read_theme(settings.dashboards_dir)
+
     async def index(request: Request) -> HTMLResponse:
-        page = render_page(settings.client_dir, "index.html")
+        page = render_page(settings.client_dir, "index.html", theme_for(request))
         if display_of(request) is None:
             page.set_cookie(
                 DISPLAY_COOKIE,
@@ -926,7 +952,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         return page
 
     async def board(request: Request) -> HTMLResponse:
-        page = render_page(settings.client_dir, "board.html")
+        page = render_page(settings.client_dir, "board.html", theme_for(request))
         if passed(request):
             # The browser drawing a picture for Clank: what the board then
             # asks for carries the pass too. Gone when that browser closes.
@@ -995,6 +1021,21 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         kept = write_order(settings.dashboards_dir, names)
         await tell_dashboards()
         return JSONResponse({"ok": True, "order": kept}, headers=NO_CACHE)
+
+    async def theme_api(request: Request) -> JSONResponse:
+        """The look the displays wear, and the looks there are; PUT picks
+        one, for every display at once."""
+        if request.method == "PUT":
+            body = await read_json_body(request)
+            name = body.get("theme")
+            if name not in THEMES:
+                return json_error(f"Send theme as one of: {', '.join(THEMES)}", 400)
+            write_theme(settings.dashboards_dir, name)
+            await tell_dashboards()
+        return JSONResponse(
+            {"theme": read_theme(settings.dashboards_dir), "themes": list(THEMES)},
+            headers=NO_CACHE,
+        )
 
     async def groups_api(request: Request) -> JSONResponse:
         """Save the groups the dashboards are sorted into, on every display."""
@@ -2241,6 +2282,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             Route("/api/dashboards/{name}", layout_api, methods=["GET", "PUT", "DELETE"]),
             Route("/api/order", order_api, methods=["PUT"]),
             Route("/api/groups", groups_api, methods=["PUT"]),
+            Route("/api/theme", theme_api, methods=["GET", "PUT"]),
             Route("/api/locks/close", lock_close, methods=["POST"]),
             Route("/api/locks/keep", lock_keep, methods=["POST"]),
             Route("/api/locks/{group}", lock_api, methods=["PUT", "DELETE"]),

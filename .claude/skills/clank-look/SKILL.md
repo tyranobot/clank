@@ -14,6 +14,7 @@ uv run python tools/dev/look.py --shell              # the whole display: dock, 
 uv run python tools/dev/look.py lab --width 600 --height 400
 uv run python tools/dev/look.py sports --widget nfl             # one widget filling the screen
 uv run python tools/dev/look.py sports --widget nfl --tap 0     # and the page its first game opens
+uv run python tools/dev/look.py home --theme pixel              # in one look, whatever the displays wear
 ```
 
 ## What to check
@@ -21,6 +22,7 @@ uv run python tools/dev/look.py sports --widget nfl --tap 0     # and the page i
 - **Depth.** Every widget must do something when tapped: draw it with `--widget` and read the line along the bottom, which says how many things on it answer a tap, then draw a page behind it with `--tap`. `docs/clank-playbook.md` has the rule under "Depth".
 - **Both shapes.** The tablet is used upright and on its side. Upright, widgets stack in one column; `portraitOrder` and `portraitRows` on a widget tune that.
 - **Small and large.** A widget may be two cells or the whole screen. Draw it in a test layout at both sizes if its text is sized by hand.
+- **The looks** if you touched a widget's styles, the board or the shell: `--theme tonal`, `hardware` (light, the one that shows a literal colour or a missing role), `glance` and `pixel` (square, wider type). `--shell --theme <name>` draws the strip of buttons in it; draw the shell alone, not several at once, or it is pictured before its dashboards have drawn.
 - **The four flavours** if you touched colour: set `"flavor"` in the layout to `latte` (the light one) and look again. A literal colour shows up as unreadable text.
 - **Error text.** A widget that shows a sentence instead of data is reporting a failure. Then read `server-status.json`: `sources_failing` for the source, `client_problems` for a script error with file and line. A drawing counts as a display, so its script errors are reported there too.
 

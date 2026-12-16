@@ -1,7 +1,9 @@
 /* Colours: the Catppuccin palette (catppuccin.com), one block per flavour.
    Pick a flavour with data-flavor on <html>; Mocha is the default.
-   Everything else in the client uses these names or the roles at the bottom,
-   never a literal colour. */
+   Everything else in the client uses these names or the roles below them,
+   never a literal colour. A look other than the first (data-theme, see
+   themes.css) brings colours of its own under the same names, at the bottom
+   of this file, and a dashboard's flavour is then set aside. */
 
 :root,
 :root[data-flavor="mocha"] {
@@ -126,4 +128,211 @@
 
 :root[data-flavor="latte"] {
   --on-accent: var(--base);
+}
+
+/* ---- The other looks ---- */
+
+/* Each look names every colour and every role again, on the page and on
+   anything marked with its name, so a small picture of a look can be drawn
+   inside a page that wears another (the theme picker does). They come after
+   the flavours, which they outrank. */
+
+/* The first look, for its picture in the theme picker only: a page wearing
+   it carries no name, and has its colours from its dashboard's flavour. */
+[data-theme="classic"] {
+  --rosewater: #f5e0dc;
+  --flamingo: #f2cdcd;
+  --pink: #f5c2e7;
+  --mauve: #cba6f7;
+  --red: #f38ba8;
+  --maroon: #eba0ac;
+  --peach: #fab387;
+  --yellow: #f9e2af;
+  --green: #a6e3a1;
+  --teal: #94e2d5;
+  --sky: #89dceb;
+  --sapphire: #74c7ec;
+  --blue: #89b4fa;
+  --lavender: #b4befe;
+  --text: #cdd6f4;
+  --subtext0: #a6adc8;
+  --overlay0: #6c7086;
+  --surface2: #585b70;
+  --surface1: #45475a;
+  --surface0: #313244;
+  --base: #1e1e2e;
+  --mantle: #181825;
+  --crust: #11111b;
+  --bg: var(--base);
+  --inset: var(--mantle);
+  --surface: var(--surface0);
+  --line: var(--surface1);
+  --overlay: var(--surface2);
+  --muted: var(--subtext0);
+  --accent: var(--mauve);
+  --on-accent: var(--crust);
+}
+
+/* Tonal: deep blue-green surfaces, one lime accent, peach beside it. */
+:root[data-theme="tonal"],
+[data-theme="tonal"] {
+  --rosewater: #ffe0d6;
+  --flamingo: #ffc9c0;
+  --pink: #ffb0d9;
+  --mauve: #d0b3ff;
+  --red: #ff8a80;
+  --maroon: #ff9e94;
+  --peach: #ffb59c;
+  --yellow: #ffe08a;
+  --green: #8ee39b;
+  --teal: #7fdccb;
+  --sky: #8fd8f0;
+  --sapphire: #7cc4ee;
+  --blue: #8fb6ff;
+  --lavender: #b9c2ff;
+  --text: #e3ecef;
+  --subtext0: #b9ccd2;
+  --overlay0: #7d9199;
+  --surface2: #46565d;
+  --surface1: #2f3c42;
+  --surface0: #1a2226;
+  --base: #0f1416;
+  --mantle: #0b0f11;
+  --crust: #070a0b;
+  --bg: var(--base);
+  --inset: var(--mantle);
+  --surface: var(--surface0);
+  --line: var(--surface1);
+  --overlay: var(--surface2);
+  --muted: var(--subtext0);
+  --lime: #c8f25a;
+  --on-lime: #131f00;
+  --accent: var(--lime);
+  --on-accent: var(--on-lime);
+  --good: var(--green);
+  --bad: var(--red);
+  color-scheme: dark;
+}
+
+/* Hardware: a light grey body, pale LCD windows, and inks dark enough to
+   read on them. The one bright colour is the orange of its keys. */
+:root[data-theme="hardware"],
+[data-theme="hardware"] {
+  --rosewater: #7a4a40;
+  --flamingo: #8a3a3a;
+  --pink: #8a2a6b;
+  --mauve: #5a2e8c;
+  --red: #8c1d18;
+  --maroon: #7a2a2a;
+  --peach: #7a3f08;
+  --yellow: #5e4b00;
+  --green: #1e5c2e;
+  --teal: #0f5a54;
+  --sky: #0f5670;
+  --sapphire: #14507a;
+  --blue: #1f3f8a;
+  --lavender: #3d3f8f;
+  --text: #1c241b;
+  --subtext0: #3f4a3c;
+  --overlay0: #66725f;
+  --surface2: #8c9884;
+  --surface1: #a3ae98;
+  --surface0: #bfc8b4;
+  --base: #d9dad8;
+  --mantle: #b3bda8;
+  --crust: #2a2c2a;
+  --bg: var(--base);
+  --inset: var(--mantle);
+  --surface: var(--surface0);
+  --line: var(--surface2);
+  --overlay: var(--overlay0);
+  --muted: var(--subtext0);
+  --accent: var(--text);
+  --on-accent: var(--surface0);
+  --good: var(--green);
+  --bad: var(--red);
+  --key: #ecedeb;
+  --key-edge: #a3a5a2;
+  --key-hot: #e8500a;
+  --key-hot-edge: #9e3606;
+  --bezel: var(--crust);
+  color-scheme: light;
+}
+
+/* Glance: true black, grey type, one red-orange mark. */
+:root[data-theme="glance"],
+[data-theme="glance"] {
+  --rosewater: #f2d8d0;
+  --flamingo: #f0b8b8;
+  --pink: #f0a6d0;
+  --mauve: #c3a6f0;
+  --red: #ff6b5e;
+  --maroon: #ff8a7a;
+  --peach: #ff9a6b;
+  --yellow: #f2d06b;
+  --green: #8fd694;
+  --teal: #7fd1c4;
+  --sky: #8ccbe8;
+  --sapphire: #7db7e8;
+  --blue: #8fa8f5;
+  --lavender: #b3b8f5;
+  --text: #f2f2f2;
+  --subtext0: #9a9a9a;
+  --overlay0: #6e6e6e;
+  --surface2: #4a4a4a;
+  --surface1: #2e2e2e;
+  --surface0: #121212;
+  --base: #000000;
+  --mantle: #0a0a0a;
+  --crust: #000000;
+  --bg: var(--base);
+  --inset: var(--mantle);
+  --surface: var(--surface0);
+  --line: var(--surface1);
+  --overlay: var(--surface2);
+  --muted: var(--subtext0);
+  --accent: #ff5a36;
+  --on-accent: #000000;
+  --good: var(--green);
+  --bad: var(--red);
+  color-scheme: dark;
+}
+
+/* Pixel: a dark indigo screen, hard black outlines, four bright colours. */
+:root[data-theme="pixel"],
+[data-theme="pixel"] {
+  --rosewater: #ffd9c7;
+  --flamingo: #ffb3b3;
+  --pink: #ff8ad8;
+  --mauve: #c792ff;
+  --red: #ff6b6b;
+  --maroon: #ff8585;
+  --peach: #ff9f5a;
+  --yellow: #ffd23f;
+  --green: #6ee7b7;
+  --teal: #5ce0d0;
+  --sky: #6ccbff;
+  --sapphire: #5ab0ff;
+  --blue: #7c9bff;
+  --lavender: #b0a8ff;
+  --text: #f4f0e0;
+  --subtext0: #c9c6da;
+  --overlay0: #8a88a8;
+  --surface2: #5a5a8a;
+  --surface1: #44447a;
+  --surface0: #2d2d52;
+  --base: #20203a;
+  --mantle: #18182e;
+  --crust: #0d0d1a;
+  --bg: var(--base);
+  --inset: var(--mantle);
+  --surface: var(--surface0);
+  --line: var(--crust);
+  --overlay: var(--surface2);
+  --muted: var(--subtext0);
+  --accent: var(--yellow);
+  --on-accent: var(--crust);
+  --good: var(--green);
+  --bad: var(--red);
+  color-scheme: dark;
 }

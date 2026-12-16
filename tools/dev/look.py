@@ -7,6 +7,7 @@
     uv run python tools/dev/look.py sports --widget nfl --tap 0   # and the page its first game opens
     uv run python tools/dev/look.py team --tab Season --value team=BUF   # a tab, with a value
     uv run python tools/dev/look.py sports --width 1280 --height 800 --out /tmp/sports.png
+    uv run python tools/dev/look.py home --theme pixel    # in one of the looks, whatever the displays wear
 
 It uses the headless browser named under [screen] in the config, pointed at the
 running display server, and prints where the picture was saved. Read the file
@@ -49,6 +50,9 @@ def main() -> None:
     parser.add_argument(
         "--value", action="append", default=[], help="name=value, in place of the layout's own"
     )
+    parser.add_argument(
+        "--theme", help="draw it in one of the looks (tonal, hardware, glance, pixel, classic)"
+    )
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
     settings = load_settings(PROJECT / "config.toml")
@@ -73,6 +77,8 @@ def main() -> None:
             url += f"&{quote(topic)}={quote(value)}"
     else:
         sys.exit(f"There is no dashboard named '{args.dashboard}'.")
+    if args.theme:
+        url += ("&" if "?" in url else "?") + f"theme={quote(args.theme)}"
     folder = Path(tempfile.mkdtemp(prefix="clank-look-"))
     out = args.out or folder / f"{'shell' if args.shell else args.dashboard}-{width}x{height}.png"
     values = {

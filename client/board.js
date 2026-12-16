@@ -810,6 +810,9 @@ function unmount(id) {
 function mount(widget) {
   const definition = widgetTypes.get(widget.type);
   const node = element("section", "widget tile");
+  // Which kind of widget this is, for a look that dresses one kind its own
+  // way (see themes.css).
+  node.dataset.type = widget.type;
   const title = element("header", "widget-title label");
   const body = element("div", "widget-body");
   const tools = element("div", "widget-tools");

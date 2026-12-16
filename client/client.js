@@ -105,7 +105,7 @@ function createEntry(name) {
 function updateFrame(entry, dashboard) {
   const name = encodeURIComponent(dashboard.name);
   if (dashboard.kind === "layout") {
-    if (entry.kind !== "layout") entry.frame.src = `/board?name=${name}`;
+    if (entry.kind !== "layout") entry.frame.src = `/board?name=${name}${askedTheme ? `&theme=${askedTheme}` : ""}`;
     else entry.frame.contentWindow?.postMessage({ type: "layout-changed" }, location.origin);
   } else {
     entry.frame.src = `/dashboards/${name}?v=${dashboard.version}`;
@@ -503,6 +503,90 @@ function newGroupForm() {
   return form;
 }
 
+// ---- The look the display wears ----
+//
+// Every display wears the same look, kept by the server and written on each
+// page as it is served (data-theme on <html>; none for the first look). It
+// is picked here, in the overview, and the server tells every display.
+const THEMES = [
+  { name: "classic", title: "Classic", about: "Soft dark tiles, in each dashboard's own colors" },
+  { name: "tonal", title: "Tonal", about: "Big round shapes, lime on deep blue-green" },
+  { name: "hardware", title: "Hardware", about: "A grey device with pale LCD windows and keys" },
+  { name: "glance", title: "Glance", about: "No boxes: thin type on black" },
+  { name: "pixel", title: "Pixel", about: "An old handheld, outlined and square" },
+];
+// A drawing made to look at one look (?theme= in the address) keeps it,
+// whatever the displays wear, and hands it on to its dashboards.
+const askedTheme = THEMES.find((theme) => theme.name === new URLSearchParams(location.search).get("theme"))?.name ?? null;
+let theming = false;
+
+function themeWorn() {
+  return document.documentElement.dataset.theme ?? "classic";
+}
+
+// The colour the browser paints round the page (a phone's status bar).
+function paintSurround() {
+  const colour = getComputedStyle(document.documentElement).getPropertyValue("--bg").trim();
+  if (colour) document.querySelector('meta[name="theme-color"]')?.setAttribute("content", colour);
+}
+paintSurround();
+
+// Change to the look the server names: this page at once, and each
+// dashboard as it loads again, served in the new look.
+function wearTheme(name) {
+  if (askedTheme || !THEMES.some((theme) => theme.name === name) || name === themeWorn()) return;
+  if (name === "classic") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = name;
+  paintSurround();
+  reloadBoards(Date.now());
+  if (theming && !groupSheet.hidden) drawGroupSheet();
+}
+
+async function pickTheme(name) {
+  try {
+    const reply = await fetch("/api/theme", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ theme: name }) });
+    if (!reply.ok) throw new Error(reply.status === 404 || reply.status === 405 ? "Tap Restart to apply changes first; then the theme can be changed." : "The theme could not be changed.");
+    wearTheme((await reply.json()).theme);
+  } catch (error) {
+    showNotice(error instanceof TypeError ? "The theme could not be changed." : error.message);
+  }
+}
+
+function setTheming(on) {
+  theming = on;
+  groupSheet.classList.remove("dense", "denser");
+  groupSheet.classList.toggle("theming", on);
+  drawGroupSheet();
+}
+
+// The looks to choose from: each a small picture of itself, in its own
+// colours and lettering, over its name.
+function drawTheming() {
+  const bar = shellElement("div", "group-bar");
+  const done = shellElement("button", "group-arrange on", "Done");
+  done.type = "button";
+  done.addEventListener("click", () => setTheming(false));
+  bar.append(shellElement("span", "group-arrange-title", "Theme"), shellElement("span", "group-hint", "Every display changes together."), done);
+  const cards = THEMES.map((theme) => {
+    const card = shellElement("button", "theme-card");
+    card.type = "button";
+    card.setAttribute("aria-current", String(theme.name === themeWorn()));
+    const swatch = shellElement("span", "theme-swatch");
+    swatch.dataset.theme = theme.name;
+    const tall = shellElement("span", "theme-tile theme-tile-tall");
+    tall.append(shellElement("span", "theme-number", "12"));
+    const small = shellElement("span", "theme-tile");
+    small.append(shellElement("span", "theme-title"), shellElement("span", "theme-line"), shellElement("span", "theme-line"));
+    const strip = shellElement("span", "theme-strip");
+    strip.append(shellElement("span", "theme-dot on"), shellElement("span", "theme-dot"), shellElement("span", "theme-dot"), shellElement("span", "theme-talk"));
+    swatch.append(tall, small, strip);
+    card.append(swatch, shellElement("span", "theme-name", theme.title), shellElement("span", "group-hint", theme.about));
+    card.addEventListener("click", () => pickTheme(theme.name));
+    return card;
+  });
+  groupSheet.replaceChildren(bar, ...cards);
+}
+
 function setArranging(on) {
   arranging = on;
   groupSheet.classList.remove("dense", "denser");
@@ -573,11 +657,15 @@ function drawArranging() {
 
 function drawGroupSheet() {
   if (arranging) return drawArranging();
+  if (theming) return drawTheming();
   const bar = shellElement("div", "group-bar");
   const toggle = shellElement("button", "group-arrange", "Arrange groups");
   toggle.type = "button";
   toggle.addEventListener("click", () => setArranging(true));
-  bar.append(shellElement("span", "group-hint", "Tap a group to go to it"), toggle);
+  const looks = shellElement("button", "group-arrange", "Theme");
+  looks.type = "button";
+  looks.addEventListener("click", () => setTheming(true));
+  bar.append(shellElement("span", "group-hint", "Tap a group to go to it"), looks, toggle);
   const cards = [];
   for (const name of [...groups.map((entry) => entry.name), ALL]) {
     const locked = isLocked(name);
@@ -611,7 +699,7 @@ function drawGroupSheet() {
 const SHEET_FITS = ["", "dense", "denser"];
 function fitGroupSheet() {
   groupSheet.classList.remove("dense", "denser");
-  if (arranging || groupSheet.hidden) return;
+  if (arranging || theming || groupSheet.hidden) return;
   for (const fit of SHEET_FITS) {
     groupSheet.classList.remove("dense", "denser");
     if (fit) groupSheet.classList.add(fit);
@@ -622,7 +710,8 @@ window.addEventListener("resize", fitGroupSheet);
 
 function openGroupSheet() {
   arranging = false;
-  groupSheet.classList.remove("arranging");
+  theming = false;
+  groupSheet.classList.remove("arranging", "theming");
   drawGroupSheet();
   groupSheet.hidden = false;
   fitGroupSheet();
@@ -2625,6 +2714,7 @@ function reloadBoards(version) {
       // Put back as it was: the widget filling the screen and the tab in view.
       const where = entry.frame.contentWindow?.clankBoard?.where() ?? {};
       const query = new URLSearchParams({ name, c: version });
+      if (askedTheme) query.set("theme", askedTheme);
       if (where.widget) query.set("widget", where.widget);
       if (where.tab) query.set("tab", where.tab);
       entry.frame.src = `/board?${query}`;
@@ -2701,6 +2791,7 @@ function connect() {
       // a change Clank makes is on screen while he is still talking about it.
       reloadBoards(message.board_version);
     }
+    if (!changed && message.theme) wearTheme(message.theme);
     shellVersion = message.shell_version;
     boardVersion = message.board_version;
     serverStarted = message.server_started;

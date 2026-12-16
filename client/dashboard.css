@@ -2,6 +2,8 @@
 
 @import url("/client/palette.css");
 
+@import url("/client/themes.css");
+
 /* Shared base for every dashboard. Link it from a dashboard with:
      <link rel="stylesheet" href="/client/dashboard.css">
    Size everything in rem: 1rem tracks the screen, so a layout holds its
@@ -22,7 +24,7 @@ body {
 body {
   background: var(--bg);
   color: var(--text);
-  font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font);
   font-variant-numeric: tabular-nums;
   -webkit-user-select: none;
   user-select: none;

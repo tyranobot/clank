@@ -36,6 +36,14 @@ Read the part that covers what you are changing. `CLAUDE.md` has the rules and t
 - **Where the device is**: `devicePosition()` in `dashboard.js` asks the browser, rounds the answer to about a kilometre and keeps it for ten minutes, so widgets that ask together ask once. `placeFor(settings)` turns a widget's "place" setting into the values to send with a request, and `PLACE_SETTING` is that setting. A source that lists `latitude` and `longitude` under `client_variables` is then fetched for that place, and falls back to `[variables]` when the device will not say. In the Android app the page only gets a position because the app holds the location permission and grants it to the display's own address.
 - **Reporting back**: a board tells the server what it is showing every few seconds (`PUT /api/screen/<name>`), and script errors on a display are posted to `/api/client-log`. Each display also counts its own stalls (the browser's long tasks) while a dashboard is on screen and posts them to `/api/pace` once a minute when there were any; the latest for each display and dashboard is `display_pace` in `server-status.json`. All of it ends up where Clank can read it (see "What Clank sees").
 
+### The look
+
+Every display wears the same look: `classic` (the stylesheets as they stand), `tonal`, `hardware`, `glance` or `pixel`. The server keeps the name in `dashboards/.theme.json` and writes it on the shell and on every board as it serves them (`data-theme` on `<html>`; none for classic), so a page is drawn in its look from the first moment and a drawing made for Clank wears it too. `?theme=<name>` on either address draws one look without changing what the displays wear, which is how `look.py --theme` works.
+
+A look has two parts. Its colours are a block in `client/palette.css` that gives every palette name and every role again, after the flavours, which it outranks: while a look other than classic is worn, a dashboard's `flavor` is set aside. Its shapes and type are a section of `client/themes.css`: the tile, its title, rows, buttons, tabs, sheets and the shell's strip of buttons, and three faces (`--font` for everything, `--label-font` for titles, `--figure-font` for a widget's one large number, found by a class ending in `-figure` or by the list at the top of that file). Widgets carry nothing per look; a tile is marked with its widget's type (`data-type`) for the two looks that fill the clock's tile with their accent.
+
+It is picked under Theme in the overview (the groups button). The shell sends `PUT /api/theme`; the server saves it and tells every display in the `dashboards` message; each display changes its own page at once and loads its dashboards again, which arrive in the new look. A free-form page (`dashboards/*.html`) and the panel over a video app are not dressed by a look.
+
 ## Data sources
 
 `desk_display/sources.py` holds the cache; `desk_display/providers/` has one module per `type`.
@@ -271,6 +279,7 @@ Names of songs, playlists and devices are text from outside, shown and said only
 | `GET /api/widgets` | The widget scripts to load |
 | `PUT /api/order` | Put the dashboards in a new order: `{order: [names]}`. A dashboard's settings list only those of the group in view, taken from the display itself, and move them among the places they already have; dashboards locked away from the display that asks keep theirs |
 | `PUT /api/groups` | Save the groups the dashboards are sorted into. What is sent for a locked group counts only from a display that has it open |
+| `GET, PUT /api/theme` | The look every display wears, and the looks there are. `PUT {"theme": name}` picks one for all of them |
 | `PUT`, `DELETE /api/locks/<group>`; `POST /api/locks/<group>/open`; `POST /api/locks/close`, `/api/locks/keep` | Lock a group, given the PIN (`{pin}`), or take the lock off one that is open; open it on the display that asks (`{pin}`); lock again what that display has open; say the display is still in use |
 | `GET`, `PUT /api/alerts`; `PUT`, `DELETE /api/alerts/<dashboard>/<id>`; `POST .../try`; `POST /api/alerts/seen` | Every alert with what is open and what was raised lately, and pausing them all; one alert's loudness, or removing it; how it stands now, or a sample on the displays; a dashboard was looked at |
 | `POST /api/show` | Bring a dashboard into view, optionally with one widget filling the screen |
