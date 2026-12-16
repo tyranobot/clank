@@ -85,13 +85,26 @@
   unicode-range: U+0030-0039;
 }
 
+/* Said to be heavy only: a number set light elsewhere still gets dots
+   thick enough to read, while the words beside it keep their own weight. */
 @font-face {
   font-family: "Dot Digits";
   font-style: normal;
-  font-weight: 100 900;
+  font-weight: 700 900;
   font-display: swap;
   src: url("/client/vendor/doto-latin.woff2") format("woff2");
   unicode-range: U+0030-0039;
+}
+
+/* The colon, the point and the comma between those digits: square, and as
+   wide. */
+@font-face {
+  font-family: "Dot Marks";
+  font-style: normal;
+  font-weight: 600 700;
+  font-display: swap;
+  src: url("/client/vendor/geist-mono-latin.woff2") format("woff2");
+  unicode-range: U+002C, U+002E, U+003A;
 }
 
 /* What everything is set in, and what a widget's one large number is set

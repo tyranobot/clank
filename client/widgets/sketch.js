@@ -52,7 +52,7 @@
       .sk-ink { width: 2.2rem; height: 2.2rem; padding: 0; border: 2px solid var(--line); border-radius: 50%; cursor: pointer; }
       .sk-ink[aria-pressed="true"] { border: 3px solid var(--accent); box-shadow: inset 0 0 0 3px var(--surface); }
       .sk-stage { position: relative; flex: 1; min-height: 0; display: grid; place-items: center; container-type: size; }
-      .sk-paper { position: relative; width: min(100cqw, calc(100cqh * 4 / 3)); height: min(100cqh, calc(100cqw * 3 / 4)); border: 1px solid var(--line); border-radius: 0.6rem; background: var(--mantle, var(--surface)); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
+      .sk-paper { position: relative; box-sizing: border-box; width: min(100cqw, calc(100cqh * 4 / 3)); height: min(100cqh, calc(100cqw * 3 / 4)); border: 1px solid var(--line); border-radius: 0.6rem; background: var(--mantle, var(--surface)); overflow: hidden; touch-action: none; user-select: none; -webkit-user-select: none; }
       .sk-paper canvas { display: block; width: 100%; height: 100%; touch-action: none; }
       .sk-hint { position: absolute; inset: 0; display: grid; place-items: center; color: var(--muted); pointer-events: none; font-size: max(0.9rem, min(6cqh, 4cqw)); }
       .sk-words { position: absolute; z-index: 1; min-width: 8rem; max-width: 70%; font-size: 1.1rem; }

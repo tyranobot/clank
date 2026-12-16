@@ -1946,6 +1946,52 @@ async function misplaced() {
   return found;
 }
 
+// A colour as the browser reports it, as [red, green, blue, how solid].
+function colourParts(text) {
+  const plain = text.match(/rgba?\(([^)]+)\)/);
+  if (plain) {
+    const parts = plain[1].split(/[ ,/]+/).map(Number);
+    return [parts[0], parts[1], parts[2], parts[3] ?? 1];
+  }
+  const wide = text.match(/color\(srgb ([^)]+)\)/);
+  if (!wide) return null;
+  const parts = wide[1].split(/[ /]+/).map(Number);
+  return [parts[0] * 255, parts[1] * 255, parts[2] * 255, parts[3] ?? 1];
+}
+
+function laidOver(top, under) {
+  return [0, 1, 2].map((at) => top[at] * top[3] + under[at] * (1 - top[3])).concat(1);
+}
+
+function brightness([red, green, blue]) {
+  const part = (value) => (value / 255 <= 0.03928 ? value / 255 / 12.92 : ((value / 255 + 0.055) / 1.055) ** 2.4);
+  return 0.2126 * part(red) + 0.7152 * part(green) + 0.0722 * part(blue);
+}
+
+// How far a node's ink stands out from what is painted behind it, as a
+// contrast ratio (1 is none at all); null where that cannot be told, because
+// a picture or a fade of colours is behind it.
+function standsOut(node) {
+  const style = getComputedStyle(node);
+  const ink = colourParts(style.color);
+  if (!ink || style.webkitTextFillColor !== style.color) return null;
+  const layers = [];
+  for (let at = node.classList.contains("icon") ? node.parentElement : node; at; at = at.parentElement) {
+    const painted = getComputedStyle(at);
+    if (painted.backgroundImage !== "none" || Number(painted.opacity) < 0.5) return null;
+    const fill = colourParts(painted.backgroundColor);
+    if (fill && fill[3] > 0) layers.push(fill);
+    if (fill && fill[3] > 0.99) break;
+  }
+  let behind = colourParts(getComputedStyle(document.documentElement).backgroundColor) ?? [0, 0, 0, 1];
+  for (const fill of layers.reverse()) behind = laidOver(fill, behind);
+  const [light, dark] = [brightness(laidOver(ink, behind)), brightness(behind)].sort((a, b) => b - a);
+  return (light + 0.05) / (dark + 0.05);
+}
+
+// Below this, ink is as good as invisible on what is behind it.
+const UNSEEN_CONTRAST = 1.5;
+
 async function inspect() {
   const findings = await misplaced();
   for (const widget of shownWidgets()) {
@@ -1966,9 +2012,15 @@ async function inspect() {
     }
     let smallest = Infinity;
     let cut = 0;
+    const unseen = new Set();
     for (const node of [...body.querySelectorAll("*")].slice(0, INSPECTED_NODES)) {
       const text = [...node.childNodes].some((child) => child.nodeType === Node.TEXT_NODE && child.textContent.trim());
-      if (!text || !node.offsetParent) continue;
+      if ((!text && !node.classList.contains("icon")) || !node.offsetParent) continue;
+      // Words or an icon the colour of what is behind them: the usual way a
+      // widget goes wrong in a look it was not drawn in.
+      const contrast = standsOut(node);
+      if (contrast !== null && contrast < UNSEEN_CONTRAST) unseen.add(`.${[...node.classList].join(".") || node.tagName.toLowerCase()}`);
+      if (!text) continue;
       const style = getComputedStyle(node);
       smallest = Math.min(smallest, parseFloat(style.fontSize));
       const clipped = node.scrollWidth - node.clientWidth > 2 && style.overflowX !== "visible";
@@ -1976,6 +2028,7 @@ async function inspect() {
     }
     if (smallest < SMALL_TEXT_PX) findings.push(`${name} has text as small as ${Math.round(smallest)} px, too small to read across a desk`);
     if (cut) findings.push(`${name} has ${cut} piece${cut === 1 ? "" : "s"} of text cut off at the side with no "…"`);
+    if (unseen.size) findings.push(`${name} has words or icons that cannot be seen in the ${document.documentElement.dataset.theme ?? "classic"} look, being nearly the colour of what is behind them: ${[...unseen].slice(0, 4).join(", ")}. Give what is filled its own ink (--on-accent on --accent, --bg on a named colour)`);
     // A chart says in its own node what is wrong with its scales (see the kit).
     for (const graph of body.querySelectorAll(".kit-chart")) {
       if (graph.dataset.problem) findings.push(`${name} has a chart that was not drawn: ${graph.dataset.problem.replace("This chart is not drawn: ", "")}`);

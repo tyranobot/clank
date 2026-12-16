@@ -32,7 +32,7 @@ from desk_display import mcp_client, savepoints
 from desk_display.alerts import source_names
 from desk_display.brief import gather as gather_brief
 from desk_display.config import Settings, load_settings
-from desk_display.dashboards import LayoutError, is_valid_name, tab_index, validate_layout
+from desk_display.dashboards import THEMES, LayoutError, is_valid_name, tab_index, validate_layout
 from desk_display.locks import LOCKS_FILE, Locks
 from desk_display.providers.page import read_page
 from desk_display.providers.web import selected
@@ -380,8 +380,11 @@ class Workshop:
         tap: str = "",
         tab: str = "",
         values: dict[str, str] | None = None,
+        theme: str = "",
     ) -> str:
         screen = self.settings.screen
+        if theme and theme not in THEMES:
+            raise WorkshopError(f"theme is one of: {', '.join(THEMES)}.")
         if not is_valid_name(dashboard):
             raise WorkshopError("Dashboard names use lowercase letters, digits, - and _")
         self.refuse_locked(dashboard)
@@ -402,6 +405,8 @@ class Workshop:
                 if not WIDGET_ID.fullmatch(topic):
                     raise WorkshopError("A value's name is letters, digits, - and _.")
                 url += f"&{topic}={quote(str(value)[:200])}"
+            # One of the looks, whatever the displays are wearing.
+            url += f"&theme={theme}" if theme else ""
         elif (self.settings.dashboards_dir / f"{dashboard}.html").is_file():
             url = f"{self.server}/dashboards/{dashboard}"
         else:
@@ -585,6 +590,7 @@ def create_server(workshop: Workshop) -> MCPServer:
         tap: str = "",
         tab: str = "",
         values: dict[str, str] | None = None,
+        theme: str = "",
     ) -> str:
         """Draw any dashboard at any size and save the picture as preview.png,
         whatever the display is showing. Use it to see a dashboard that is not
@@ -599,8 +605,16 @@ def create_server(workshop: Workshop) -> MCPServer:
         behind a widget.
 
         With tab (a tab's title) that tab of the layout is drawn. With values,
-        the layout is drawn with those in place of its own ({"team": "BUF"})."""
-        return workshop.preview(dashboard, width, height, widget, tap, tab, values)
+        the layout is drawn with those in place of its own ({"team": "BUF"}).
+
+        With theme (classic, tonal, hardware, glance or pixel) it is drawn in
+        that look, whatever the displays are wearing; without, in the look
+        they wear. The person may change the look at any time, so anything
+        you build or rework is drawn in every look before it is called done:
+        hardware is the light one, where a colour that assumed a dark tile
+        disappears, and pixel is the square one with the widest lettering,
+        where text stops fitting."""
+        return workshop.preview(dashboard, width, height, widget, tap, tab, values, theme)
 
     @server.tool()
     def show_dashboard(

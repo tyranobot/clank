@@ -23,7 +23,7 @@
 
 :root[data-theme="hardware"],
 [data-theme="hardware"] {
-  --figure-font: "Dot Digits", "Geist Mono", ui-monospace, monospace;
+  --figure-font: "Dot Digits", "Dot Marks", "Inter", system-ui, sans-serif;
   --label-font: "Geist Mono", ui-monospace, monospace;
 }
 
@@ -75,7 +75,9 @@
 :root[data-theme="tonal"] .widget {
   border: 0;
   border-radius: 2rem;
-  background: var(--surface);
+  /* A shade off the surface colour, as the first look's tile is, so that a
+     cell or a track a widget draws in the surface colour can be seen. */
+  background: color-mix(in srgb, var(--surface) 95%, var(--text));
   box-shadow: none;
 }
 
@@ -119,10 +121,27 @@
   border-radius: 2rem;
 }
 
-:root[data-theme="tonal"] .button,
-:root[data-theme="tonal"] .icon-button {
+/* Said without weight (:where), here and in each look: a widget that fills
+   a button of its own, such as the one that plays, keeps its fill. */
+:root[data-theme="tonal"] :where(.button, .icon-button) {
   border-color: transparent;
   background: var(--line);
+}
+
+/* Round controls widgets draw for themselves, dressed like the rest. */
+:root[data-theme="tonal"] :where(.fam-round, .ticker-next) {
+  border-color: transparent;
+  background: var(--line);
+}
+
+:root[data-theme="tonal"] .fam-drop-button {
+  border-color: transparent;
+  border-radius: 999px;
+  background: var(--line);
+}
+
+:root[data-theme="tonal"] .sp-kind {
+  border-radius: 999px;
 }
 
 :root[data-theme="tonal"] .button.primary {
@@ -186,15 +205,13 @@
    ===================================================================== */
 
 :root[data-theme="hardware"] .widget {
-  /* What is boxed inside a tile is a darker patch of the same LCD, not the
-     grey of the body. */
-  --bg: var(--mantle);
   /* The bezel takes its width out of the tile's own margin, so what is
      inside has the room it has in any look. */
   padding: 0.68rem 0.88rem;
   border: 0.24rem solid var(--bezel);
   border-radius: 0.8rem;
-  background: var(--surface);
+  /* A shade off the surface colour (see the tonal tile). */
+  background: color-mix(in srgb, var(--surface) 94%, var(--text));
   box-shadow: inset 0 0.15rem 0.5rem rgb(0 0 0 / 0.28);
 }
 
@@ -223,20 +240,20 @@
   .sat-next-when, .status-count, .stock-price, .sun-time, .timer-face, .weather-now,
   .wedding-big
 ) {
-  font-weight: 700;
   letter-spacing: 0;
 }
 
-/* The weather's line is a number and words together, and the dot-matrix
-   face is too wide for words; the letters after the clock's digits are too
-   small for it. */
-:root[data-theme="hardware"] .weather-now,
+/* Only digits are dot-matrix (see "Dot Digits" in type.css); the words and
+   units of a figure stay in the reading face, and its small print wholly. */
+:root[data-theme="hardware"] :is([class$="-figure"], [class*="-figure "]) small,
 :root[data-theme="hardware"] .clock-period {
   font-family: var(--font);
 }
 
-:root[data-theme="hardware"] .weather-now {
-  font-weight: 600;
+/* The dot digits are wider than the first look's, and the number in the
+   middle of the thermostat's dial has no room to spare. */
+:root[data-theme="hardware"] .house-dial-middle .house-figure {
+  font-size: 21cqmin;
 }
 
 :root[data-theme="hardware"] .list-row {
@@ -254,18 +271,21 @@
 
 /* Buttons on the LCD are soft keys: an outline, and the whole key dark
    when it is the one in force. */
-:root[data-theme="hardware"] .button,
-:root[data-theme="hardware"] .icon-button {
+:root[data-theme="hardware"] :where(.button, .icon-button, .fam-round, .ticker-next, .sp-kind) {
   border-color: var(--text);
   border-radius: 0.3rem;
   background: none;
 }
 
-:root[data-theme="hardware"] .button.primary {
-  background: var(--text);
-  color: var(--surface);
+:root[data-theme="hardware"] .fam-drop-button {
+  border-color: var(--text);
+  border-radius: 0.3rem;
+  background: none;
 }
 
+/* What is in force is the key turned dark: the accent here is the LCD's own
+   ink, or the darker ink of a widget's own accent, with the LCD's colour
+   on it. */
 :root[data-theme="hardware"] .choice {
   border-color: var(--text);
   border-radius: 0.3rem;
@@ -273,6 +293,23 @@
 
 :root[data-theme="hardware"] .choice-option {
   border-radius: 0.15rem;
+}
+
+:root[data-theme="hardware"] :where(.choice-option) {
+  color: var(--text);
+}
+
+/* The radio's picture of the band is drawn light, quiet as the bare LCD. */
+:root[data-theme="hardware"] .radio-picture {
+  background: var(--surface0);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+
+/* Minesweeper's squares not yet dug are a mid grey that neither the dark
+   inks nor the LCD's colour stand out from; here they are a lighter one,
+   and what is on them is in the text's ink. */
+:root[data-theme="hardware"] .mines-cell:not(.mines-open):not(.mines-boom) {
+  background: var(--surface2);
   color: var(--text);
 }
 
@@ -395,7 +432,12 @@
 
 :root[data-theme="glance"] #grid {
   gap: 0;
-  padding: 1rem 1.4rem;
+  padding: 1rem 1.2rem;
+}
+
+/* Under a row of tabs the grid starts higher, as in any look. */
+:root[data-theme="glance"] .tabbed #grid {
+  padding-top: 0.6rem;
 }
 
 :root[data-theme="glance"] .widget {
@@ -443,8 +485,7 @@
   border-radius: 0.5rem;
 }
 
-:root[data-theme="glance"] .button:not(.primary),
-:root[data-theme="glance"] .icon-button {
+:root[data-theme="glance"] :where(.button, .icon-button) {
   background: none;
 }
 
@@ -453,15 +494,45 @@
   padding: 0;
 }
 
-:root[data-theme="glance"] .choice-option {
+/* Only inside a row of choices: a widget's free-standing chips, such as the
+   radio's bands, keep the shape of a button. */
+:root[data-theme="glance"] .choice > .choice-option {
   border-radius: 0;
 }
 
-:root[data-theme="glance"] .choice-option[aria-pressed="true"] {
+:root[data-theme="glance"] .choice > .choice-option[aria-pressed="true"] {
   background: none;
   box-shadow: inset 0 -2px 0 var(--accent);
   color: var(--text);
   font-weight: 500;
+}
+
+/* On black with no tile, what a widget boxed in a dark colour has no edge:
+   a map, and the radio's picture of the band, get a hairline round them. */
+:root[data-theme="glance"] :is(.kit-map, .radio-picture) {
+  outline: 1px solid var(--line);
+  outline-offset: -1px;
+}
+
+/* A team's badge that is black would be lost on black. */
+:root[data-theme="glance"] :is(.game .team, .scores-side, .rank-row, .rank-head) img {
+  filter: drop-shadow(0 0 0.5px var(--muted)) drop-shadow(0 0 0.5px var(--muted));
+}
+
+/* Rows and pads drawn as the faintest of tints need a little more of it. */
+:root[data-theme="glance"] .tk-row {
+  background: color-mix(in srgb, var(--text) 10%, transparent);
+}
+
+:root[data-theme="glance"] .echo-pad {
+  opacity: 0.45;
+}
+
+/* A unit after a large number, and a state in a word, are set heavier than
+   this look's thin figures and would shout beside them. */
+:root[data-theme="glance"] :is([class$="-figure"], [class*="-figure "], .stock-price, .traffic-minutes) small,
+:root[data-theme="glance"] .status-state {
+  font-weight: 300;
 }
 
 :root[data-theme="glance"] .side-tab[aria-pressed="true"] {
@@ -514,15 +585,11 @@
   border-radius: 0 !important;
 }
 
-:root[data-theme="pixel"] #grid {
-  gap: 0.85rem;
-  padding: 0.9rem 1.2rem 1.2rem 0.9rem;
-}
-
 :root[data-theme="pixel"] .widget {
   padding: 0.72rem 0.92rem;
   border: 0.2rem solid var(--crust);
-  background: var(--surface);
+  /* A shade off the surface colour (see the tonal tile). */
+  background: color-mix(in srgb, var(--surface) 94%, var(--text));
   box-shadow: 0.3rem 0.3rem 0 var(--crust);
 }
 
@@ -588,6 +655,79 @@
 :root[data-theme="pixel"] .sheet-panel {
   border: 0.2rem solid var(--crust);
   box-shadow: 0.4rem 0.4rem 0 var(--crust);
+}
+
+/* Round controls widgets draw for themselves, outlined like the rest. */
+:root[data-theme="pixel"] :where(.fam-round, .ticker-next, .fam-drop-button) {
+  border: 0.15rem solid var(--crust);
+  background: var(--surface);
+}
+
+:root[data-theme="pixel"] :where(.fam-round:not(.small), .ticker-next, .fam-drop-button) {
+  box-shadow: 0.15rem 0.15rem 0 var(--crust);
+}
+
+/* Shapes that only made sense round. The ring that fills as a day's tasks
+   are done fills from the bottom instead; bars in drawings lose their
+   rounded ends; a slider is a slot with a block on it. */
+:root[data-theme="pixel"] .fam-ring {
+  background: linear-gradient(to top, var(--chip) calc(var(--done) * 100%), color-mix(in srgb, var(--chip) 25%, transparent) 0);
+}
+
+:root[data-theme="pixel"] svg rect {
+  rx: 0;
+}
+
+:root[data-theme="pixel"] input[type="range"] {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 0.6rem;
+  border: 2px solid var(--crust);
+  background: var(--inset);
+}
+
+:root[data-theme="pixel"] input[type="range"]::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 0.9rem;
+  height: 1.5rem;
+  border: 2px solid var(--crust);
+  background: var(--accent);
+}
+
+/* Where the pixel lettering, which is wider, no longer fitted. */
+:root[data-theme="pixel"] .garmin:not(.full) > :is(.garmin-what, .garmin-under) {
+  font-size: max(0.82rem, min(8cqh, 3.4cqw));
+}
+
+:root[data-theme="pixel"] .sp-kind {
+  font-size: 0.74rem;
+}
+
+:root[data-theme="pixel"] .champ-plan-brief {
+  -webkit-line-clamp: 6;
+  line-clamp: 6;
+}
+
+:root[data-theme="pixel"] .ttt-score {
+  gap: 0.5em;
+  font-size: 0.7rem;
+}
+
+/* A plane's call sign is letters and digits together: one face for both. */
+:root[data-theme="pixel"] .plane-nearest-call {
+  font-family: var(--label-font);
+}
+
+/* In this look --line is the outline's black, too heavy for the box that
+   waits for a story's picture, and for a list's thin side edges. */
+:root[data-theme="pixel"] .headline canvas {
+  background: var(--inset);
+}
+
+:root[data-theme="pixel"] .ls-list {
+  border-right-width: 0;
+  border-left-width: 0;
 }
 
 :root[data-theme="pixel"] .side-tab[aria-pressed="true"] {

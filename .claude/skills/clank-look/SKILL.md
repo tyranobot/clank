@@ -15,6 +15,8 @@ uv run python tools/dev/look.py lab --width 600 --height 400
 uv run python tools/dev/look.py sports --widget nfl             # one widget filling the screen
 uv run python tools/dev/look.py sports --widget nfl --tap 0     # and the page its first game opens
 uv run python tools/dev/look.py home --theme pixel              # in one look, whatever the displays wear
+
+Without `--theme` a drawing is in the look the displays are wearing now, which may not be Classic: say `--theme classic` when that is the one you mean.
 ```
 
 ## What to check

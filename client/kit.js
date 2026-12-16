@@ -169,7 +169,10 @@ function mapStyle(way, streets = false) {
   const base = paletteColour("base");
   const text = paletteColour("text");
   const blue = paletteColour("blue");
-  const water = blend(base, blue, 0.3);
+  // A look may name the water's colour outright (palette.css), where the
+  // usual wash of blue over its ground would be too loud.
+  const named = getComputedStyle(document.documentElement).getPropertyValue("--map-water").trim();
+  const water = named || blend(base, blue, 0.3);
   const road = (share) => blend(base, text, streets ? share * 1.9 : share);
   const wide = (small, large) => ["interpolate", ["exponential", 1.5], ["zoom"], 6, small, 14, large];
   const name = ["coalesce", ["get", "name_en"], ["get", "name"]];

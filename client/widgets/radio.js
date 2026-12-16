@@ -165,7 +165,12 @@
   // The waterfall's colors, quiet to loud, out of the flavor's own palette.
   function colorsNow() {
     const style = getComputedStyle(document.body);
-    const stops = ["--crust", "--surface0", "--blue", "--mauve", "--peach", "--yellow", "--text"].map((name) => rgbOf(style.getPropertyValue(name)));
+    // On a dark look it climbs from the darkest colour through the bright
+    // ones to the text's; on a light one those colours are dark inks, and it
+    // runs from the bare surface down to the ink instead.
+    const light = getComputedStyle(document.documentElement).colorScheme === "light";
+    const names = light ? ["--surface0", "--surface1", "--surface2", "--overlay0", "--subtext0", "--text"] : ["--crust", "--surface0", "--blue", "--mauve", "--peach", "--yellow", "--text"];
+    const stops = names.map((name) => rgbOf(style.getPropertyValue(name)));
     const colors = new Uint8ClampedArray(256 * 3);
     for (let at = 0; at < 256; at += 1) {
       const along = (at / 255) * (stops.length - 1);

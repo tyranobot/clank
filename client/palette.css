@@ -180,8 +180,8 @@
   --flamingo: #ffc9c0;
   --pink: #ffb0d9;
   --mauve: #d0b3ff;
-  --red: #ff8a80;
-  --maroon: #ff9e94;
+  --red: #ff6b81;
+  --maroon: #ff8f9c;
   --peach: #ffb59c;
   --yellow: #ffe08a;
   --green: #8ee39b;
@@ -239,7 +239,7 @@
   --surface1: #a3ae98;
   --surface0: #bfc8b4;
   --base: #d9dad8;
-  --mantle: #b3bda8;
+  --mantle: #a3ae98;
   --crust: #2a2c2a;
   --bg: var(--base);
   --inset: var(--mantle);
@@ -266,9 +266,9 @@
   --flamingo: #f0b8b8;
   --pink: #f0a6d0;
   --mauve: #c3a6f0;
-  --red: #ff6b5e;
-  --maroon: #ff8a7a;
-  --peach: #ff9a6b;
+  --red: #ff5d73;
+  --maroon: #ff8494;
+  --peach: #ffb35c;
   --yellow: #f2d06b;
   --green: #8fd694;
   --teal: #7fd1c4;
@@ -281,9 +281,9 @@
   --overlay0: #6e6e6e;
   --surface2: #4a4a4a;
   --surface1: #2e2e2e;
-  --surface0: #121212;
+  --surface0: #171717;
   --base: #000000;
-  --mantle: #0a0a0a;
+  --mantle: #1c1c1c;
   --crust: #000000;
   --bg: var(--base);
   --inset: var(--mantle);
@@ -293,6 +293,8 @@
   --muted: var(--subtext0);
   --accent: #ff5a36;
   --on-accent: #000000;
+  /* A map's water: the usual blue over black is a slab of navy. */
+  --map-water: #14181f;
   --good: var(--green);
   --bad: var(--red);
   color-scheme: dark;
