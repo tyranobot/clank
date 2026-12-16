@@ -253,7 +253,7 @@
 /* The dot digits are wider than the first look's, and the number in the
    middle of the thermostat's dial has no room to spare. */
 :root[data-theme="hardware"] .house-dial-middle .house-figure {
-  font-size: 21cqmin;
+  font-size: 17.5cqmin;
 }
 
 :root[data-theme="hardware"] .list-row {

@@ -174,8 +174,14 @@
     .house-dial-ring .now { fill: var(--text); stroke: var(--surface); stroke-width: 4; }
     .house-dial-ring .mark { fill: var(--muted); font-size: 11px; font-weight: 600; text-anchor: middle; dominant-baseline: middle; }
     .house-dial-middle { position: relative; display: flex; flex-direction: column; align-items: center; gap: 1cqmin; text-align: center; }
-    .house-dial-middle .house-figure { font-size: 25cqmin; }
-    .house-dial-word { max-width: 46cqmin; color: var(--muted); font-size: max(0.7rem, 4.6cqmin); line-height: 1.2; }
+    /* The number fills about two thirds of the ring and no more: a display
+       may draw its text larger than asked (the tablet does, by 15%), and a
+       look may set its digits in a wider face. */
+    .house-dial-middle .house-figure { font-size: 19cqmin; }
+    /* The words under the number sit in the dial's opening at the bottom,
+       clear of the ring, where there is room for two lines of them; inside
+       the ring there was not, once the text was drawn larger. */
+    .house-dial-word { position: absolute; left: 50%; top: calc(50% + 29cqmin); transform: translateX(-50%); width: max-content; max-width: 44cqmin; color: var(--muted); font-size: max(0.7rem, 4.6cqmin); line-height: 1.2; text-align: center; }
     .house-state { display: inline-flex; align-items: center; gap: 0.4em; font-size: max(0.9rem, 7.5cqmin); font-weight: 600; }
     .house-state .icon { width: 1.1em; height: 1.1em; }
     .house-state.heating { color: var(--peach); }
@@ -214,8 +220,8 @@
         figure.append(number("temperature", data.temperature, { format: tenth }), element("small", "house-degree", "°"));
         const state = element("div", `house-state ${data.state}`);
         state.append(icon(STATE_ICONS[data.state] ?? "circle-pause"), STATE_WORDS[data.state] ?? "Idle");
-        middle.append(state, figure, element("div", "house-dial-word", doing(data)));
-        face.append(dial(data), middle);
+        middle.append(state, figure);
+        face.append(dial(data), middle, element("div", "house-dial-word", doing(data)));
         wrap.append(face);
         if (!maximized) return body.replaceChildren(wrap);
         const past = data.history;
@@ -340,8 +346,8 @@
         const middle = element("div", "house-dial-middle");
         const figure = element("div", "house-figure");
         figure.append(number("humidity", data.humidity ?? 0, { format: whole }), element("small", "", "%"));
-        middle.append(figure, element("div", "house-dial-word", word));
-        face.append(ring(data.humidity), middle);
+        middle.append(figure);
+        face.append(ring(data.humidity), middle, element("div", "house-dial-word", word));
         wrap.append(face);
         if (!maximized) return body.replaceChildren(wrap);
         const past = data.history;
