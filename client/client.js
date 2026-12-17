@@ -2700,7 +2700,15 @@ let boardVersion = null;
 // one in view goes first and the rest follow, nearest first, this far apart.
 const BOARD_RELOAD_GAP_MS = 400;
 
+// The loads still to come of the last call, so that a second call (the look
+// changed again before the first had gone round) replaces them and does not
+// add a whole second round on top: a tablet asked to load every dashboard
+// several times over stalls, and has lost its connections doing it.
+let boardReloads = [];
+
 function reloadBoards(version) {
+  boardReloads.forEach(clearTimeout);
+  boardReloads = [];
   const here = allOrder.indexOf(current);
   const names = [...allOrder].sort((a, b) => Math.abs(allOrder.indexOf(a) - here) - Math.abs(allOrder.indexOf(b) - here));
   names.forEach((name, turn) => {
@@ -2719,6 +2727,7 @@ function reloadBoards(version) {
       if (where.tab) query.set("tab", where.tab);
       entry.frame.src = `/board?${query}`;
     }, turn * BOARD_RELOAD_GAP_MS);
+    boardReloads.push(later);
   });
 }
 

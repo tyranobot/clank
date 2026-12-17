@@ -71,7 +71,7 @@ from desk_display.relay import Fetched, Relay, RelayError
 from desk_display.screen import Screen, View, clamp_side
 from desk_display.sources import FetchContext, SourceCache, SourceError
 from desk_display.sun import is_night
-from desk_display.voice import AWAY, FOLLOW_NOTE, UNSURE_NOTE, VoiceAssistant
+from desk_display.voice import AWAY, FOLLOW_NOTE, UNSURE_NOTE, VoiceAssistant, only_stop
 from desk_display.wake import Ear, WakeModels
 from desk_display.wake import to_wav as wake_wav
 
@@ -759,6 +759,14 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
 
     # display address -> the last half minute its microphone sent (debug only)
     recent_sound: dict[str, collections.deque[bytes]] = {}
+    # Work Clank was doing for a display whose listening connection then
+    # closed (a network blip, the page loading again): it goes on, and is
+    # here, by the display's address, with the line its events go down, for
+    # that display to take up again when it is back.
+    adrift: dict[str, tuple[asyncio.Task, dict]] = {}
+    # How much of what he says is kept for a display that is listening to
+    # someone who said the phrase over his work.
+    HELD_EVENTS = 200
 
     screen = Screen(
         settings.screen,
@@ -1959,6 +1967,36 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         client = websocket.client.host if websocket.client else "unknown"
         view: dict = {}
         turn: asyncio.Task | None = None
+        # Where a turn's events are sent. A turn outlives the connection it
+        # began on (see `adrift`), so it holds this and not the connection.
+        line: dict = {"socket": websocket}
+        left = adrift.pop(client, None)
+        if left is not None and not left[0].done():
+            # This display was cut off while he worked for it, and he is
+            # still at it: what he says from here on comes down this
+            # connection, and the phrase or a tap can stop him as before.
+            turn, line = left
+            line["socket"] = websocket
+            log.info("client %s: listening again, and he is still at work for it", client)
+            with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+                await websocket.send_json({"type": "heard"})
+        # How this connection ended: closed from the display's side (or lost
+        # on the way), as against the server stopping.
+        lost = False
+
+        async def tell(event: dict) -> None:
+            """Send the display something of a turn. If its connection has
+            gone the turn carries on unheard: the work is what matters."""
+            if "held" in line:
+                # The phrase was said over his work and the display is
+                # listening to what follows: what the work says meanwhile is
+                # kept, and sent on if nothing was being asked after all.
+                if len(line["held"]) < HELD_EVENTS:
+                    line["held"].append(event)
+                return
+            with contextlib.suppress(WebSocketDisconnect, RuntimeError):
+                await line["socket"].send_json(event)
+
         # The phrase was heard while Clank was at work, and it is not yet
         # known whether it was a real one; and, once it is, that the request
         # being kept is one that stopped him.
@@ -1984,7 +2022,15 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             strong: bool = False,
             followed: bool = False,
             interrupted: bool = False,
+            replaces: asyncio.Task | None = None,
         ) -> None:
+            if replaces is not None:
+                # Only now is the work he was doing stopped: there are words
+                # after the phrase, so it was not said by mistake.
+                replaces.cancel()
+                with contextlib.suppress(asyncio.CancelledError, Exception):
+                    await replaces
+            line.pop("held", None)
             with contextlib.suppress(OSError):
                 savepoints.take(settings)
             dashboard = view.get("dashboard")
@@ -2001,7 +2047,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                 )
             # Said at once, so the display shows he is on it before the words
             # he heard are ready.
-            await websocket.send_json({"type": "heard"})
+            await tell({"type": "heard"})
             # A request begun by the wake phrase has the phrase at its start.
             # If the words heard do not, it was a false wake and goes no further.
             # A request begun by the wake phrase has the phrase at its start,
@@ -2024,7 +2070,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                 interrupted=interrupted,
                 device=device_of(websocket, view.get("shell")),
             ):
-                await websocket.send_json(event)
+                await tell(event)
                 if event["type"] == "nothing":
                     # The ear is already listening again, and may by now be
                     # keeping the next request: it is left alone.
@@ -2046,11 +2092,15 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             # can be stopped or asked something else; while he speaks he does
             # not (the display says when), as his own voice can sound like it.
             ear.wait()
-            turn = asyncio.create_task(run_turn(recording, woken, strong, followed, interrupting))
+            under_way = turn if turn is not None and not turn.done() else None
+            turn = asyncio.create_task(
+                run_turn(recording, woken, strong, followed, interrupting, under_way)
+            )
             interrupting = False
 
         async def cancel_turn() -> None:
             nonlocal turn
+            line.pop("held", None)
             if turn is not None and not turn.done():
                 turn.cancel()
                 with contextlib.suppress(asyncio.CancelledError, Exception):
@@ -2061,6 +2111,13 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             while True:
                 message = await websocket.receive()
                 if message["type"] == "websocket.disconnect":
+                    lost = True
+                    log.info(
+                        "client %s: its listening connection closed (code %s)%s",
+                        client,
+                        message.get("code"),
+                        " while he was at work" if busy() else "",
+                    )
                     break
                 if message.get("bytes") is not None:
                     if settings.wake.debug:
@@ -2114,7 +2171,37 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                         ear.wait()
                     elif heard == "request":
                         start_turn()
+                    elif heard == "nothing" and interrupting and "held" in line:
+                        # The phrase, and then nothing the ear took for a
+                        # request. "Stop" on the heels of the phrase is too
+                        # short for it to count, and is the one thing that
+                        # must never be missed, so the sound is written down
+                        # and read for it.
+                        said = ""
+                        with contextlib.suppress(Exception):
+                            sound = ear.recording()
+                            said = await assistant.transcribe(sound) if sound else ""
+                        interrupting = False
+                        if only_stop(said):
+                            log.info("client %s: told to stop, and stopped", client)
+                            await cancel_turn()
+                            ear.wait()
+                            await websocket.send_json({"type": "nothing"})
+                        else:
+                            # He was not being asked anything. He goes on
+                            # with what he was doing, and the display is
+                            # given what he said in the meantime, the end of
+                            # it if he has finished.
+                            log.info(
+                                "client %s: nothing followed the phrase; he carries on", client
+                            )
+                            kept = line.pop("held")
+                            ear.wait()
+                            await websocket.send_json({"type": "heard"})
+                            for event in kept:
+                                await websocket.send_json(event)
                     elif heard == "nothing":
+                        interrupting = False
                         ear.wait()
                         await websocket.send_json({"type": "nothing"})
                     if unsure_wake and ear.state == "capturing" and ear.wake_strong:
@@ -2127,8 +2214,18 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                         if not ear.wake_strong:
                             ear.wait()
                         elif busy() or speaking:
-                            log.info("client %s: wake phrase heard, stopping him", client)
-                            await cancel_turn()
+                            # His voice stops and the display listens, but the
+                            # work goes on until it is known that words follow
+                            # the phrase. Stopped here, a job of minutes was
+                            # lost to the phrase said alone, to a sound taken
+                            # for it, and to his own voice.
+                            log.info(
+                                "client %s: wake phrase heard over %s",
+                                client,
+                                "his work" if busy() else "his voice",
+                            )
+                            if busy():
+                                line["held"] = []
                             interrupting = True
                             # The phrase was said over whatever else was
                             # sounding, so how loud it was says little.
@@ -2175,10 +2272,32 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                     ear.wait()
                     if control.get("follow") is True:
                         ear.follow(settings.wake.follow_up_seconds)
-        except (WebSocketDisconnect, RuntimeError):
-            pass
+        except (WebSocketDisconnect, RuntimeError) as gone:
+            lost = True
+            # Said, because it used to pass in silence and take his work with
+            # it: a fault in the hearing itself ends up here too.
+            log.info(
+                "client %s: its listening connection ended (%s: %s)%s",
+                client,
+                type(gone).__name__,
+                gone,
+                " while he was at work" if busy() else "",
+            )
         finally:
-            await cancel_turn()
+            if lost and turn is not None and not turn.done():
+                # The display has gone, not the request: he finishes what he
+                # was asked for, and the display takes it up if it comes back.
+                working = turn
+                adrift[client] = (working, line)
+
+                def landed(done: asyncio.Task, who: str = client) -> None:
+                    if adrift.get(who, (None,))[0] is done:
+                        del adrift[who]
+
+                working.add_done_callback(landed)
+                log.info("client %s: gone while he was at work; he carries on", client)
+            else:
+                await cancel_turn()
 
     async def wake_recent(request: Request) -> JSONResponse:
         """Save what each display's microphone last sent, for listening to.
@@ -2257,6 +2376,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                 signal.signal(number, stopping)
         getting_ready = asyncio.create_task(watch_readiness())
         yield
+        for working, _ in list(adrift.values()):
+            working.cancel()
         getting_ready.cancel()
         watcher.cancel()
         clock.cancel()

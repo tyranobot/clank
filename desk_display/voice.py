@@ -12,6 +12,7 @@ outside that folder are refused because nothing is there to approve them.
 
 import asyncio
 import base64
+import contextlib
 import io
 import json
 import os
@@ -176,6 +177,9 @@ INTERRUPTED_NOTE = (
     " words heard may be the end of your own sentence, picked up by the microphone: ignore"
     " them."
 )
+# What the record of a conversation shows as his reply to a request he was
+# stopped in the middle of.
+CUT_OFF = "(He was stopped before he finished this.)"
 # Words in his own mouth that the wake phrase model can take for the phrase:
 # a "hey" or "hi", an L before a hard C, K or G ("like", "clock", "Clank"),
 # and words that begin as Clank does. Of forty test sentences, none without
@@ -407,6 +411,9 @@ class VoiceAssistant:
             None
         )
         self.asides: list[tuple[str, str]] = []
+        # The request Claude is at work on, from the moment it is his until
+        # his reply is kept: what to remember if he is cut off before then.
+        self.in_hand: dict | None = None
         self.passphrase: re.Pattern | None = None
         self.let_in = False
         self.pass_token = ""
@@ -898,6 +905,7 @@ class VoiceAssistant:
                 reply = ""
                 steps = 0
                 silent = typed is not None or quiet
+                self.in_hand = {"heard": heard, "typed": typed is not None}
                 note = (WOKEN_NOTE if is_named else doubt) if unsure else ""
                 note += INTERRUPTED_NOTE if interrupted else ""
                 while True:
@@ -957,6 +965,7 @@ class VoiceAssistant:
                     yield {"type": "activity", "text": "Thinking it through", "step": steps}
                 if not decided:
                     # Not meant for him, by his own judgment.
+                    self.in_hand = None
                     yield {"type": "nothing"}
                     return
                 if NOTHING_TO_SAY.fullmatch(reply.strip()):
@@ -976,7 +985,33 @@ class VoiceAssistant:
                     }
                 )
                 del self.exchanges[:-MAX_EXCHANGES]
+                self.in_hand = None
                 self.save_state()
                 yield {"type": "done", "steps": steps, "model": "quick" if quick else "full"}
             except VoiceError as error:
+                self.in_hand = None
                 yield {"type": "error", "message": str(error)}
+            finally:
+                self.keep_cut_off()
+
+    def keep_cut_off(self) -> None:
+        """Remember a request he was stopped in the middle of: by the wake
+        phrase, a tap, or the server going down. It used to leave no trace:
+        the conversation it began was not written down until a reply was,
+        so after a restart he had never heard of it, and the display's
+        record of the conversation did not show it had been asked."""
+        cut, self.in_hand = self.in_hand, None
+        if cut is None or self.session_id is None:
+            return
+        self.last_turn_at = time.time()
+        self.exchanges.append(
+            {
+                "heard": cut["heard"][:MAX_EXCHANGE_CHARS],
+                "reply": CUT_OFF,
+                "at": self.last_turn_at,
+                "typed": cut["typed"],
+            }
+        )
+        del self.exchanges[:-MAX_EXCHANGES]
+        with contextlib.suppress(OSError):
+            self.save_state()
