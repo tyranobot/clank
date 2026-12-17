@@ -2712,7 +2712,7 @@ function reloadBoards(version) {
   const here = allOrder.indexOf(current);
   const names = [...allOrder].sort((a, b) => Math.abs(allOrder.indexOf(a) - here) - Math.abs(allOrder.indexOf(b) - here));
   names.forEach((name, turn) => {
-    setTimeout(() => {
+    const later = setTimeout(() => {
       const entry = entries.get(name);
       if (!entry) return;
       if (entry.kind !== "layout") {
