@@ -56,6 +56,27 @@ MAX_EXCHANGES = 40
 MAX_EXCHANGE_CHARS = 4000
 # How many of them a brain that takes over in the middle is told of.
 MAX_RECALLED = 10
+# How long a Claude Code started ahead of a request waits for it (`warm_up`).
+WARM_SECONDS = 90
+# "Say that again" is answered from the last reply for this long after it.
+REPEAT_SECONDS = 600
+
+# Looking something up takes several seconds, and to someone across the room
+# they are silent ones. Where the first thing he does is one of these, he says
+# a word or two before going quiet.
+LOOKING = {
+    "WebSearch": "Let me look that up.",
+    "WebFetch": "Let me look that up.",
+    "mcp__calendar__list_events": "Let me check your calendar.",
+    "mcp__drive__search_files": "Let me look in your Drive.",
+    "mcp__drive__recent_files": "Let me look in your Drive.",
+    "mcp__drive__read_file": "Let me read it.",
+    "mcp__workshop__list_sources": "One moment.",
+    "mcp__workshop__read_source": "One moment.",
+    "mcp__workshop__read_history": "One moment.",
+    "mcp__workshop__brief": "One moment.",
+    "mcp__workshop__mcp_call_tool": "Let me look that up.",
+}
 
 # What Clank is doing, in words fit to show while he works: each of his tools
 # as a short phrase. {file} is the name of the file the tool was given.
@@ -153,6 +174,18 @@ def describe_activity(tool: str, given: dict) -> str:
 
 
 MARKUP = re.compile(r"[*_#`]+")
+# A link as a written reply has it, [its name](its address): only the name is said.
+LINK = re.compile(r"\[([^\]]+)\]\([^)\s]+\)")
+# What a typed request is told of how its reply may look.
+WRITTEN_NOTE = (
+    " This request was typed, and your reply will be read on screen and not said aloud. So"
+    " for this reply the rules for speech are looser: it may run to a short paragraph or two"
+    " where the question deserves it, several things may be a short list with each line"
+    " starting '- ', a word or two may be **bold**, and a page worth opening may be given as"
+    " a link, [its name](https://its.address), using only addresses you have really seen."
+    " Write figures as figures. Still no headings, tables, code, emoji or file paths, and a"
+    " plain question still gets a plain sentence."
+)
 # A reply of only this word is shown and not spoken: Clank gives it when the
 # person can already hear or see that what they asked for was done.
 NOTHING_TO_SAY = re.compile(r"done[.!]?", re.IGNORECASE)
@@ -356,6 +389,45 @@ class VoiceError(Exception):
     """A voice turn could not be completed; the message is fit to show the user."""
 
 
+class BrainDown(VoiceError):
+    """What he thinks with cannot answer anybody until something is put right."""
+
+
+def plain_words(text: str) -> str:
+    """A written reply with its markup taken off: fit to say, or to put in a
+    notification."""
+    return MARKUP.sub("", LINK.sub(r"\1", text)).strip()
+
+
+def why_no_answer(said: str) -> VoiceError:
+    """What to tell the person when Claude Code gave an error in place of a
+    reply. "I could not think of an answer" was all they used to be told, and
+    they asked the same thing three times while Claude was signed out."""
+    words = said.lower()
+    if re.search(r"log ?in|sign(?:ed)? ?(?:in|out)|oauth|authenticat|api key|\b401\b", words):
+        return BrainDown(
+            "Claude is signed out on the computer I run on. Someone needs to sign in there"
+            " again, and then I can answer."
+        )
+    if re.search(
+        r"usage limit|limit reached|hit your .*limit|out of .*usage|credit balance", words
+    ):
+        until = re.search(r"resets? (?:at )?([^.\n·|]{2,40})", said, re.IGNORECASE)
+        return VoiceError(
+            "Claude's usage limit has been reached"
+            + (
+                f". It resets {until.group(1).strip()}."
+                if until
+                else ", so I cannot think just now."
+            )
+        )
+    if re.search(r"overloaded|rate.?limit|\b(?:429|5\d\d)\b", words):
+        return VoiceError("Claude is too busy to answer just now. Try again in a minute.")
+    if re.search(r"connect|network|enotfound|econn|fetch failed|timed? ?out|internet", words):
+        return VoiceError("I cannot reach Claude just now: the internet may be down here.")
+    return VoiceError("Something went wrong while I was thinking. Please ask me again.")
+
+
 def split_sentences(text: str) -> tuple[list[str], str]:
     """Complete sentences in `text`, and the unfinished remainder."""
     parts = SENTENCE_END.split(text)
@@ -479,6 +551,8 @@ class VoiceAssistant:
         # conversation ends; `pass_token` is what his tools then show the
         # server, new each time and never shown to him.
         self.may_see: Callable[[str], bool] = lambda name: True
+        # Also set by the server: the names of the sources it has loaded.
+        self.source_names: Callable[[], list[str]] = list
         # Also set by the server: what does a plain request at once
         # (reflexes.py). It is given the request, the dashboard in view and
         # the device, and answers with the reply, or None to leave it to
@@ -491,6 +565,16 @@ class VoiceAssistant:
         # The request Claude is at work on, from the moment it is his until
         # his reply is kept: what to remember if he is cut off before then.
         self.in_hand: dict | None = None
+        # A Claude Code started before its request was known, and what it was
+        # started with: it serves only a request that would start it so.
+        self.warm: asyncio.subprocess.Process | None = None
+        self.warm_command: list[str] = []
+        self.warming = asyncio.Lock()
+        self.cooling: asyncio.TimerHandle | None = None
+        # What he says before going quiet to look something up (see LOOKING).
+        self.looking = ""
+        # Set by the server: told when Claude cannot answer anybody.
+        self.brain_down: Callable[[], None] = lambda: None
         self.passphrase: re.Pattern | None = None
         self.let_in = False
         self.pass_token = ""
@@ -674,10 +758,7 @@ class VoiceAssistant:
         if self.device.get("shell") == AWAY:
             context += AWAY_NOTE
         elif typed:
-            context += (
-                " This request was typed, not spoken, and your reply will be shown on"
-                " screen and not said aloud; the person cannot talk or listen just now."
-            )
+            context += WRITTEN_NOTE
         elif quiet:
             context += (
                 " The person has turned your voice off on this display: your reply will"
@@ -695,6 +776,15 @@ class VoiceAssistant:
                 f" display server, without you: {done}."
             )
         context += note
+        # And with the names of what is live here, so that he goes straight to
+        # the weather he has instead of asking what there is, or the web.
+        names = self.source_names() if self.session_id is None else []
+        if names:
+            context += (
+                " These live sources are loaded and are read at once, by name, with the"
+                " workshop's read_source; where one covers what is asked, use it and not the"
+                f" web, which is much slower: {', '.join(names)}."
+            )
         # A new conversation starts with the notes kept from earlier ones.
         notes = self.read_notes() if self.session_id is None else ""
         if notes:
@@ -724,6 +814,8 @@ class VoiceAssistant:
             # The conversation so far was with the other kind of brain, which
             # keeps its own record of it: this one is told what was said.
             self.session_id = None
+        if self.session_id is None:
+            # Or it was cut short by an error. Empty where there was none.
             note += self.said_so_far()
         if thinker:
             async for event in self.ask_endpoint(
@@ -731,44 +823,10 @@ class VoiceAssistant:
             ):
                 yield event
             return
-        command = [
-            "claude", "-p", self.with_context(text, dashboard, typed, quiet, note),
-            "--model", settings.quick_model if quick else settings.brain_model,
-            "--append-system-prompt", settings.system_prompt,
-            "--strict-mcp-config",
-            "--output-format", "stream-json", "--verbose", "--include-partial-messages",
-            "--tools", *(tools or [""]),
-        ]  # fmt: skip
-        servers = self.mcp_servers(quick)
-        if quick:
-            # Tool by tool: one not named here is refused when it is tried.
-            allowed = list(tools)
-            for name in servers:
-                names = settings.quick_mcp[name]
-                allowed += (
-                    [f"mcp__{name}"] if "*" in names else [f"mcp__{name}__{t}" for t in names]
-                )
-        else:
-            allowed = [*tools, *(f"mcp__{name}" for name in servers)]
-        if allowed:
-            command += ["--allowedTools", *allowed]
-        if servers:
-            command += ["--mcp-config", json.dumps({"mcpServers": servers})]
-        denied = [*settings.brain_denied, *self.kept_out()[0]]
-        if denied:
-            command += ["--disallowedTools", *denied]
-        if self.session_id is not None:
-            command += ["--resume", self.session_id]
-        settings.brain_workdir.mkdir(parents=True, exist_ok=True)
-        process = await asyncio.create_subprocess_exec(
-            *command,
-            cwd=settings.brain_workdir,
-            env=clean_environment(),
-            stdin=asyncio.subprocess.DEVNULL,
-            stdout=asyncio.subprocess.PIPE,
-            stderr=asyncio.subprocess.DEVNULL,
-            limit=STREAM_LINE_LIMIT,
-        )
+        # Taken before the conversation has a name: a new one is told the notes.
+        message = self.with_context(text, dashboard, typed, quiet, note)
+        process = await self.start_claude(quick)
+        finished = False
         # Claude answers in one or more messages. A request that needs work
         # produces several: a first line, running commentary between tool
         # calls, and a closing summary. Only the first and the last are passed
@@ -777,6 +835,15 @@ class VoiceAssistant:
         held = ""
         seen_tools: set[str] = set()
         try:
+            with contextlib.suppress(BrokenPipeError, ConnectionResetError):
+                process.stdin.write(
+                    json.dumps(
+                        {"type": "user", "message": {"role": "user", "content": message}}
+                    ).encode()
+                    + b"\n"
+                )
+                await process.stdin.drain()
+                process.stdin.close()
             async for line in process.stdout:
                 try:
                     message = json.loads(line)
@@ -810,18 +877,154 @@ class VoiceAssistant:
                     for block in message.get("message", {}).get("content", []):
                         if block.get("type") == "tool_use" and block.get("id") not in seen_tools:
                             seen_tools.add(block.get("id"))
+                            self.looking = LOOKING.get(block.get("name", ""), "")
                             yield (
                                 "activity",
                                 describe_activity(block.get("name", ""), block.get("input") or {}),
                             )
-                elif kind == "result" and message.get("is_error"):
-                    self.session_id = None
-                    self.lock_out()
-                    raise VoiceError("I could not think of an answer just now.")
+                elif kind == "result":
+                    finished = True
+                    if message.get("is_error"):
+                        raise self.lost(why_no_answer(str(message.get("result") or "")))
+            if not finished:
+                # It ended without a word about why.
+                raise self.lost(why_no_answer(""))
         finally:
             if process.returncode is None:
                 process.kill()
             await process.wait()
+
+    def lost(self, error: VoiceError) -> VoiceError:
+        """An answer could not be had, so the conversation as Claude keeps it
+        is over. The next request begins a new one that is told what was said,
+        unless some of that was let in by the passphrase."""
+        self.session_id = None
+        if self.let_in:
+            self.exchanges = []
+        self.lock_out()
+        if isinstance(error, BrainDown):
+            self.brain_down()
+        return error
+
+    def claude_command(self, quick: bool) -> list[str]:
+        """How Claude Code is started for a request, which it then reads."""
+        settings = self.settings
+        tools = settings.quick_tools if quick else settings.brain_tools
+        command = [
+            "claude", "-p",
+            "--model", settings.quick_model if quick else settings.brain_model,
+            "--append-system-prompt", settings.system_prompt,
+            "--strict-mcp-config",
+            "--input-format", "stream-json",
+            "--output-format", "stream-json", "--verbose", "--include-partial-messages",
+            "--tools", *(tools or [""]),
+        ]  # fmt: skip
+        servers = self.mcp_servers(quick)
+        if quick:
+            # Tool by tool: one not named here is refused when it is tried.
+            allowed = list(tools)
+            for name in servers:
+                names = settings.quick_mcp[name]
+                allowed += (
+                    [f"mcp__{name}"] if "*" in names else [f"mcp__{name}__{t}" for t in names]
+                )
+        else:
+            allowed = [*tools, *(f"mcp__{name}" for name in servers)]
+        if allowed:
+            command += ["--allowedTools", *allowed]
+        if servers:
+            command += ["--mcp-config", json.dumps({"mcpServers": servers})]
+        denied = [*settings.brain_denied, *self.kept_out()[0]]
+        if denied:
+            command += ["--disallowedTools", *denied]
+        if self.session_id is not None:
+            command += ["--resume", self.session_id]
+        return command
+
+    async def launch(self, command: list[str]) -> asyncio.subprocess.Process:
+        workdir = self.settings.brain_workdir
+        workdir.mkdir(parents=True, exist_ok=True)
+        return await asyncio.create_subprocess_exec(
+            *command,
+            cwd=workdir,
+            env=clean_environment(),
+            stdin=asyncio.subprocess.PIPE,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.DEVNULL,
+            limit=STREAM_LINE_LIMIT,
+        )
+
+    async def start_claude(self, quick: bool) -> asyncio.subprocess.Process:
+        """A Claude Code ready to be asked: the one already waiting, if it was
+        started just as this request needs it, or a new one."""
+        command = self.claude_command(quick)
+        async with self.warming:
+            waiting, self.warm = self.warm, None
+            fits = waiting is not None and command == self.warm_command
+        if fits and waiting.returncode is None:
+            return waiting
+        self.end(waiting)
+        return await self.launch(command)
+
+    def end(self, process: asyncio.subprocess.Process | None) -> None:
+        if process is not None and process.returncode is None:
+            with contextlib.suppress(ProcessLookupError):
+                process.kill()
+
+    async def warm_up(self, device: dict | None = None) -> None:
+        """Someone has begun to speak, or to type: start Claude Code now, so
+        that it is there by the time they finish. Starting it and his tools
+        takes over a second, which every request used to wait through. One
+        that no request comes for is ended after a while."""
+        if self.lock.locked() or self.settings.brain_thinker or not self.settings.enabled:
+            # At work: the conversation it would take up is not finished.
+            return
+        self.freshen()
+        quick = self.quick_now()
+        if quick and self.settings.quick_thinker:
+            return
+        before, self.device = self.device, device or self.device
+        try:
+            command = self.claude_command(quick)
+        finally:
+            self.device = before
+        async with self.warming:
+            if (
+                self.warm is None
+                or self.warm.returncode is not None
+                or command != self.warm_command
+            ):
+                self.end(self.warm)
+                self.warm = None
+                try:
+                    self.warm = await self.launch(command)
+                except OSError:
+                    return
+                self.warm_command = command
+        if self.cooling is not None:
+            self.cooling.cancel()
+        self.cooling = asyncio.get_running_loop().call_later(WARM_SECONDS, self.cool)
+
+    def cool(self) -> None:
+        """End the Claude Code that was waiting for a request."""
+        waiting, self.warm = self.warm, None
+        self.end(waiting)
+
+    def freshen(self) -> None:
+        """Let go of a conversation that has been quiet too long to go on with."""
+        if time.time() - self.last_turn_at > self.settings.idle_reset_seconds:
+            self.session_id = None
+            self.exchanges = []
+            self.lock_out()
+        if self.session_id is None:
+            self.full = False
+
+    def last_reply(self) -> str | None:
+        """What he last said, if it was lately and there is anything to say again."""
+        if not self.exchanges or time.time() - self.last_turn_at > REPEAT_SECONDS:
+            return None
+        said = self.exchanges[-1]["reply"].strip()
+        return None if said == CUT_OFF or NOTHING_TO_SAY.fullmatch(said) else said or None
 
     def said_so_far(self) -> str:
         """The conversation in progress, in words, for a brain new to it."""
@@ -855,14 +1058,14 @@ class VoiceAssistant:
         )
         try:
             async for kind, value in self.brain.ask(asked):
+                if kind == "tool":
+                    self.looking = LOOKING.get(value[0], "")
                 yield ("activity", describe_activity(*value)) if kind == "tool" else (kind, value)
         except BrainError as error:
-            self.session_id = None
-            self.lock_out()
-            raise VoiceError(str(error)) from None
+            raise self.lost(VoiceError(str(error))) from None
 
     async def speech_event(self, sentence: str) -> dict | None:
-        spoken = MARKUP.sub("", sentence).strip()
+        spoken = plain_words(sentence).removeprefix("- ").strip()
         if not spoken:
             return None
         audio = await asyncio.to_thread(self.speaker.speak, spoken)
@@ -876,18 +1079,7 @@ class VoiceAssistant:
             "risky": bool(SOUNDS_LIKE_WAKE.search(spoken)),
         }
 
-    async def turn_with_notices(
-        self,
-        recording: bytes,
-        dashboard: str | None = None,
-        must_hear: re.Pattern | None = None,
-        typed: str | None = None,
-        quiet: bool = False,
-        named: re.Pattern | None = None,
-        doubt: str = "",
-        interrupted: bool = False,
-        device: dict | None = None,
-    ) -> AsyncIterator[dict]:
+    async def turn_with_notices(self, recording: bytes, *given, **named) -> AsyncIterator[dict]:
         """The events of `turn`, with a "working" event whenever it has been quiet
         for a while. Closing this stream stops the turn, Claude included, so
         whoever is listening can always call a halt."""
@@ -895,9 +1087,7 @@ class VoiceAssistant:
 
         async def run() -> None:
             try:
-                async for event in self.turn(
-                    recording, dashboard, must_hear, typed, quiet, named, doubt, interrupted, device
-                ):
+                async for event in self.turn(recording, *given, **named):
                     events.put_nowait(event)
             finally:
                 events.put_nowait(None)
@@ -927,6 +1117,7 @@ class VoiceAssistant:
         doubt: str = "",
         interrupted: bool = False,
         device: dict | None = None,
+        words: str | None = None,
     ) -> AsyncIterator[dict]:
         """Events for one exchange: transcript, text deltas, audio per sentence, done.
 
@@ -946,14 +1137,20 @@ class VoiceAssistant:
         back. With `named` as well, words that match it (they begin with his
         name) are given the milder WOKEN_NOTE in place of `doubt`. With
         `interrupted`, the wake phrase stopped work he was doing: he is told,
-        and words that only say to stop end the turn the same quiet way.
+        and words that only say to stop end the turn the same quiet way. With
+        `words`, the recording has already been written down, as those.
         """
         async with self.lock:
             self.was_on_phone = self.device.get("shell") == "phone"
             self.device = device or {}
+            # Words that may not have been for him, and nothing done about
+            # them yet: if that fails, it is not said aloud to the room.
+            overheard = bool(doubt)
             try:
                 if typed is not None:
                     heard = typed.strip()
+                elif words is not None:
+                    heard = words
                 else:
                     wav = await to_wav(recording)
                     heard = await self.transcribe(wav) if holds_speech(wav) else ""
@@ -972,12 +1169,8 @@ class VoiceAssistant:
                     return
                 unsure = bool(doubt)
                 is_named = named is not None and bool(named.search(heard))
-                if time.time() - self.last_turn_at > self.settings.idle_reset_seconds:
-                    self.session_id = None
-                    self.exchanges = []
-                    self.lock_out()
-                if self.session_id is None:
-                    self.full = False
+                overheard = unsure and not is_named
+                self.freshen()
                 if self.passphrase is not None and self.passphrase.search(heard):
                     # The passphrase lets Claude in for this conversation. It
                     # is taken out of the words here, so that it is not shown
@@ -996,7 +1189,10 @@ class VoiceAssistant:
                     and (not doubt or named is not None)
                 ):
                     found = reflexes.read(heard)
-                said = await self.reflex(found, dashboard, self.device) if found else None
+                if found and found.kind == "repeat":
+                    said = self.last_reply()
+                else:
+                    said = await self.reflex(found, dashboard, self.device) if found else None
                 if said == reflexes.NOTHING and doubt:
                     # "Never mind", or "stop" with nothing to stop.
                     yield {"type": "nothing"}
@@ -1005,9 +1201,10 @@ class VoiceAssistant:
                     yield {"type": "transcript", "text": heard}
                     yield {"type": "text", "delta": said}
                     if typed is None and not quiet and said != reflexes.DONE:
-                        event = await self.speech_event(said)
-                        if event:
-                            yield event
+                        for sentence in SENTENCE_END.split(said):
+                            event = await self.speech_event(sentence)
+                            if event:
+                                yield event
                     self.last_turn_at = time.time()
                     self.exchanges.append(
                         {
@@ -1069,13 +1266,17 @@ class VoiceAssistant:
                             )
                         ):
                             # He is answering, or acting: the words were for him.
-                            decided = True
+                            decided, overheard = True, False
                             for event in held:
                                 yield event
                             held = []
                         if kind == "activity":
                             steps += 1
                             yield {"type": "activity", "text": delta, "step": steps}
+                            if steps == 1 and self.looking and not (silent or said):
+                                event = await self.speech_event(self.looking)
+                                if event:
+                                    yield event
                             continue
                         if quick and (HAND_OVER.startswith(said) or said.startswith(HAND_OVER)):
                             unsent += delta
@@ -1110,6 +1311,8 @@ class VoiceAssistant:
                     return
                 if NOTHING_TO_SAY.fullmatch(reply.strip()):
                     silent = True
+                if not reply.strip():
+                    raise VoiceError("I stopped before I had an answer. Please ask me again.")
                 event = None if silent else await self.speech_event(pending)
                 if event:
                     yield event
@@ -1130,6 +1333,13 @@ class VoiceAssistant:
                 yield {"type": "done", "steps": steps, "model": "quick" if quick else "full"}
             except VoiceError as error:
                 self.in_hand = None
+                if typed is None and not quiet and not overheard:
+                    # Said as well as shown: whoever asked aloud may be across
+                    # the room, and silence is no answer.
+                    with contextlib.suppress(Exception):
+                        event = await self.speech_event(str(error))
+                        if event:
+                            yield event
                 yield {"type": "error", "message": str(error)}
             finally:
                 self.keep_cut_off()

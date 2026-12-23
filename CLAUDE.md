@@ -68,7 +68,7 @@ Development sessions also have project skills in `.claude/skills/`: `clank-servi
 |---|---|
 | A dashboard file, its alerts included | At once, on every open display |
 | A widget, the board, the kit or a stylesheet in `client/` | At once: each display loads its dashboards again within a second or two, even while Clank is speaking |
-| The shell's own files (`client/index.html`, `client.js`, `client.css`) | The whole display loads again, once Clank has finished speaking |
+| The shell's own files (`client/index.html`, `client.js`, `conversation.js`, `client.css`) | The whole display loads again, once Clank has finished speaking |
 | `[sources]` or `[variables]` in the config | When sources are reloaded: Clank's `reload_sources` tool, or `POST /api/sources/reload` |
 | A Python file, or anything else in the config | After a restart. A "Restart to apply changes" button appears on every display; the server tries the new version first and refuses one that would not start |
 | Clank's system prompt | At the next conversation, not the next request: a conversation in progress keeps the prompt it began with (see `docs/operations.md`) |
@@ -94,6 +94,7 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `desk_display/voice.py` | One voice turn: recording in, words heard, Claude's reply, speech out |
 | `desk_display/brain.py`, `endpoints.py`, `own_tools.py` | Thinking with a model at any address in place of Claude Code: the loop and its conversations, the protocols, and the file and web tools with their fence |
 | `desk_display/wake.py` | Hands-free listening: the wake phrase, and where a request ends |
+| `desk_display/errands.py` | Typed and tapped requests that go on when the page that made them has gone |
 | `desk_display/reflexes.py` | The plainest requests (pause, a timer, the time, show a dashboard), read from the words and done with no model asked |
 | `desk_display/speech.py` | Speech engines: Pocket TTS, Kokoro, Piper |
 | `desk_display/sources.py`, `providers/` | The source cache, and one module per source type |
@@ -114,7 +115,7 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `desk_display/spotify.py` | The Spotify account: its sign-in, what is playing, and control of it |
 | `desk_display/tv.py` | A Samsung television on the home network: its state, the keys that may be sent to it, its apps |
 | `desk_display/*_tools.py` | Clank's tools, each an MCP server started per request: `workshop` (building), `calendar`, `drive`, `alarms`, `tablet` (other apps), `spotify`, `tv`, `tasks` (lists) |
-| `client/index.html`, `client.js`, `client.css` | The shell: frames, dock, talk button, voice and hearing on and off, hands-free, conversation panel, alarm screen |
+| `client/index.html`, `client.js`, `conversation.js`, `client.css` | The shell: frames, dock, talk button, voice and hearing on and off, hands-free, conversation panel, alarm screen |
 | `client/board.html`, `board.js`, `board.css` | The widget board: grid, edit mode, settings forms |
 | `client/widgets/*.js` | Widget types, loaded automatically; `show.js` holds the ready-made ones that show any source |
 | `client/dashboard.js`, `dashboard.css`, `palette.css`, `type.css`, `themes.css` | Shared helpers, base styles, every colour, the typefaces, and the looks a display can wear |

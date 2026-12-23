@@ -73,8 +73,8 @@ async function ask(text) {
         // joined as they are.
         if (event.type === "text" && typeof event.delta === "string") {
           reply += event.delta;
-          show(reply.trim());
-          keepReply(text, reply.trim(), at, false);
+          show(plainReply(reply));
+          keepReply(text, plainReply(reply), at, false);
         }
         if (event.type === "error") show(event.message);
       }
@@ -83,7 +83,7 @@ async function ask(text) {
   } catch (error) {
     show(error.message);
   }
-  keepReply(text, reply.trim(), at, true);
+  keepReply(text, plainReply(reply), at, true);
   busy = false;
 }
 

@@ -182,6 +182,7 @@ PATTERNS: list[tuple[str, re.Pattern]] = [
         ("snooze", r"snooze(?: (?:it|the alarm))?(?: for (?P<length>.+))?"),
         ("time", r"what time is it(?: now| right now)?|what is the time|what is the time now|tell me the time|do you have the time"),
         ("date", r"what is (?:the|today is) date(?: today)?|what day is it(?: today)?|what is today|what day is today"),
+        ("repeat", r"(?:say|repeat) (?:that|it)(?: again)?(?: one more time)?|say again|come again|repeat yourself|what did you (?:just )?say|what was that|one more time|i did(?: not|n't) (?:hear|catch) (?:that|you)"),
         ("home", r"go home|go back home|home screen|show (?:me )?the home (?:screen|dashboard)"),
         ("next_dashboard", r"(?:go to the |show (?:me )?the )?next (?:dashboard|page|screen|one)"),
         ("previous_dashboard", r"(?:go to the |show (?:me )?the |go back to the )?(?:previous|last) (?:dashboard|page|screen)|go back a (?:dashboard|page|screen)"),

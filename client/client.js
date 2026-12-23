@@ -942,9 +942,21 @@ window.addEventListener("pointercancel", endSlide);
 
 window.addEventListener("resize", () => show(current, false));
 
+// Whether keys pressed now are words being written, and not for the display.
+function writing(event) {
+  return Boolean(event.target?.closest?.("input, textarea, select, [contenteditable]"));
+}
+
 window.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && !panel.hidden) closePanel();
+  if (writing(event) || event.ctrlKey || event.metaKey || event.altKey) return;
   if (event.key === "ArrowRight") step(1);
   if (event.key === "ArrowLeft") step(-1);
+  // On a keyboard, one key begins a message to Clank.
+  if (event.key === "/" && !typeButton.hidden && !typing()) {
+    event.preventDefault();
+    typeButton.click();
+  }
 });
 
 // Requests from the dashboards themselves.
@@ -973,7 +985,7 @@ window.addEventListener("message", (event) => {
   }
   // A widget's button handed Clank a request ("Put this game on").
   if (message.type === "ask" && typeof message.text === "string" && message.text.trim()) {
-    if (turnComplete) sendTyped(message.text.trim().slice(0, 2000));
+    sendOrWait(message.text.trim().slice(0, 2000));
   }
   // A dashboard's settings for this display's sleep mode and screensaver:
   // asking what they are, changing them, and going to sleep now.
@@ -1088,10 +1100,23 @@ function setVoiceState(state) {
 }
 
 // Cut his speech short and drop the request, which ends his work on the
-// server. What he has already changed stays changed.
+// server. What he has already changed stays changed. A typed or tapped
+// request outlives its connection there, so it is told to stop.
 function stopClank() {
   stopSpeaking();
-  turnAbort?.abort();
+  saying?.abort();
+  saying = null;
+  if (turnAbort) {
+    turnAbort.abort();
+    postVoice("stop").catch(() => {});
+  }
+  // What was waiting to be sent goes back in the box, not to a Clank who has
+  // just been told to stop.
+  if (waitingToSend.length) {
+    putInBox([...waitingToSend.map((one) => one.text), composeText.value].filter(Boolean).join("\n"));
+    waitingToSend.forEach((one) => one.line?.remove());
+    waitingToSend = [];
+  }
   earSend({ type: "cancel" });
   if (!turnComplete) endWorking(false);
   turnComplete = true;
@@ -1102,17 +1127,26 @@ function stopClank() {
 
 // ---- The conversation panel ----
 
-function line(className, text) {
-  const node = document.createElement("p");
+function line(className, text, tag = "p") {
+  const node = document.createElement(tag);
   node.className = className;
   node.textContent = text;
   panelLog.append(node);
   return node;
 }
 
-function scrollPanelToEnd() {
-  panelLog.scrollTop = panelLog.scrollHeight;
+// Follow what is being said, unless the person has scrolled up to read:
+// `anyway` is for what they have just done themselves.
+let following = true;
+
+function scrollPanelToEnd(anyway = false) {
+  if (anyway) following = true;
+  if (following) panelLog.scrollTop = panelLog.scrollHeight;
 }
+
+panelLog.addEventListener("scroll", () => {
+  following = panelLog.scrollHeight - panelLog.scrollTop - panelLog.clientHeight < 48;
+});
 
 function openPanel() {
   clearTimeout(hideTimer);
@@ -1129,7 +1163,9 @@ function closePanel() {
   panelLog.replaceChildren();
   heardLine = null;
   replyLine = null;
+  activityLine = null;
   panelHeld = false;
+  following = true;
 }
 
 // Start the panel's countdown to closing by itself. It does not close while it
@@ -1138,7 +1174,7 @@ function closePanel() {
 function lingerThenClose(over = false) {
   clearTimeout(hideTimer);
   const waitingForAnswer = !over && earOpen() && replyLine?.textContent.trim().endsWith("?");
-  if (panelHeld || waitingForAnswer) return;
+  if (panelHeld || waitingForAnswer || panel.hidden) return;
   hideTimer = setTimeout(
     () => {
       panel.classList.add("leaving");
@@ -1152,17 +1188,23 @@ function lingerThenClose(over = false) {
 // spoken: after a typed one nobody is waited on to go on by voice.
 let lastTyped = false;
 
+// What came before stays, quieter, above the exchange now beginning.
+function settlePast() {
+  if (heardLine?.classList.contains("status")) heardLine.remove();
+  panelLog.querySelectorAll(".choices, .tools, .notice").forEach((node) => node.remove());
+  panelLog.querySelectorAll(".heard:not(.queued), .reply").forEach((node) => node.classList.add("past"));
+  heardLine = null;
+  replyLine = null;
+}
+
 function beginExchange() {
   lastTyped = false;
   // A touch holds the panel open for the exchange it was reading, not for good.
   if (!typing()) panelHeld = false;
   openPanel();
-  // What came before stays, quieter, above the exchange now beginning.
-  if (heardLine?.classList.contains("status")) heardLine.remove();
-  panelLog.querySelectorAll(".heard, .reply").forEach((node) => node.classList.add("past"));
+  settlePast();
   heardLine = line("heard status", LISTENING_TEXT);
-  replyLine = null;
-  scrollPanelToEnd();
+  scrollPanelToEnd(true);
 }
 
 function showHeard(text) {
@@ -1176,24 +1218,99 @@ function showHeard(text) {
   scrollPanelToEnd();
 }
 
-function appendReply(text) {
+// The reply so far, `live.reply`, laid out again as each piece of it comes.
+function showReply(more) {
+  if (!live.reply.trim()) return;
   if (!replyLine?.isConnected) {
     openPanel();
-    replyLine = line("reply", "");
+    replyLine = line("reply", "", "div");
   }
-  const piece = document.createElement("span");
-  piece.textContent = text;
-  replyLine.append(piece);
+  writeReply(replyLine, live.reply, more);
   scrollPanelToEnd();
 }
 
-// A message from the display itself rather than from Clank.
-function showNotice(text) {
+// A message from the display itself rather than from Clank. `again` is a
+// request that came to nothing, offered to be sent once more.
+function showNotice(text, again = "") {
   openPanel();
   if (heardLine?.classList.contains("status")) heardLine.remove();
-  line("notice", text);
+  const notice = line("notice", text);
+  if (again) {
+    const row = buttons("choices", [["Try again", () => sendAnswer(again)]]);
+    notice.after(row);
+  }
   scrollPanelToEnd();
 }
+
+// A row of buttons in the conversation: [what it says, what it does].
+function buttons(className, several) {
+  const row = document.createElement("div");
+  row.className = className;
+  for (const [text, act] of several) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = text;
+    button.addEventListener("click", () => act(button));
+    row.append(button);
+  }
+  panelLog.append(row);
+  return row;
+}
+
+// Under a finished reply: the answers its question invites, to tap instead
+// of saying or typing them.
+function offerAnswers() {
+  const answers = replyLine?.isConnected ? answersTo(live.reply) : [];
+  if (!answers.length) return;
+  replyLine.after(buttons("choices", answers.map((answer) => [answer, () => sendAnswer(answer)])));
+  scrollPanelToEnd();
+}
+
+// In a conversation being spoken, a tapped answer is taken as a spoken one
+// and answered aloud; in a typed one, as if it had been typed.
+function sendAnswer(answer) {
+  const aloud = !typing() && !lastTyped;
+  if (talkButton.dataset.state === "listening") {
+    // He was waiting to hear it.
+    earSend({ type: "cancel" });
+    setVoiceState("idle");
+  }
+  sendOrWait(answer, aloud);
+}
+
+// What can be done with an exchange, under it: always under the latest while
+// the conversation is open to type in, and under any other that is tapped.
+function showTools(reply, asked) {
+  panelLog.querySelectorAll(".tools").forEach((node) => node.remove());
+  const said = reply.dataset.said ?? reply.innerText;
+  const offered = [];
+  if (navigator.clipboard) {
+    offered.push(["Copy", (button) => navigator.clipboard.writeText(reply.innerText.trim()).then(() => (button.textContent = "Copied")).catch(() => {})]);
+  }
+  offered.push(["Read aloud", () => sayAgain(said)]);
+  if (asked) offered.push(["Edit request", () => putInBox(asked)]);
+  if (!reply.nextElementSibling || !reply.classList.contains("past")) offered.push(["New chat", newConversation]);
+  const row = buttons("tools", offered);
+  const after = reply.nextElementSibling?.classList.contains("choices") ? reply.nextElementSibling : reply;
+  after.after(row);
+  scrollPanelToEnd();
+}
+
+panelLog.addEventListener("click", (event) => {
+  const link = event.target.closest("a");
+  if (link && window.ClankShell?.openLink) {
+    // Inside the app a link opens in the tablet's own browser or app.
+    event.preventDefault();
+    window.ClankShell.openLink(link.href);
+    return;
+  }
+  if (link || event.target.closest("button") || !typing() || String(getSelection())) return;
+  const said = event.target.closest(".heard, .reply");
+  if (!said) return;
+  const reply = said.classList.contains("reply") ? said : said.nextElementSibling;
+  const asked = said.classList.contains("heard") ? said : said.previousElementSibling;
+  if (reply?.classList.contains("reply")) showTools(reply, asked?.classList.contains("heard") ? asked.textContent : "");
+});
 
 panel.addEventListener("pointerdown", () => {
   panelHeld = true;
@@ -1329,6 +1446,10 @@ function speechFinished() {
     setVoiceState("thinking");
     return;
   }
+  // More of a reply being read out again is on its way.
+  if (saying) return;
+  // Something typed while he was at work: it is next.
+  if (sendWaiting()) return;
   if (talkButton.dataset.state !== "listening") setVoiceState("idle");
   lingerThenClose();
   afterReply();
@@ -1369,12 +1490,36 @@ speaker.addEventListener("ended", () => {
   playNextSpeech();
 });
 
-function queueSpeech(base64, risky = true) {
-  // His voice was turned off after the request was sent.
-  if (quiet) return;
+function queueSpeech(base64, risky = true, asked = false) {
+  // His voice was turned off after the request was sent, or this is a
+  // request taken up again part way, whose first words are long said. A
+  // reply that was asked to be read out is.
+  if ((quiet || takenUp) && !asked) return;
   const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
   speechQueue.push({ url: URL.createObjectURL(new Blob([bytes], { type: "audio/wav" })), risky });
   if (!speechPlaying && !speechBlocked) playNextSpeech();
+}
+
+// Read a reply out, again or for the first time.
+let saying = null;
+
+async function sayAgain(text) {
+  if (!turnComplete) return;
+  stopSpeaking();
+  saying?.abort();
+  const mine = new AbortController();
+  saying = mine;
+  setVoiceState("speaking");
+  try {
+    const response = await postVoice("say", { text }, mine.signal);
+    if (!response.ok) throw new Error("Clank's voice is not ready.");
+    await readLines(response, (event) => queueSpeech(event.data, event.risky !== false, true));
+  } catch (error) {
+    if (error.name !== "AbortError") showNotice(error.message);
+  }
+  if (saying !== mine) return;
+  saying = null;
+  if (!speechPlaying && !speechBlocked) speechFinished();
 }
 
 // ---- A turn ----
@@ -1383,20 +1528,22 @@ function handleVoiceEvent(event) {
   if (event.type === "transcript") {
     // Words heard after a reply begin a new exchange, however it was begun:
     // they never go over the last one, nor the reply under the last reply.
-    if (replyLine) {
-      heardLine?.classList.add("past");
-      replyLine.classList.add("past");
-      heardLine = null;
-      replyLine = null;
-    }
+    if (replyLine) settlePast();
     live.heard = event.text;
+    if (overheard) {
+      // They were for him after all.
+      overheard = false;
+      workingPill.hidden = false;
+    } else if (!lastTyped && !takenUp) {
+      gotIt();
+    }
     showHeard(event.text);
     // From here he is thinking; say so under what was heard.
     showActivity(lastActivity);
   }
   if (event.type === "text") {
     live.reply += event.delta;
-    appendReply(event.delta);
+    showReply(true);
     // His words go above the line that says what he is doing.
     if (activityLine?.isConnected) panelLog.append(activityLine);
   }
@@ -1406,14 +1553,20 @@ function handleVoiceEvent(event) {
     try {
       const kept = JSON.parse(localStorage.getItem("clank-last-reply") ?? "null");
       const at = kept && kept.asked === live.heard.slice(0, 60) && !kept.done ? kept.at : Date.now();
-      localStorage.setItem("clank-last-reply", JSON.stringify({ asked: live.heard.slice(0, 60), text: live.reply.trim(), at, done: event.type === "done" }));
+      localStorage.setItem("clank-last-reply", JSON.stringify({ asked: live.heard.slice(0, 60), text: plainReply(live.reply), at, done: event.type === "done" }));
     } catch {
       // Nowhere to keep it.
     }
   }
   if (event.type === "activity") showActivity(event.text);
   if (event.type === "audio") queueSpeech(event.data, event.risky !== false);
-  if (event.type === "error") showNotice(event.message);
+  if (event.type === "error") showNotice(event.message, live.heard);
+  if (event.type === "done") {
+    showReply(false);
+    if (replyLine) replyLine.dataset.said = live.reply.trim();
+    offerAnswers();
+    if (typing() && replyLine?.isConnected) showTools(replyLine, live.heard);
+  }
 }
 
 // ---- Showing that Clank is working ----
@@ -1437,6 +1590,12 @@ let turnStartedAt = 0;
 let workingTimer = null;
 let activityLine = null;
 let lastActivity = "";
+// Words heard after a reply, with no wake phrase, that may not be for him:
+// nothing is shown of them until he takes them up.
+let overheard = false;
+// The request in hand began before this page did, or its events were missed
+// and are being caught up on: what he has said of it is shown and not spoken.
+let takenUp = false;
 
 function elapsed(milliseconds) {
   const seconds = Math.floor(milliseconds / 1000);
@@ -1467,7 +1626,7 @@ function beginTurn() {
   lastActivity = "Thinking";
   clearTimeout(workingTimer);
   clearInterval(workingTimer);
-  workingPill.hidden = false;
+  workingPill.hidden = overheard;
   workingPill.classList.remove("done");
   workingTimer = setInterval(showWorking, 1000);
   showWorking();
@@ -1492,11 +1651,15 @@ function endWorking(finished) {
 stopButton.addEventListener("click", stopClank);
 
 // The pill opens the conversation, to read what he said and what he is doing.
-workingPill.addEventListener("click", () => openConversation());
+// A finger wants to read, not to have a keyboard come up over what it reads.
+workingPill.addEventListener("click", () => openConversation(matchMedia("(hover: hover)").matches));
 
 function finishTurn() {
   if (!turnComplete) endWorking(true);
   turnComplete = true;
+  turnAbort = null;
+  takenUp = false;
+  overheard = false;
   if (!speechPlaying && !speechBlocked) speechFinished();
 }
 
@@ -1516,41 +1679,146 @@ function currentView() {
   };
 }
 
-// Take a turn's events from the server as they arrive, one JSON line each.
-async function readTurn(response) {
-  if (!response.ok) throw new Error("Clank is not available right now.");
+// Every small thing asked of the server about the conversation.
+function postVoice(what, body = {}, signal = undefined) {
+  return fetch(`/api/voice/${what}`, {
+    signal,
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+}
+
+// The server says something at least every five seconds while he works; a
+// connection silent for much longer than that is dead, though a phone that
+// was put away may not have noticed.
+const SILENT_MS = 16000;
+
+// Read JSON lines from the server as they arrive, giving each to `take`.
+async function readLines(response, take) {
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let pending = "";
   for (;;) {
-    const { value, done } = await reader.read();
-    if (done) break;
-    pending += decoder.decode(value, { stream: true });
+    let timer = null;
+    const silence = new Promise((_, reject) => {
+      timer = setTimeout(() => reject(new TypeError("the connection went quiet")), SILENT_MS);
+    });
+    let piece;
+    try {
+      piece = await Promise.race([reader.read(), silence]);
+    } catch (error) {
+      reader.cancel().catch(() => {});
+      throw error;
+    } finally {
+      clearTimeout(timer);
+    }
+    if (piece.done) break;
+    pending += decoder.decode(piece.value, { stream: true });
     const lines = pending.split("\n");
     pending = lines.pop();
-    lines.filter(Boolean).forEach((text) => handleVoiceEvent(JSON.parse(text)));
+    lines.filter(Boolean).forEach((text) => take(JSON.parse(text)));
   }
+}
+
+// How long a lost connection is tried again for, before saying so.
+const RECONNECT_FOR_MS = 90000;
+const RECONNECTING = "Reconnecting";
+
+const pause = (milliseconds) => new Promise((resolve) => setTimeout(resolve, milliseconds));
+
+// See a typed or tapped request through. `ask` sends it. He goes on with it
+// on the server whatever becomes of this page's connection, so one that is
+// lost is taken up again from the event it stopped at.
+async function followTurn(ask) {
+  const mine = new AbortController();
+  turnAbort = mine;
+  let seen = 0;
+  let over = false;
+  const take = (event) => {
+    if (event.type !== "working") seen += 1;
+    over = over || ["done", "error", "nothing"].includes(event.type);
+    handleVoiceEvent(event);
+  };
+  let asked = false;
+  let lostAt = 0;
+  let doing = "Thinking";
+  try {
+    for (;;) {
+      try {
+        const response = await (asked ? fetch(`/api/voice/live?from=${seen}`, { signal: mine.signal, cache: "no-store" }) : ask(mine.signal));
+        if (response.status === 204) throw Object.assign(new Error("Clank lost track of that request. Please ask again."), { final: true });
+        if (!response.ok) {
+          // He never took it, or the server is on its way back up.
+          if (!asked) throw Object.assign(new Error("Clank is not available right now."), { final: true });
+          throw new TypeError(`answered ${response.status}`);
+        }
+        const again = asked;
+        asked = true;
+        lostAt = 0;
+        if (lastActivity === RECONNECTING) lastActivity = doing;
+        await readLines(response, take);
+        if (over || again) break;
+      } catch (error) {
+        if (error.name === "AbortError" || error.final) throw error;
+        // One that never arrived cannot be told from one that did, so the
+        // server is asked before it is ever sent twice.
+        if (!asked) {
+          reportProblem(`a request may not have arrived: ${error.message}`);
+          const known = await fetch("/api/voice/conversation", { cache: "no-store" }).then((reply) => reply.json()).catch(() => null);
+          if (!known?.for || known.for * 1000 > Date.now() - turnStartedAt + 1500) throw new Error("That did not reach Clank. Check this device's connection.");
+        }
+        asked = true;
+        if (!lostAt) lostAt = Date.now();
+        // Time spent put away does not count: a phone picked up again an
+        // hour later still wants its answer.
+        if (document.visibilityState === "visible" && Date.now() - lostAt > RECONNECT_FOR_MS) throw new Error("The connection to Clank was lost. He may still be working on it.");
+        if (lastActivity !== RECONNECTING) doing = lastActivity;
+        lastActivity = RECONNECTING;
+        await pause(1500);
+        if (document.visibilityState !== "visible") {
+          await new Promise((resolve) => document.addEventListener("visibilitychange", resolve, { once: true }));
+          lostAt = Date.now();
+        }
+      }
+    }
+  } catch (error) {
+    if (error.name === "AbortError") showNotice("Stopped.");
+    else {
+      reportProblem(`a request failed: ${error.name}: ${error.message}`);
+      showNotice(error.message, live.heard);
+    }
+  }
+  // Another request may have begun since this one was stopped.
+  if (turnAbort === mine) finishTurn();
 }
 
 async function sendRecording(recording) {
   beginTurn();
-  turnAbort = new AbortController();
-  try {
-    const query = new URLSearchParams(currentView());
-    const response = await fetch(`/api/voice/turn?${query}`, {
-      signal: turnAbort.signal,
+  await followTurn((signal) =>
+    fetch(`/api/voice/turn?${new URLSearchParams(currentView())}`, {
+      signal,
       method: "POST",
       headers: { "Content-Type": recording.type.split(";")[0] || "audio/webm" },
       body: recording,
-    });
-    await readTurn(response);
-  } catch (error) {
-    if (error.name !== "AbortError") reportProblem(`voice turn failed: ${error.name}: ${error.message}`);
-    showNotice(error.name === "AbortError" ? "Stopped." : error.message);
-  }
-  finishTurn();
+    }),
+  );
   // The microphone is allowed now, so hands-free listening can begin.
   openEar();
+}
+
+// The page was opened again while he was still at something this display
+// asked for: show what he has done and said so far, and the rest as it comes.
+async function takeUpAgain() {
+  if (!turnComplete) return;
+  const known = await fetch("/api/voice/conversation", { cache: "no-store" }).then((reply) => reply.json()).catch(() => null);
+  if (!known?.mine || !turnComplete) return;
+  lastTyped = true;
+  takenUp = true;
+  beginTurn();
+  turnStartedAt = Date.now() - Number(known.for ?? 0) * 1000;
+  setVoiceState("thinking");
+  await followTurn((signal) => fetch("/api/voice/live", { signal, cache: "no-store" }));
 }
 
 async function startListening() {
@@ -1637,20 +1905,95 @@ function typing() {
   return panel.classList.contains("typing");
 }
 
+// Put words in the box to be finished or changed, and sent from there.
+function putInBox(text) {
+  composeText.value = text;
+  fitBox();
+  composeText.focus();
+  composeText.setSelectionRange(text.length, text.length);
+}
+
+// The box is as tall as what is in it, up to a few lines, and what is in it
+// is kept if the page is loaded again.
+const DRAFT_KEY = "desk-display.draft";
+
+function fitBox() {
+  composeText.style.height = "auto";
+  composeText.style.height = `${composeText.scrollHeight + composeText.offsetHeight - composeText.clientHeight}px`;
+  try {
+    sessionStorage.setItem(DRAFT_KEY, composeText.value);
+  } catch {
+    // Kept until the page is closed, then.
+  }
+}
+
+try {
+  composeText.value = sessionStorage.getItem(DRAFT_KEY) ?? "";
+} catch {
+  // Nothing was kept.
+}
+
+// Clank takes a second or so to get going. He is told when somebody begins
+// to type, so that it is over by the time they send it.
+const EXPECT_EVERY_MS = 60000;
+let expectedAt = 0;
+
+composeText.addEventListener("input", () => {
+  fitBox();
+  if (!turnComplete || Date.now() - expectedAt < EXPECT_EVERY_MS) return;
+  expectedAt = Date.now();
+  postVoice("expect", { shell: shellKind() }).catch(() => {});
+});
+
+// How much of the screen the on-screen keyboard leaves, so the conversation
+// can use what there is.
+function measureRoom() {
+  panel.style.setProperty("--room", `${Math.round(window.visualViewport?.height ?? window.innerHeight)}px`);
+}
+window.visualViewport?.addEventListener("resize", measureRoom);
+window.addEventListener("resize", measureRoom);
+measureRoom();
+
+// Exchanges further apart than this have the time between them.
+const APART_SECONDS = 600;
+
+function clockTime(at) {
+  return new Date(at * 1000).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+// Nothing has been said lately: what might be.
+function offerSuggestions() {
+  line("notice quiet", "Ask for anything, or start with one of these.");
+  const some = suggestions(current ? titleOf(current) : "");
+  buttons("choices", some.map(({ send, begin, label }) => [label ?? send ?? `${begin.trim()}…`, () => (send ? sendOrWait(send) : putInBox(begin))]));
+}
+
+// Leave this conversation behind: he starts the next one knowing only what
+// he keeps for good.
+async function newConversation() {
+  const response = await postVoice("forget").catch(() => null);
+  if (!response?.ok) return showNotice("Clank is in the middle of something. Try again when he is done.");
+  panelLog.replaceChildren();
+  heardLine = null;
+  replyLine = null;
+  offerSuggestions();
+}
+
 // Open the conversation: everything said to Clank and by him since it began,
 // whether it was spoken or typed and whether or not the panel was closed in
 // between, with the box to type in. The server keeps it for as long as Clank
-// himself can continue it, which is half an hour after the last exchange.
-async function openConversation() {
-  stopSpeaking();
+// himself can continue it, which is half an hour after the last exchange. If
+// he is speaking he goes on.
+async function openConversation(focus = true) {
   openPanel();
   panel.classList.add("typing");
   panelHeld = true;
   compose.hidden = false;
-  composeText.focus();
+  fitBox();
+  if (focus) composeText.focus();
   let past = [];
   try {
-    past = (await (await fetch("/api/voice/conversation")).json()).exchanges;
+    past = (await (await fetch("/api/voice/conversation", { cache: "no-store" })).json()).exchanges;
   } catch {
     // Out of reach of the server: show what this display has.
   }
@@ -1659,19 +2002,34 @@ async function openConversation() {
   heardLine = null;
   replyLine = null;
   activityLine = null;
+  let last = 0;
   for (const exchange of past) {
+    if (exchange.at - last > APART_SECONDS) line("time", clockTime(exchange.at));
+    last = exchange.at;
     line("heard past", exchange.heard);
-    line("reply past", exchange.reply);
+    replyLine = line("reply past", "", "div");
+    replyLine.dataset.said = exchange.reply;
+    writeReply(replyLine, exchange.reply);
   }
   if (!turnComplete) {
     // A request he is still working on is not in the server's record yet.
+    replyLine = null;
     if (live.heard) heardLine = line("heard", live.heard);
-    if (live.reply.trim()) replyLine = line("reply", live.reply);
+    showReply(true);
     showActivity(lastActivity);
   } else if (!past.length) {
-    line("notice quiet", "Nothing said lately. Type below, or just talk.");
+    offerSuggestions();
+  } else {
+    // The latest is not past yet: it can still be answered.
+    const latest = past.at(-1);
+    live = { heard: latest.heard, reply: latest.reply };
+    replyLine.classList.remove("past");
+    replyLine.previousElementSibling.classList.remove("past");
+    offerAnswers();
+    showTools(replyLine, latest.heard);
   }
-  scrollPanelToEnd();
+  waitingToSend.forEach((one) => (one.line = line("heard queued", one.text)));
+  scrollPanelToEnd(true);
 }
 
 typeButton.addEventListener("click", () => {
@@ -1681,37 +2039,58 @@ typeButton.addEventListener("click", () => {
   openConversation();
 });
 
-async function sendTyped(text) {
-  lastTyped = true;
+async function sendTyped(text, aloud = false) {
+  lastTyped = !aloud;
+  stopSpeaking();
+  settlePast();
   beginTurn();
   live.heard = text;
-  turnAbort = new AbortController();
   heardLine = line("heard", text);
-  replyLine = null;
   showActivity(lastActivity);
+  scrollPanelToEnd(true);
   setVoiceState("thinking");
-  try {
-    const response = await fetch("/api/voice/text", {
-      signal: turnAbort.signal,
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text, ...currentView() }),
-    });
-    await readTurn(response);
-  } catch (error) {
-    if (error.name !== "AbortError") reportProblem(`typed turn failed: ${error.name}: ${error.message}`);
-    showNotice(error.name === "AbortError" ? "Stopped." : error.message);
-  }
-  finishTurn();
+  await followTurn((signal) => postVoice("text", { text, aloud, ...currentView() }, signal));
+}
+
+// Sent while he is at work, a message waits its turn, in sight, and goes when
+// he has finished. {text, aloud, line}.
+let waitingToSend = [];
+const MAX_WAITING = 5;
+
+function sendOrWait(text, aloud = false) {
+  if (turnComplete) return sendTyped(text, aloud);
+  // The same button pressed twice is one request.
+  if (text === live.heard || waitingToSend.some((one) => one.text === text) || waitingToSend.length >= MAX_WAITING) return;
+  waitingToSend.push({ text, aloud, line: panel.hidden ? null : line("heard queued", text) });
+  scrollPanelToEnd(true);
+}
+
+// Send the next of them. Whether there was one.
+function sendWaiting() {
+  const next = waitingToSend.shift();
+  if (!next) return false;
+  next.line?.remove();
+  sendTyped(next.text, next.aloud);
+  // What is still waiting stays below it.
+  waitingToSend.forEach((one) => one.line?.isConnected && panelLog.append(one.line));
+  return true;
 }
 
 compose.addEventListener("submit", (event) => {
   event.preventDefault();
   const text = composeText.value.trim();
-  // One request at a time; the talk button stops the one in progress.
-  if (!text || !turnComplete) return;
+  if (!text) return;
   composeText.value = "";
-  sendTyped(text);
+  fitBox();
+  sendOrWait(text);
+});
+
+// Enter sends, and with Shift begins a new line. An Enter that settles a
+// word being composed (Japanese, Chinese) is neither.
+composeText.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  compose.requestSubmit();
 });
 
 // ---- Hands-free ----
@@ -2019,19 +2398,45 @@ function takeVoiceReady(message) {
 
 // A short rising pair of notes: Clank is listening.
 function chime() {
+  notes([[660, 0], [880, 0.09]], 0.2);
+}
+
+// One soft lower note: he has the words, and is on it.
+function gotIt() {
+  if (!quiet) notes([[523, 0]], 0.09);
+}
+
+function notes(several, loudness) {
   const context = ear?.context;
   if (context?.state !== "running") return;
-  for (const [pitch, start] of [[660, 0], [880, 0.09]]) {
+  for (const [pitch, start] of several) {
     const tone = context.createOscillator();
     const volume = context.createGain();
     tone.frequency.value = pitch;
     volume.gain.setValueAtTime(0.0001, context.currentTime + start);
-    volume.gain.exponentialRampToValueAtTime(0.2, context.currentTime + start + 0.02);
+    volume.gain.exponentialRampToValueAtTime(loudness, context.currentTime + start + 0.02);
     volume.gain.exponentialRampToValueAtTime(0.0001, context.currentTime + start + 0.16);
     tone.connect(volume).connect(context.destination);
     tone.start(context.currentTime + start);
     tone.stop(context.currentTime + start + 0.18);
   }
+}
+
+// While he listens, the ring round his button and the mark beside
+// "Listening" move with the sound the microphone hears, so that whoever is
+// speaking can see they are being heard. Ordinary speech across a room is
+// around a hundredth of full scale, and close by a tenth.
+let level = 0;
+
+function showLevel(sound) {
+  const samples = new Int16Array(sound);
+  let sum = 0;
+  for (let index = 0; index < samples.length; index += 4) sum += samples[index] ** 2;
+  const loudness = Math.sqrt(sum / (samples.length / 4)) / 32768;
+  const heard = Math.min(1, Math.max(0, (Math.log10(loudness + 1e-5) + 2.6) / 1.6));
+  // Up at once, and down more slowly, as a needle does.
+  level = Math.max(heard, level * 0.7);
+  document.documentElement.style.setProperty("--level", level.toFixed(2));
 }
 
 function closeEar() {
@@ -2077,6 +2482,7 @@ async function openEar(fromTap = false) {
     const socket = new WebSocket(`${scheme}://${location.host}/ws/listen`);
     ear = { socket, context, stream };
     pieces.port.onmessage = (event) => {
+      if (talkButton.dataset.state === "listening") showLevel(event.data);
       if (socket.readyState === WebSocket.OPEN && !ear?.spent) socket.send(event.data);
     };
     context.addEventListener("statechange", showArmed);
@@ -2090,7 +2496,7 @@ async function openEar(fromTap = false) {
       if (ear?.socket !== socket) return;
       closeEar();
       // A request that was under way went with the connection.
-      if (!turnComplete) finishTurn();
+      if (!turnComplete && !turnAbort) finishTurn();
       else if (talkButton.dataset.state === "listening") setVoiceState("idle");
       setTimeout(openEar, earRetryMs);
       earRetryMs = Math.min(earRetryMs * 2, 30000);
@@ -2126,6 +2532,7 @@ function handleEarEvent(event) {
     if (event.interrupt && !turnComplete) endWorking(false);
     if (event.interrupt) turnComplete = true;
     stopSpeaking();
+    overheard = false;
     earSend({ type: "view", ...currentView() });
     // The chime says he is sure he was called. Less sure, he listens without
     // a sound, so that a television saying something like his name is not
@@ -2139,13 +2546,21 @@ function handleEarEvent(event) {
   } else if (event.type === "follow") {
     // Whoever spoke has gone on, without the phrase, just after his reply.
     // There is no chime: he may yet judge that it was not meant for him.
+    // Nor is anything opened on screen: the ring round his button says that
+    // he is listening, and the conversation opens if he takes the words up.
     earSend({ type: "view", ...currentView() });
+    overheard = true;
     setVoiceState("listening");
-    beginExchange();
+  } else if (event.type === "more") {
+    // They had only stopped to think, and have gone on.
+    endWorking(false);
+    turnComplete = true;
+    setVoiceState("listening");
   } else if (event.type === "nothing") {
     // The phrase and then silence, a false wake, or words not meant for him.
     if (!turnComplete) endWorking(false);
     turnComplete = true;
+    overheard = false;
     if (heardLine?.classList.contains("status")) heardLine.remove();
     setVoiceState("idle");
     if (panelLog.childElementCount) lingerThenClose(true);
@@ -2193,6 +2608,7 @@ fetch("/api/voice")
   .then((response) => response.json())
   .then((voice) => {
     typeButton.hidden = !voice.enabled;
+    if (voice.enabled) takeUpAgain();
     if (!canListen) return;
     talkButton.hidden = !voice.enabled;
     voiceButton.hidden = !voice.enabled;

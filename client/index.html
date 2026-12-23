@@ -28,7 +28,7 @@
     </button>
     <!-- For when nobody can speak or listen: type to Clank, and read his reply. -->
     <form id="compose" hidden>
-      <input type="text" id="compose-text" placeholder="Type to Clank" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" maxlength="2000" aria-label="Type to Clank">
+      <textarea id="compose-text" rows="1" placeholder="Type to Clank" autocomplete="off" autocapitalize="sentences" enterkeyhint="send" maxlength="2000" aria-label="Type to Clank"></textarea>
       <button type="submit" id="compose-send">Send</button>
     </form>
     <div id="answer-log" aria-live="polite"></div>
@@ -171,6 +171,7 @@
     </div>
   </footer>
 
+  <script src="/client/conversation.js"></script>
   <script src="/client/client.js"></script>
 </body>
 </html>

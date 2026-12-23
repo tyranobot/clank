@@ -13,6 +13,9 @@ phrase and the end of the request must both be detected; start the text with
 display's keyboard does: no speech is recognised or made, which is the quickest
 way to test Clank himself rather than his voice.
 
+With --wake, "//" in the text is a pause to think, of --pause seconds, to see
+that a request is not cut off there: "Hey Clank, what's the weather // tomorrow?"
+
 It prints what was heard, what Clank replied, how long each stage took and
 which tools he used. A real conversation is changed by this: Clank does what
 he is asked, and the dashboards, alarms or calendar change accordingly.
@@ -81,6 +84,8 @@ class Report:
             print(f"{at}  wake phrase heard")
         elif kind == "heard":
             print(f"{at}  request ended")
+        elif kind == "more":
+            print(f"{at}  not over after all: more is being said")
         elif kind == "nothing":
             print(f"{at}  nothing: no request followed, or it was a false wake")
             return True
@@ -131,12 +136,12 @@ async def typed(base: str, text: str, dashboard: str, report: Report) -> None:
                 return
 
 
-async def woken(base: str, wav: bytes, dashboard: str, report: Report) -> None:
+async def woken(base: str, said: bytes, dashboard: str, report: Report) -> None:
     import websockets
 
     # Quiet first, for longer than the two seconds the phrase model looks at:
     # a real microphone has been open long before anyone speaks.
-    sound = bytes(32000 * 3) + as_microphone(wav) + bytes(32000 * 8)
+    sound = bytes(32000 * 3) + said + bytes(32000 * 8)
     address = base.replace("http", "ws", 1) + "/ws/listen"
     async with websockets.connect(address, max_size=None) as socket:
         await socket.send(
@@ -215,6 +220,7 @@ def main() -> None:
         action="store_true",
         help="a tapped request from a display with Clank's voice turned off",
     )
+    parser.add_argument("--pause", type=float, default=1.8, help="how long each // lasts")
     parser.add_argument("--dashboard", default="home", help="the dashboard the display is showing")
     args = parser.parse_args()
     settings = load_settings(PROJECT / "config.toml")
@@ -223,12 +229,17 @@ def main() -> None:
     if args.typed:
         print(f"typed: {args.text}")
         asyncio.run(typed(base, args.text, args.dashboard, report))
+    elif args.wake and "//" in args.text:
+        print(f"said, stopping to think for {args.pause} s at each //: {args.text}")
+        pieces = [as_microphone(speak(piece.strip(), settings)) for piece in args.text.split("//")]
+        silence = bytes(int(args.pause * 16000) * 2)
+        asyncio.run(woken(base, silence.join(pieces), args.dashboard, report))
     else:
         wav = speak(args.text, settings)
         with wave.open(io.BytesIO(wav)) as spoken:
             print(f"said ({spoken.getnframes() / spoken.getframerate():.1f} s): {args.text}")
         if args.wake:
-            asyncio.run(woken(base, wav, args.dashboard, report))
+            asyncio.run(woken(base, as_microphone(wav), args.dashboard, report))
         else:
             asyncio.run(tapped(base, wav, args.dashboard, report, args.quiet))
     print(f"\nClank: {report.reply.strip() or '(nothing)'}")

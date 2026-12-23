@@ -79,6 +79,12 @@ SETTLE_SECONDS = 0.5
 # This much speech as loud as the last speaker's, in the wait after a reply,
 # is taken as them going on.
 FOLLOW_SPEECH_SECONDS = 0.2
+# A pause this long in a request is worth telling the server of: it has the
+# words so far written down then, so they are ready sooner if this was the end.
+PAUSE_SECONDS = 0.5
+# After a request has seemed to end, this much more speech as loud as the
+# speaker's means they had only stopped to think, and the request goes on.
+RESUME_SPEECH_SECONDS = 0.3
 
 
 @dataclass(frozen=True)
@@ -230,6 +236,10 @@ class Ear:
         self.recent_levels: collections.deque[float] = collections.deque(maxlen=LATE_SMOOTH)
         self.typical_sum = 0.0
         self.typical_count = 0
+        # Whether the pause going on has been told of, and how much speech
+        # there has been since a request seemed to end (see `linger`).
+        self.pause_told = False
+        self.resumed_samples = 0
 
     @property
     def wake_strong(self) -> bool:
@@ -298,6 +308,15 @@ class Ear:
         self.recent_levels.clear()
         self.typical_sum = 0.0
         self.typical_count = 0
+        self.pause_told = False
+        self.resumed_samples = 0
+
+    def linger(self) -> None:
+        """The request seems to have ended, but what was said is still being
+        written down: go on keeping the sound, in case the speaker had only
+        stopped to think. `feed` then says "more" if they go on."""
+        self.state = "lingering"
+        self.resumed_samples = 0
 
     def recording(self) -> bytes:
         return to_wav(numpy.concatenate(self.kept)) if self.kept else b""
@@ -307,7 +326,9 @@ class Ear:
 
         Returns "wake" when the wake phrase is heard, "request" when a request
         has ended and `recording()` holds it, "nothing" when the wait for a
-        request ran out, and None otherwise.
+        request ran out, "pause" when the speaker has paused in a request
+        that may or may not be over, "more" when they have gone on with one
+        that had seemed to be (see `linger`), and None otherwise.
         """
         if self.state == "deaf" or len(sound) < 2:
             return None
@@ -349,6 +370,8 @@ class Ear:
             return None
         if self.confirming:
             self.confirm(samples)
+        if self.state == "lingering":
+            return self.keep_lingering(samples)
         return self.keep(samples)
 
     def listen_on(self, samples: numpy.ndarray) -> str | None:
@@ -384,7 +407,8 @@ class Ear:
         self.wake_peak = max(self.wake_peak, score)
         self.wake_sure_looks += score > STRONG_LOOK
 
-    def keep(self, samples: numpy.ndarray) -> str | None:
+    def take_in(self, samples: numpy.ndarray) -> bool:
+        """Add a piece to the request. Whether it sounds like someone talking."""
         self.kept.append(samples)
         self.kept_samples += len(samples)
         self.unjudged = numpy.concatenate([self.unjudged, samples.astype(numpy.float32) / 32768])
@@ -393,7 +417,32 @@ class Ear:
             self.vad.accept_waveform(self.unjudged[:VAD_WINDOW])
             self.unjudged = self.unjudged[VAD_WINDOW:]
             talking = self.vad.is_speech_detected()
-            self.vad_heard_speech = self.vad_heard_speech or talking
+        return talking
+
+    def keep_lingering(self, samples: numpy.ndarray) -> str | None:
+        """Has the speaker gone on with a request that had seemed to end? Only
+        speech about as loud as theirs usually was counts, so a television
+        behind them does not."""
+        talking = self.take_in(samples)
+        usual = self.typical_sum / self.typical_count if self.typical_count else self.voice_level
+        if talking and loudness(samples) >= max(LATE_FRACTION * usual, NEAR_FLOOR):
+            self.resumed_samples += len(samples)
+        since_start = (self.kept_samples - self.heard_at) / SAMPLE_RATE
+        if (
+            self.resumed_samples < RESUME_SPEECH_SECONDS * SAMPLE_RATE
+            or since_start >= self.settings.max_request_seconds
+        ):
+            return None
+        self.state = "capturing"
+        self.far_samples = 0
+        self.near_samples += self.resumed_samples
+        self.vad_heard_speech = True
+        self.pause_told = False
+        return "more"
+
+    def keep(self, samples: numpy.ndarray) -> str | None:
+        talking = self.take_in(samples)
+        self.vad_heard_speech = self.vad_heard_speech or talking
         # Only sound the speech detector takes for a voice counts as the
         # speaker, and nothing in the first moments after a tap does: the
         # display's own chime, and the tap itself, reach the microphone
@@ -423,6 +472,7 @@ class Ear:
         if voiced and near:
             self.near_samples += len(samples)
             self.far_samples = 0
+            self.pause_told = False
         else:
             self.far_samples += len(samples)
         since_wake = (self.kept_samples - self.heard_at) / SAMPLE_RATE
@@ -439,4 +489,7 @@ class Ear:
             return "nothing"
         if not spoke and since_wake >= self.settings.no_speech_seconds:
             return "nothing"
+        if spoke and not self.pause_told and self.far_samples >= PAUSE_SECONDS * SAMPLE_RATE:
+            self.pause_told = True
+            return "pause"
         return None

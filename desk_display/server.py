@@ -61,6 +61,7 @@ from desk_display.dashboards import (
     write_order,
     write_theme,
 )
+from desk_display.errands import Errand, Errands
 from desk_display.locks import LOCKS_FILE, Locks, passphrase_pattern
 from desk_display.providers import PROVIDERS
 from desk_display.providers.web import run_declared
@@ -74,10 +75,14 @@ from desk_display.sun import is_night
 from desk_display.voice import (
     AWAY,
     FOLLOW_NOTE,
+    SENTENCE_END,
     UNSURE_NOTE,
     VoiceAssistant,
+    VoiceError,
+    holds_speech,
     keep_mind,
     only_stop,
+    plain_words,
 )
 from desk_display.wake import Ear, WakeModels
 from desk_display.wake import to_wav as wake_wav
@@ -164,6 +169,28 @@ WAKE_SOUNDS = re.compile(
     r"^\W*(?:\w+\W+){0,4}?(?:h[ae]y\b|\w*l[aeiouy]+r?[ckg]\w*|[ckgq](?:l|u)\w+|[bp]l[ae]\w+)",
     re.IGNORECASE,
 )
+# What a request ends with when the speaker has stopped to think and not
+# finished: a word that wants another after it, or speech-to-text's own mark
+# that the sentence was left open. Some of them can end a sentence that is
+# whole ("turn it on"), so those count only where no full stop was heard.
+UNFINISHED = re.compile(
+    r"(?:\.\.\.|\u2026|[,\u2014-]|\b(?:and|or|but|the|a|an|my|your|our|of|because|if|um+|uh+|with|"
+    r"from|to|called|named)\W*|\bin\?|\b(?:in|on|for|at|is|are|was|like|so|then|about|that|it's|i'm))\s*$",
+    re.IGNORECASE,
+)
+# His name and nothing after it: the request is still to come.
+ONLY_NAME = re.compile(r"\W*(?:(?:h[ae]y|hi|ok|okay)\W+)?[ckgp]l[aeiy]\w*\W*", re.IGNORECASE)
+# How much longer the rest of such a request is waited for.
+UNFINISHED_SECONDS = 2.0
+ONLY_NAME_SECONDS = 4.0
+# A person whose request nobody is watching for any more is sent a
+# notification when it is done, if it took at least this long.
+ERRAND_WORTH_TELLING_SECONDS = 10
+# The longest reply that is read out again at a tap.
+MAX_SAID_LENGTH = 4000
+# When Clank cannot answer, whoever says the phrase is told why, but a
+# television saying something like it is not told over and over.
+TOLD_WHY_EVERY_SECONDS = 60
 # Written beside the config: what the running server has loaded and what is
 # failing. Claude cannot ask the server anything, but it can read this.
 STATUS_FILE = "server-status.json"
@@ -189,12 +216,13 @@ def client_version(client_dir: Path) -> str:
 SHELL_FILES = (
     "index.html",
     "client.js",
+    "conversation.js",
     "client.css",
     "type.css",
     "palette.css",
     "themes.css",
 )
-SHELL_ONLY_FILES = ("index.html", "client.js", "client.css")
+SHELL_ONLY_FILES = ("index.html", "client.js", "conversation.js", "client.css")
 
 
 def shell_version(client_dir: Path) -> str:
@@ -254,6 +282,12 @@ def device_of(connection: Request | WebSocket, shell: object) -> dict:
         "client": connection.client.host if connection.client else "",
         "shell": shell if shell in SHELL_KINDS else "",
     }
+
+
+def asker(request: Request) -> str:
+    """Whose request this is, to find it again by: the display, or its address
+    where it does not say which it is."""
+    return display_of(request) or (request.client.host if request.client else "unknown")
 
 
 class Hub:
@@ -611,6 +645,32 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
 
     assistant.reflex = reflex
 
+    # Tasks starting Claude Code ahead of a request.
+    warming: set[asyncio.Task] = set()
+
+    def get_warm(device: dict) -> None:
+        work = asyncio.create_task(assistant.warm_up(device))
+        warming.add(work)
+        work.add_done_callback(warming.discard)
+
+    def errand_landed(client: str, errand: Errand) -> None:
+        """A typed or tapped request is over. A person who asked from a phone
+        and went on to something else is told, if they asked for notifications."""
+        took = errand.ended - errand.began
+        if errand.stopped or errand.followers or took < ERRAND_WORTH_TELLING_SECONDS:
+            return
+        said = "".join(event["delta"] for event in errand.events if event["type"] == "text")
+        wrong = [event["message"] for event in errand.events if event["type"] == "error"]
+        body = (wrong or [plain_words(said)])[0].strip()
+        for subscription in list(push.subscriptions):
+            if subscription.get("display") == client:
+                note = {"title": "Clank", "body": body[:300] or "Done.", "tag": "answer"}
+                work = asyncio.create_task(push.send(subscription, {**note, "dashboard": ""}))
+                pushing.add(work)
+                work.add_done_callback(pushing.discard)
+
+    errands = Errands(errand_landed)
+
     def kept_from_clank() -> tuple[list[str], str]:
         """Rules that keep Clank's file tools off every dashboard in a locked
         group, and words telling him so. He answers to anyone in the room, so
@@ -662,6 +722,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         return bool(assistant.let_in and token and hmac.compare_digest(shown, token))
 
     assistant.may_see = clank_may_see
+    assistant.source_names = lambda: sorted(source_cache.sources)
     assistant.passphrase = passphrase_pattern(settings.lock_passphrase)
     if locks.groups:
         # A conversation carried over a restart may hold what Clank read
@@ -689,12 +750,28 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         BRAIN: not settings.voice.enabled,
     }
     failed: set[str] = set()
+    # Claude Code has answered a request by saying it is signed out: he takes
+    # no more until it answers again, and says why not. `look_again` wakes
+    # what checks for that.
+    signed_out = False
+    look_again = asyncio.Event()
+
+    def brain_down() -> None:
+        nonlocal signed_out
+        signed_out = True
+        look_again.set()
+
+    assistant.brain_down = brain_down
 
     def waiting_for(what: str) -> str:
         """What is being waited for, in words for a display."""
         if what != BRAIN:
             return what
         thinker = assistant.settings.brain_thinker
+        if signed_out and not thinker:
+            return (
+                "Claude is signed out on the computer he runs on, and someone has to sign in there"
+            )
         mind = f"the model {thinker.name}" if thinker else "Claude"
         if what not in failed:
             return f"{mind} is being checked"
@@ -744,10 +821,17 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             await now_ready(HEARING, True)
 
         async def check_brain() -> None:
-            while not await assistant.brain_answers():
+            nonlocal signed_out
+            while True:
+                while not await assistant.brain_answers():
+                    await now_ready(BRAIN, False)
+                    await asyncio.sleep(BRAIN_RETRY_SECONDS)
+                signed_out = False
+                await now_ready(BRAIN, True)
+                # He can think, until a request finds that he cannot.
+                look_again.clear()
+                await look_again.wait()
                 await now_ready(BRAIN, False)
-                await asyncio.sleep(BRAIN_RETRY_SECONDS)
-            await now_ready(BRAIN, True)
 
         loading = [asyncio.create_task(load_voice()), asyncio.create_task(check_brain())]
         if settings.wake.enabled:
@@ -1647,22 +1731,90 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                 )
             )
 
-        async def events():
-            dashboard = request.query_params.get("dashboard")
-            # The display has Clank's voice turned off: nothing is spoken.
-            quiet = request.query_params.get("quiet") == "1"
-            async for event in assistant.turn_with_notices(
-                recording, dashboard, quiet=quiet, device=device_of(request, query.get("shell"))
-            ):
+        return as_it_comes(
+            errands.start(
+                asker(request),
+                "",
+                assistant.turn(
+                    recording,
+                    query.get("dashboard"),
+                    # The display has Clank's voice turned off: nothing is spoken.
+                    quiet=query.get("quiet") == "1",
+                    device=device_of(request, query.get("shell")),
+                ),
+            )
+        )
+
+    def as_it_comes(errand: Errand, start: int = 0) -> StreamingResponse:
+        """A request's events as JSON lines. The display may go away: the
+        work goes on, and /api/voice/live takes it up again."""
+
+        async def lines():
+            async for event in errand.follow(start):
                 yield json.dumps(event) + "\n"
 
-        return StreamingResponse(events(), media_type="application/x-ndjson", headers=NO_CACHE)
+        return StreamingResponse(lines(), media_type="application/x-ndjson", headers=NO_CACHE)
+
+    async def voice_live(request: Request) -> Response:
+        """The rest of this display's latest request, from event `from` on,
+        for a display that lost its connection or whose page was opened again."""
+        errand = errands.of(asker(request))
+        if errand is None:
+            return Response(status_code=204, headers=NO_CACHE)
+        try:
+            start = max(int(request.query_params.get("from", "0")), 0)
+        except ValueError:
+            start = 0
+        return as_it_comes(errand, start)
+
+    async def voice_stop(request: Request) -> JSONResponse:
+        """Stop this display's typed or tapped request."""
+        await read_json_body(request)
+        return JSONResponse({"stopped": await errands.stop(asker(request))}, headers=NO_CACHE)
+
+    async def voice_expect(request: Request) -> JSONResponse:
+        """Someone has begun to type: get what he thinks with started."""
+        body = await read_json_body(request)
+        if settings.voice.enabled and voice_message()["ready"]:
+            get_warm(device_of(request, body.get("shell")))
+        return JSONResponse({"ok": True}, headers=NO_CACHE)
+
+    async def voice_forget(request: Request) -> JSONResponse:
+        """Start a new conversation at the next request."""
+        await read_json_body(request)
+        if assistant.lock.locked():
+            return json_error("Clank is in the middle of something", 409)
+        assistant.forget()
+        return JSONResponse({"ok": True}, headers=NO_CACHE)
+
+    async def voice_say(request: Request) -> Response:
+        """Read a reply out: the same `audio` events as a spoken turn."""
+        body = await read_json_body(request)
+        text = str(body.get("text", "")).strip()[:MAX_SAID_LENGTH]
+        if not settings.voice.enabled or not readiness[VOICE]:
+            raise HTTPException(status_code=503, detail="Clank's voice is not ready yet")
+
+        async def lines():
+            for sentence in re.split(r"\n+", text):
+                for piece in SENTENCE_END.split(sentence):
+                    if event := await assistant.speech_event(piece):
+                        yield json.dumps(event) + "\n"
+
+        return StreamingResponse(lines(), media_type="application/x-ndjson", headers=NO_CACHE)
 
     async def voice_conversation(request: Request) -> JSONResponse:
         """The conversation with Clank in progress, so a display can show it
         again after its panel was closed, and when it will be forgotten."""
+        errand = errands.of(asker(request))
         return JSONResponse(
-            {**assistant.conversation(), "busy": assistant.lock.locked()}, headers=NO_CACHE
+            {
+                **assistant.conversation(),
+                "busy": assistant.lock.locked(),
+                # Whether this display has a request he is still at work on.
+                "mine": bool(errand and not errand.done),
+                "for": round(time.time() - errand.began, 1) if errand else 0,
+            },
+            headers=NO_CACHE,
         )
 
     async def voice_text(request: Request) -> StreamingResponse:
@@ -1693,13 +1845,16 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         else:
             dashboard = None
 
-        async def events():
-            async for event in assistant.turn_with_notices(
-                b"", dashboard, typed=text, device=device_of(request, body.get("shell"))
-            ):
-                yield json.dumps(event) + "\n"
-
-        return StreamingResponse(events(), media_type="application/x-ndjson", headers=NO_CACHE)
+        device = device_of(request, body.get("shell"))
+        if body.get("aloud") is True:
+            # An answer tapped in a conversation that is being spoken: taken
+            # as if it had been said, so the reply is said too.
+            events = assistant.turn(
+                b"", dashboard, words=text, quiet=body.get("quiet") == "1", device=device
+            )
+        else:
+            events = assistant.turn(b"", dashboard, typed=text, device=device)
+        return as_it_comes(errands.start(asker(request), text, events))
 
     async def push_api(request: Request) -> JSONResponse:
         """Notifications for a browser that is not showing Clank. GET gives
@@ -2010,6 +2165,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                   when he does not listen), or has stopped
         It is also sent "follow" when speech after a reply is being kept, and
         "wake" with "interrupt" when the phrase stopped work he was doing.
+        "heard" goes the moment the speaker seems to have stopped, and "more"
+        if they then go on: they had only stopped to think.
         """
         origin = websocket.headers.get("origin")
         own_hosts = {websocket.headers.get("host"), websocket.headers.get("x-forwarded-host")}
@@ -2071,6 +2228,17 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             recent_sound[client] = recent
         level_bytes, level_peak, level_at = 0, 0, time.time()
         nearly_at = 0.0
+        told_why_at = 0.0
+
+        async def say_why() -> None:
+            """Someone has called him and he cannot answer: say so aloud."""
+            why = f"I cannot answer just now: {voice_message()['waiting'][0]}."
+            why = why.replace("he runs on", "I run on")
+            if view.get("quiet") != "1":
+                with contextlib.suppress(Exception):
+                    if event := await assistant.speech_event(why):
+                        await websocket.send_json(event)
+            await websocket.send_json({"type": "error", "message": why})
 
         async def run_turn(
             recording: bytes,
@@ -2079,6 +2247,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             followed: bool = False,
             interrupted: bool = False,
             replaces: asyncio.Task | None = None,
+            words: str | None = None,
+            told: bool = False,
         ) -> None:
             if replaces is not None:
                 # Only now is the work he was doing stopped: there are words
@@ -2103,9 +2273,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                 )
             # Said at once, so the display shows he is on it before the words
             # he heard are ready.
-            await tell({"type": "heard"})
-            # A request begun by the wake phrase has the phrase at its start.
-            # If the words heard do not, it was a false wake and goes no further.
+            if not told:
+                await tell({"type": "heard"})
             # A request begun by the wake phrase has the phrase at its start,
             # but speech-to-text writes it wrongly about half the time, so
             # the words alone cannot say whether the wake was a real one. A
@@ -2125,6 +2294,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                 doubt=UNSURE_NOTE if woken else FOLLOW_NOTE if followed else "",
                 interrupted=interrupted,
                 device=device_of(websocket, view.get("shell")),
+                words=words,
             ):
                 await tell(event)
                 if event["type"] == "nothing":
@@ -2132,8 +2302,57 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                     # keeping the next request: it is left alone.
                     log.info("client %s: heard something, but not a request to him", client)
 
-        def start_turn() -> None:
+        # The words of the request so far, being written down since the
+        # speaker last paused, and how much of their speech that covers.
+        ahead: asyncio.Task | None = None
+        ahead_of = 0
+        # The end of a request, while it is not certain that it is one.
+        settling: asyncio.Task | None = None
+
+        async def write_down(sound: bytes) -> str | None:
+            """The words in a request, or None to leave it to the turn, which
+            tries again and says what is wrong."""
+            try:
+                return await assistant.transcribe(sound) if holds_speech(sound) else ""
+            except VoiceError:
+                return None
+
+        def think_ahead() -> None:
+            """The speaker has paused. This may be the end, so what they have
+            said is written down now: speech-to-text takes longer than the
+            wait that makes sure."""
+            nonlocal ahead, ahead_of
+            if ahead is not None:
+                ahead.cancel()
+            ahead, ahead_of = asyncio.create_task(write_down(ear.recording())), ear.near_samples
+
+        def unsettle() -> None:
+            nonlocal settling, ahead
+            if settling is not None:
+                settling.cancel()
+            settling = None
+            if ahead is not None:
+                ahead.cancel()
+            ahead = None
+
+        async def settle() -> None:
+            """They seem to have finished. By the time the words are there it
+            is known whether they went on; words that stop in the middle of a
+            sentence are given a little longer still."""
+            nonlocal settling
+            if ahead is None or ahead_of != ear.near_samples:
+                think_ahead()
+            words = await ahead
+            if words and ONLY_NAME.fullmatch(words):
+                await asyncio.sleep(ONLY_NAME_SECONDS)
+            elif words and UNFINISHED.search(words):
+                await asyncio.sleep(UNFINISHED_SECONDS)
+            settling = None
+            start_turn(words, told=True)
+
+        def start_turn(words: str | None = None, told: bool = False) -> None:
             nonlocal turn, interrupting
+            unsettle()
             woken = ear.woken
             if woken:
                 log.info(
@@ -2150,12 +2369,13 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             ear.wait()
             under_way = turn if turn is not None and not turn.done() else None
             turn = asyncio.create_task(
-                run_turn(recording, woken, strong, followed, interrupting, under_way)
+                run_turn(recording, woken, strong, followed, interrupting, under_way, words, told)
             )
             interrupting = False
 
         async def cancel_turn() -> None:
             nonlocal turn
+            unsettle()
             line.pop("held", None)
             if turn is not None and not turn.done():
                 turn.cancel()
@@ -2207,6 +2427,13 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                     if heard in ("wake", "follow") and not voice_message()["ready"]:
                         # He could not answer yet, so he does not seem to listen.
                         ear.wait()
+                        if (
+                            signed_out
+                            and ear.wake_strong
+                            and time.time() - told_why_at > TOLD_WHY_EVERY_SECONDS
+                        ):
+                            told_why_at = time.time()
+                            await say_why()
                     elif heard == "wake" and (busy() or speaking):
                         # He is at work, or talking. Stopping that for a false
                         # wake would cost a great deal, so nothing happens
@@ -2219,14 +2446,23 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                         # told if the second look settles it.
                         unsure_wake = not ear.wake_strong
                         await websocket.send_json({"type": "wake", "sure": not unsure_wake})
+                        get_warm(device_of(websocket, view.get("shell")))
                     elif heard == "follow":
                         await websocket.send_json({"type": "follow"})
+                        get_warm(device_of(websocket, view.get("shell")))
                     elif doubtful_wake and heard in ("request", "nothing"):
                         # Over before it could be told what it was.
                         doubtful_wake = False
                         ear.wait()
+                    elif heard == "pause" and not doubtful_wake:
+                        think_ahead()
                     elif heard == "request":
-                        start_turn()
+                        ear.linger()
+                        settling = asyncio.create_task(settle())
+                        await websocket.send_json({"type": "heard"})
+                    elif heard == "more":
+                        unsettle()
+                        await websocket.send_json({"type": "more"})
                     elif heard == "nothing" and interrupting and "held" in line:
                         # The phrase, and then nothing the ear took for a
                         # request. "Stop" on the heels of the phrase is too
@@ -2305,6 +2541,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                     await cancel_turn()
                     doubtful_wake = interrupting = False
                     ear.capture()
+                    get_warm(device_of(websocket, view.get("shell")))
                 elif kind == "speaking":
                     # His voice is sounding from the display, or has stopped.
                     # He listens for the phrase through it, to be stopped by
@@ -2318,12 +2555,15 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                     elif listens and ear.state == "deaf":
                         ear.wait()
                 elif kind == "stop" and ear.state == "capturing":
+                    # A second tap: that was all of it.
                     start_turn()
                 elif kind == "cancel":
                     await cancel_turn()
                     doubtful_wake = interrupting = False
                     ear.wait()
-                elif kind == "resume" and not busy() and ear.state != "capturing":
+                elif (
+                    kind == "resume" and not busy() and ear.state not in ("capturing", "lingering")
+                ):
                     speaking = False
                     ear.wait()
                     if control.get("follow") is True:
@@ -2340,6 +2580,10 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                 " while he was at work" if busy() else "",
             )
         finally:
+            if lost and settling is not None:
+                # Gone in the moment after asking: it was asked all the same.
+                start_turn()
+            unsettle()
             if lost and turn is not None and not turn.done():
                 # The display has gone, not the request: he finishes what he
                 # was asked for, and the display takes it up if it comes back.
@@ -2434,6 +2678,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         yield
         for working, _ in list(adrift.values()):
             working.cancel()
+        errands.stop_all()
+        assistant.cool()
         getting_ready.cancel()
         watcher.cancel()
         clock.cancel()
@@ -2499,6 +2745,11 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             Route("/api/push", push_api, methods=["GET", "POST", "DELETE"]),
             Route("/push-worker.js", push_worker),
             Route("/api/voice/conversation", voice_conversation),
+            Route("/api/voice/live", voice_live),
+            Route("/api/voice/stop", voice_stop, methods=["POST"]),
+            Route("/api/voice/expect", voice_expect, methods=["POST"]),
+            Route("/api/voice/forget", voice_forget, methods=["POST"]),
+            Route("/api/voice/say", voice_say, methods=["POST"]),
             Route("/api/restart", restart, methods=["POST"]),
             Route("/api/client-log", client_log, methods=["POST"]),
             Route("/api/checks/{name}", checks_api, methods=["GET", "PUT"]),

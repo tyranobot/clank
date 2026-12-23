@@ -440,7 +440,8 @@ threshold = 0.4
 silence_seconds = 1.2
 # Given up on if nothing is said this long after the phrase.
 no_speech_seconds = 8.0
-max_request_seconds = 20.0
+# A request is cut off here if it has not ended by itself.
+max_request_seconds = 45.0
 # After Clank has answered, whoever spoke can go on without the phrase for
 # this many seconds: speech as loud as theirs is taken as a request, and
 # Clank judges whether it was meant for him, staying silent if not. 0 turns
