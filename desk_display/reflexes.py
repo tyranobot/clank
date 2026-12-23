@@ -1,10 +1,11 @@
 """Requests so plain that nothing needs thinking through.
 
 "Pause", "next song", "set a timer for ten minutes", "show the sports
-dashboard", "what time is it", or a sum (sums.py): each is recognised here
-from the words alone and done by the server at once, with no call to Claude,
-which takes seconds even for these. Only a request that is one of these and nothing more is
-taken; anything with another word in it goes to Claude as before.
+dashboard", "scroll down", "go back", "what time is it", or a sum (sums.py):
+each is recognised here from the words alone and done by the server at once,
+with no call to Claude, which takes seconds even for these. Only a request that
+is one of these and nothing more is taken; anything with another word in it
+goes to Claude as before.
 
 This module only reads the words. What a reflex does is in server.py.
 """
@@ -222,10 +223,17 @@ PATTERNS: list[tuple[str, re.Pattern]] = [
         ("zoom_whole", r"zoom (?:all the way |back |right )?out(?: all the way| fully| completely)|zoom (?:all the way|right) out|(?:reset|undo|cancel|clear)(?: the| that)? zoom|un ?zoom|show(?: me)? (?:the |all of the )?(?:whole|full|entire) (?:graph|chart|thing)|show(?: me)? all of (?:it|the graph|the chart)"),
         ("zoom_in", rf"zoom(?: back)? in{ON_GRAPH}|(?:get |go |move |zoom )?(?:in )?closer{ON_GRAPH}|zoom"),
         ("zoom_out", rf"zoom(?: back)? out{ON_GRAPH}"),
+        ("hand_scroll", r"(?:scroll|page)(?: (?:the page|it|that|this))?(?: (?:further|back|all the way))?(?: (?P<way>up|down|left|right))?(?: a (?:bit|little)(?: more)?| (?:some )?more| further| again)*|keep scrolling"),
+        ("hand_scroll", r"(?:scroll |go |take me )?(?:all the way )?(?:back )?to the (?:very )?(?P<way>top|bottom|end)(?: of (?:the page|it|that|this|the list))?"),
+        ("hand_back", r"(?:go )?back(?: (?:one|again))?|go back to (?:that|the last page)|take me back"),
+        ("hand_close", r"close (?:it|that|this|(?:the |that |this )?(?:widget|page|window|pop ?up))|(?:go |take me )?back to the dashboard|minimi[sz]e(?: (?:it|that|this))?|(?:exit|leave|close) full ?screen|show(?: me)? the whole dashboard"),
+        ("hand_tab", r"(?:go to |show(?: me)? |open )?(?:the )?(?P<way>next|previous) tab"),
+        ("hand_press", r"(?:tap|press|click|select|hit)(?: on)?(?: the)? (?P<way>.+?)(?: button)?"),
+        ("hand_open", r"(?:expand|maximi[sz]e|enlarge|blow up)(?: the| my)? (?P<way>.+?)(?: widget)?|(?:make|put)(?: the| my)? (?P<way2>.+?)(?: widget)? (?:full ?screen|(?:on|fill) the (?:full|whole) screen)"),
         ("home", r"go home|go back home|home screen|show (?:me )?the home (?:screen|dashboard)"),
         ("next_dashboard", r"(?:go to the |show (?:me )?the )?next (?:dashboard|page|screen|one)"),
         ("previous_dashboard", r"(?:go to the |show (?:me )?the |go back to the )?(?:previous|last) (?:dashboard|page|screen)|go back a (?:dashboard|page|screen)"),
-        ("show", r"(?:show(?: me)?|go to|switch to|bring up|put up|pull up|display)(?: the| my)? (?P<dashboard>.+?)(?: dashboard| page| screen| board)?"),
+        ("show", r"(?:show(?: me)?|go to|switch to|bring up|put up|pull up|display|open(?: up)?)(?: the| my)? (?P<dashboard>.+?)(?: dashboard| page| screen| board)?"),
         ("show", r"(?P<dashboard>.+?) (?:dashboard|board)"),
     ]
 ]  # fmt: skip
@@ -247,6 +255,16 @@ def read(heard: str) -> Reflex | None:
         given = {name: value for name, value in found.groupdict().items() if value}
         if kind.startswith("zoom_"):
             return Reflex("zoom", {"do": kind.removeprefix("zoom_")})
+        if kind.startswith("hand_"):
+            # Something to do on the dashboard in view (client/hands.js).
+            way = given.get("way") or given.get("way2") or ""
+            do = kind.removeprefix("hand_")
+            if do == "scroll":
+                way = {"end": "bottom"}.get(way, way) or "down"
+            if way in ("it", "that", "this", "one", "that one", "this one"):
+                # Which is a question of what is on screen: Claude's.
+                continue
+            return Reflex("hand", {"do": do, "words": way})
         if kind.startswith("stopwatch_"):
             return Reflex("stopwatch", {"do": kind.removeprefix("stopwatch_")})
         if kind in ("timer", "snooze", "reminder", "timer_add") and "length" in given:

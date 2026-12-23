@@ -505,6 +505,8 @@ function widgetKit(tile) {
       numbers.set(key, held);
     }
     const { node } = held;
+    // For whoever reads the page: its digits are where its text is not.
+    node.said = `${prefix ?? ""}${new Intl.NumberFormat([], format).format(value)}${suffix ?? ""}`;
     const show = () => {
       if (typeof node.update !== "function") {
         // The rolling-number element is not ready yet; plain text meanwhile.
@@ -1263,5 +1265,11 @@ function widgetKit(tile) {
   // What on this widget's maps answers a press, for a drawing to count and try.
   const mapTaps = () => [...maps.values()].flatMap((held) => [...held.taps.values()]);
 
-  return { number, chart, map, mapTaps, notice, discard };
+  // The same by name, for Clank to press one.
+  const mapMarks = () =>
+    [...maps.values()]
+      .filter((held) => held.node.offsetParent)
+      .flatMap((held) => (held.wanted?.marks ?? []).filter((mark) => typeof mark.onTap === "function").map((mark) => ({ label: String(mark.label || mark.id), press: mark.onTap })));
+
+  return { number, chart, map, mapTaps, mapMarks, notice, discard };
 }

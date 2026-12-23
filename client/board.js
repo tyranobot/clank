@@ -17,7 +17,9 @@ const HOLD_SLOP_PX = 12;
 // of each widget's text it reports.
 const SCREEN_REPORT_MS = 3000;
 const FIRST_REPORT_MS = 1200;
-const SCREEN_REPORT_TEXT = 400;
+const SCREEN_REPORT_TEXT = 600;
+// How soon after a tap, so that Clank knows where the person has gone.
+const TAP_REPORT_MS = 500;
 // How many rows a list widget may show once it fills the screen.
 const MAXIMIZED_COUNT = 50;
 // Things inside a widget that respond to a tap themselves, even when the widget is small.
@@ -506,11 +508,14 @@ function closeSheet() {
   byId("sheet-content").replaceChildren();
 }
 
-function openSheet(title, build, wide = false) {
+function openSheet(title, build, wide = false, page = false) {
   const content = byId("sheet-content");
   content.replaceChildren();
   byId("sheet-title").textContent = title;
   byId("sheet").classList.toggle("wide", wide);
+  // A page to read, or a form such as a widget's settings, which Clank leaves alone.
+  if (page) byId("sheet").dataset.page = "";
+  else delete byId("sheet").dataset.page;
   byId("sheet").hidden = false;
   build(content, closeSheet);
 }
@@ -522,7 +527,7 @@ function openSheet(title, build, wide = false) {
 // A small widget cannot be tapped into, so there the page is a sheet.
 
 function openDetail(instance, title, build, { live = false } = {}) {
-  if (instance.widget.id !== maximizedId) return openSheet(title, build, true);
+  if (instance.widget.id !== maximizedId) return openSheet(title, build, true, true);
   const page = element("div", "widget-detail");
   const content = element("div", "detail-content");
   const entry = { title, content, build, live };
@@ -583,7 +588,8 @@ function personalSettings() {
 
 async function saveLayout() {
   saveTimer = null;
-  const response = await fetch(boardUrl, {
+  // The board's own way: this may be a person's change, made just before Clank pressed something.
+  const response = await ownFetch(boardUrl, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ ...layout, personal: personalSettings() }),
@@ -624,6 +630,8 @@ window.addEventListener("message", (event) => {
   }
   // Clank was asked for a closer look at a graph.
   if (event.data?.type === "zoom") zoomAsked(event.data);
+  // Clank looks at what is here, or does something on it (hands.js).
+  if (event.data?.type === "hand") handAsked(event.data);
 });
 
 // ---- Looking closer at a graph, when asked ----
@@ -762,6 +770,8 @@ setInterval(() => {
 // this type keeps is drawn again, and so is the keeper when it was not the
 // one that asked.
 function keep(widget, patch, asker) {
+  // Clank goes about a dashboard; what is kept in it is the person's to change.
+  if (handOn()) return refuseHand();
   widget.settings = { ...widget.settings, ...patch };
   const shown = instances.get(widget.id);
   if (shown) {
@@ -859,6 +869,7 @@ function createContext(instance, definition) {
 // Hand Clank a request as if it had been typed. The shell around the
 // dashboards sends it; a dashboard opened by itself has nobody to ask.
 function askClank(text) {
+  if (handOn()) return refuseHand();
   if (window.parent === window) return toast("Clank is only there on the display itself.");
   window.parent.postMessage({ type: "ask", text: String(text).slice(0, 2000) }, location.origin);
 }
@@ -867,6 +878,7 @@ function askClank(text) {
 // display runs inside Clank's Android app, otherwise in a new tab.
 function openOutside(url) {
   if (!/^https?:\/\//.test(url)) return;
+  if (handOn()) return refuseHand();
   const shell = window.parent.ClankShell ?? window.ClankShell;
   if (shell) shell.openLink(url);
   else window.open(url, "_blank", "noopener");
@@ -1956,19 +1968,37 @@ byId("board-alerts").addEventListener("click", openAlerts);
 
 // ---- Start ----
 
-function loadScript(url) {
+// A display opening loads every dashboard at once, each with every widget's
+// script: some fifteen hundred, which is more than a browser will hold at one
+// time, and it turned some away unasked, leaving widgets of an unknown type.
+// So a dashboard asks for a few at a time, the one in view for more, and one
+// that does not come is asked for again.
+const SCRIPTS_AT_ONCE = 4;
+const SCRIPTS_IN_VIEW = 24;
+const SCRIPT_TRIES = 5;
+const SCRIPT_RETRY_MS = 350;
+
+function loadScript(url, tries = SCRIPT_TRIES) {
   return new Promise((resolve) => {
     const script = element("script");
     script.src = url;
     script.addEventListener("load", resolve);
-    script.addEventListener("error", resolve);
+    script.addEventListener("error", () => {
+      script.remove();
+      if (tries <= 1) return resolve();
+      setTimeout(() => loadScript(url, tries - 1).then(resolve), SCRIPT_RETRY_MS * (SCRIPT_TRIES - tries + 1) * (0.5 + Math.random()));
+    });
     document.head.append(script);
   });
 }
 
 async function start() {
   const { scripts } = await fetch("/api/widgets").then((response) => response.json());
-  await Promise.all(scripts.map(loadScript));
+  const waiting = [...scripts];
+  const load = async () => {
+    while (waiting.length) await loadScript(waiting.shift());
+  };
+  await Promise.all(Array.from({ length: isOnScreen() ? SCRIPTS_IN_VIEW : SCRIPTS_AT_ONCE }, load));
   const next = await fetchLayout();
   // A drawing may ask for one widget filling the screen (?widget=<id>), and
   // for things in it to be pressed first (&tap=2 or &tap=2,0: the third
@@ -1986,7 +2016,8 @@ async function start() {
   // A drawing of the whole dashboard is checked once it has settled; one of
   // a widget, after whatever was to be pressed has been.
   if (snapshotMs && !maximizedId) setTimeout(inspect, snapshotMs * 0.8);
-  if (snapshotMs && maximizedId) rehearse((wanted.get("tap") ?? "").split(",").filter(Boolean).map(Number));
+  // A picture of what a person is looking at is not a rehearsal: nothing is written over it.
+  if (snapshotMs && maximizedId && !wanted.has("plain")) rehearse((wanted.get("tap") ?? "").split(",").filter(Boolean).map(Number));
 }
 
 // What in a maximised widget answers a tap: on its top page of detail if one
@@ -2228,9 +2259,6 @@ function describeScreen() {
       // With a page of detail open, that page is what the person is reading.
       const page = instance?.details.at(-1);
       const shown = page?.content ?? instance?.body;
-      let said = shown?.innerText ?? "";
-      for (const kept of shown?.querySelectorAll("[data-unreported]") ?? []) said = said.replace(kept.innerText, " ");
-      const text = said.replace(/\s+/g, " ").trim();
       return {
         id: widget.id,
         type: widget.type,
@@ -2240,7 +2268,7 @@ function describeScreen() {
         h,
         heading: instance?.title.hidden ? "" : instance?.title.textContent,
         ...(page ? { detail: page.title } : {}),
-        text: text.slice(0, SCREEN_REPORT_TEXT),
+        text: wordsIn(shown, SCREEN_REPORT_TEXT),
       };
     }),
   };
@@ -2261,6 +2289,7 @@ function reportScreen() {
 }
 
 setInterval(reportScreen, SCREEN_REPORT_MS);
+window.addEventListener("click", () => setTimeout(reportScreen, TAP_REPORT_MS), true);
 // Soon after loading too, so that Clank learns quickly that a change he made
 // has arrived.
 setTimeout(reportScreen, FIRST_REPORT_MS);
@@ -2269,6 +2298,9 @@ setTimeout(reportScreen, FIRST_REPORT_MS);
 // again for new code: the widget filling the screen and the tab in view.
 window.clankBoard = {
   where: () => ({ widget: maximizedId, tab: tabList().length > 1 ? tabList()[currentTab].title : null }),
+  // Whether what the dashboard asks of the shell now would be Clank's doing.
+  handOn,
+  refuseHand,
 };
 
 start().catch((error) => grid.replaceChildren(message(error.message)));

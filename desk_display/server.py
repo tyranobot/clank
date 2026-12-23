@@ -172,6 +172,14 @@ ZOOM_MOVES = ("to", "in", "out", "whole", "earlier", "later")
 ZOOM_TEXT = 1500
 ZOOM_LIMITS = ("That is as", "All of it")
 SHOW_VALUES = 20
+# What Clank may do on the dashboard in view (client/hands.js), how much at a
+# time, how long a display has for each step, and how much it may say of it.
+HAND_STEPS = ("look", "open", "press", "type", "scroll", "back", "close", "tab", "dashboard")
+HAND_MOST_STEPS = 12
+HAND_SECONDS = 12
+HAND_TEXT = 9000
+# How it begins when there is no further to scroll, which is an answer.
+HAND_LIMITS = ("That is the start", "That is the end", "All of it is in view")
 COURIER_WAIT_SECONDS = 25
 COURIER_ALIVE_SECONDS = 45
 SHELL_APP_FILE = "clank.apk"
@@ -480,6 +488,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
     shell_answers: dict[str, asyncio.Future] = {}
     # The same for graphs being looked at closer.
     zoom_answers: dict[str, asyncio.Future] = {}
+    hand_answers: dict[str, asyncio.Future] = {}
     # The tablet app's service: when it last asked for work, and what is waiting for it.
     courier: dict = {"seen": 0.0, "asks": asyncio.Queue()}
 
@@ -741,6 +750,14 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                 return reflexes.DONE
             # "That is as close as it goes" is an answer; no graph there is not.
             return found["said"] if found["said"].startswith(ZOOM_LIMITS) else None
+        if kind == "hand":
+            # Only what is plainly there: anything else is for Claude to look into.
+            if not dashboard or not clank_may_see(dashboard):
+                return None
+            found = await hand({**given, "exact": True}, str(device.get("client") or ""))
+            if found["ok"]:
+                return reflexes.DONE
+            return found["said"] if found["said"].startswith(HAND_LIMITS) else None
         if kind == "time":
             return f"It's {reflexes.say_time(datetime.now())}."
         if kind == "date":
@@ -761,6 +778,16 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             for item in shown:
                 if wanted in (item.name.replace("-", " ").lower(), item.title.lower()):
                     return await bring_up(item.name, device)
+            if not dashboard or not clank_may_see(dashboard):
+                return None
+            # Not a dashboard: a tab of the one in view, or a widget on it.
+            client = str(device.get("client") or "")
+            named = wanted.removesuffix(" widget").removesuffix(" tab")
+            for way in ("tab", "open"):
+                if wanted.endswith(" widget" if way == "tab" else " tab"):
+                    continue
+                if (await hand({"do": way, "words": named, "exact": True}, client))["ok"]:
+                    return reflexes.DONE
             return None
         names = [item.name for item in shown]
         if dashboard not in names:
@@ -1016,6 +1043,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         settings.config_path.parent,
         settings.cache_dir / "screen-browser",
     )
+    assistant.on_screen = screen.in_words
+    assistant.whereabouts = screen.whereabouts
     # So the screen can tell whether a display is showing the latest files.
     screen.code_version = lambda: board_version(settings.client_dir)
     screen.url_extra = lambda: f"&pass={assistant.pass_token}" if assistant.let_in else ""
@@ -1577,6 +1606,11 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
 
     async def source_action(request: Request) -> JSONResponse:
         params = await read_json_body(request)
+        if request.headers.get("x-clank-hand") and not source_cache.only_looks(
+            request.path_params["name"], request.path_params["action"]
+        ):
+            # Clank pressed the button. An action is a person's to take.
+            return json_error("Only a person's tap does that", 403)
         try:
             result = await source_cache.run_action(
                 request.path_params["name"], request.path_params["action"], params
@@ -1704,6 +1738,112 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         if waiting is not None and not waiting.done() and isinstance(result, dict):
             waiting.set_result(
                 {"ok": result.get("ok") is True, "said": str(result.get("said", ""))[:ZOOM_TEXT]}
+            )
+        return JSONResponse({"ok": True}, headers=NO_CACHE)
+
+    def displays_at(client: str) -> list[WebSocket]:
+        """The pages open on the device a person is at; all of them where it
+        is not known which that is."""
+        found = [one for one in hub.clients if hub.shells.get(one, ("",))[0] == client]
+        return found or list(hub.clients)
+
+    async def hand(step: dict, client: str) -> dict:
+        """Have the display a person is at look at the dashboard on it, or do
+        one thing there, and hear what came of it: {"ok", "said"}."""
+        ask_id = secrets.token_hex(6)
+        answer = asyncio.get_running_loop().create_future()
+        hand_answers[ask_id] = answer
+        try:
+            for display in displays_at(client):
+                closed = {name for name in locks.locked_names() if not clank_may_see(name)}
+                closed |= locks.closed_to(hub.displays.get(display))
+                await hub.send(
+                    [display],
+                    {"type": "hand", "id": ask_id, "step": step, "closed": sorted(closed)},
+                )
+            found = await asyncio.wait_for(answer, HAND_SECONDS)
+        except TimeoutError:
+            return {"ok": False, "said": "No display answered: it may be asleep."}
+        finally:
+            hand_answers.pop(ask_id, None)
+        if found["dashboard"] and not clank_may_see(found["dashboard"]):
+            return {"ok": False, "said": LOCKED}
+        return found
+
+    async def hand_to(words: str, client: str) -> dict:
+        """The step that goes to another dashboard: by its name or title, or
+        "next" or "previous"."""
+        shown = [
+            item
+            for item in list_dashboards(settings.dashboards_dir, settings.first_dashboard)
+            if item.name not in locks.closed_to(client) and clank_may_see(item.name)
+        ]
+        names = [item.name for item in shown]
+        wanted = words.strip().lower()
+        if wanted in ("next", "previous") and screen.view and screen.view.dashboard in names:
+            step = 1 if wanted == "next" else -1
+            name = names[(names.index(screen.view.dashboard) + step) % len(names)]
+        else:
+            name = next(
+                (
+                    item.name
+                    for item in shown
+                    if wanted in (item.name, item.name.replace("-", " "), item.title.lower())
+                ),
+                "",
+            )
+        if not name:
+            titles = ", ".join(f"{item.title} ({item.name})" for item in shown)
+            return {"ok": False, "said": f'No dashboard is called "{words}". There are: {titles}.'}
+        # Only on the display they are at: another may be in someone else's hands.
+        return await hand({"do": "dashboard", "name": name}, client)
+
+    async def hand_api(request: Request) -> JSONResponse:
+        """Clank goes about the dashboard in view: a run of steps, stopping at
+        the first that cannot be done, then what is on screen."""
+        body = await read_json_body(request)
+        steps = body.get("steps")
+        if not isinstance(steps, list) or len(steps) > HAND_MOST_STEPS:
+            return json_error(f"Give up to {HAND_MOST_STEPS} steps", 400)
+        client = str(body.get("client") or "") or (screen.view.client if screen.view else "")
+        said = []
+        for step in [*steps, {"do": "look", "words": str(body.get("look") or "")}]:
+            if not isinstance(step, dict) or step.get("do") not in HAND_STEPS:
+                return json_error(f"A step is one of: {', '.join(HAND_STEPS)}", 400)
+            asked = {
+                "do": step["do"],
+                "words": str(step.get("words") or "")[:SHOW_TEXT],
+                "into": str(step.get("into") or "")[:SHOW_TEXT],
+            }
+            if asked["do"] == "dashboard":
+                found = await hand_to(asked["words"], client)
+            else:
+                found = await hand(asked, client)
+            if found["ok"]:
+                said.append(found["said"])
+                continue
+            if asked["do"] == "look":
+                return json_error(" ".join([*said, found["said"]]), 409)
+            # What is there instead is worth knowing: go straight to the look.
+            step_said = f"{asked['do']} {asked['words']}".strip()
+            said.append(f'Not done: "{step_said}". {found["said"]}')
+            looked = await hand({"do": "look", "words": ""}, client)
+            if looked["ok"]:
+                said.append(looked["said"])
+            return JSONResponse({"ok": False, "said": said}, headers=NO_CACHE)
+        return JSONResponse({"ok": True, "said": said}, headers=NO_CACHE)
+
+    async def hand_answer(request: Request) -> JSONResponse:
+        body = await read_json_body(request)
+        waiting = hand_answers.get(str(body.get("id")))
+        result = body.get("result")
+        if waiting is not None and not waiting.done() and isinstance(result, dict):
+            waiting.set_result(
+                {
+                    "ok": result.get("ok") is True,
+                    "said": str(result.get("said", ""))[:HAND_TEXT],
+                    "dashboard": str(result.get("dashboard") or ""),
+                }
             )
         return JSONResponse({"ok": True}, headers=NO_CACHE)
 
@@ -3069,6 +3209,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             Route("/api/show", show_dashboard, methods=["POST"]),
             Route("/api/zoom", zoom_api, methods=["POST"]),
             Route("/api/zoom/answer", zoom_answer, methods=["POST"]),
+            Route("/api/hand", hand_api, methods=["POST"]),
+            Route("/api/hand/answer", hand_answer, methods=["POST"]),
             Route("/api/data/{name}", source_data),
             Route("/api/storage", storage_api),
             Route("/api/history", history_api),

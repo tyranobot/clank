@@ -18,6 +18,7 @@ import time
 from collections.abc import Callable
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from urllib.parse import urlencode
 
 IMAGE_FILE = "screen.png"
 STATE_FILE = "screen-state.json"
@@ -73,8 +74,8 @@ class Screen:
         self.drawing = asyncio.Lock()
         self.pending: asyncio.Task | None = None
         self.browser: asyncio.subprocess.Process | None = None
-        # Which dashboard the picture on disk shows.
-        self.pictured: str | None = None
+        # Which dashboard the picture on disk shows, and what of it.
+        self.pictured: tuple[str, dict[str, str]] | None = None
         # Set by the server: what version the dashboards' files are at now,
         # and where the layouts are, to tell whether a display has caught up.
         self.code_version: Callable[[], str] | None = None
@@ -106,6 +107,37 @@ class Screen:
         self.write_state()
         if moved:
             self.redraw()
+
+    def in_words(self, client: str, dashboard: str) -> str:
+        """Where on a dashboard a device is, for what Claude is told with each
+        request: its tab, the widget filling the screen, the page open in it."""
+        report = self.reports.get(client, {}).get(dashboard)
+        if report is None:
+            return ""
+        told = f" Its {report['tab']} tab is open." if report.get("tab") else ""
+        filling = report.get("maximized")
+        for widget in report.get("widgets") or []:
+            if not filling or widget.get("id") != filling:
+                continue
+            name = str(widget.get("heading") or widget.get("type") or "")[:80]
+            told += f" The widget '{filling}' ({name}) fills the screen"
+            page = str(widget.get("detail") or "")[:120]
+            told += f', with the page "{page}" open in it.' if page else "."
+        return told
+
+    def whereabouts(self, client: str) -> str:
+        """Which dashboard a device is on and where on it, to tell whether it
+        has moved since."""
+        if self.view is None or self.view.client != client:
+            return ""
+        return self.view.dashboard + self.in_words(client, self.view.dashboard)
+
+    def within(self, view: View) -> dict[str, str]:
+        """The tab and the widget to draw a view with, so that the picture
+        shows what the device does."""
+        report = self.reports.get(view.client, {}).get(view.dashboard, {})
+        found = {"tab": report.get("tab"), "widget": report.get("maximized")}
+        return {name: str(value) for name, value in found.items() if value}
 
     def readiness(self) -> dict:
         """Whether the display being followed is showing the files as they are
@@ -167,8 +199,10 @@ class Screen:
         view = self.view
         if view is None or not self.settings.enabled:
             return
+        within = self.within(view)
+        inside = f"&{urlencode({**within, 'plain': '1'})}" if within else ""
         values = {
-            "url": f"{self.base_url}/board?name={view.dashboard}"
+            "url": f"{self.base_url}/board?name={view.dashboard}{inside}"
             f"&snapshot={self.settings.settle_ms}{self.url_extra()}",
             "output": str(self.image_path),
             "width": view.width,
@@ -192,7 +226,7 @@ class Screen:
                 self.stop_browser()
                 await self.browser.wait()
             if self.image_path.exists():
-                self.pictured = view.dashboard
+                self.pictured = (view.dashboard, within)
 
     def stop_browser(self) -> None:
         """End a drawing in progress, so no browser is left behind."""
@@ -203,8 +237,8 @@ class Screen:
         """Start keeping `view` on file: its state now, its picture as soon as drawn."""
         self.view = view
         self.write_state()
-        if self.pictured != view.dashboard:
-            # A picture of some other dashboard would mislead; better none
+        if self.pictured != (view.dashboard, self.within(view)):
+            # A picture of some other dashboard, or another part of it, would mislead; better none
             # until the right one is drawn.
             self.image_path.unlink(missing_ok=True)
             self.pictured = None

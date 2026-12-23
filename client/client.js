@@ -1188,6 +1188,10 @@ window.addEventListener("keydown", (event) => {
 window.addEventListener("message", (event) => {
   if (event.origin !== location.origin) return;
   const message = event.data ?? {};
+  // While Clank presses things on a dashboard, it may take the display to
+  // another one and nothing more: the rest is a person's to ask for.
+  const board = event.source?.clankBoard;
+  if (board?.handOn?.() && message.type !== "step" && message.type !== "show") return board.refuseHand();
   if (message.type === "step") step(message.offset);
   if (message.type === "show") {
     if (entries.has(message.name)) show(message.name, true);
@@ -3707,6 +3711,37 @@ function reloadBoards(version) {
 // When the server we are talking to started; a different value means it restarted.
 let serverStarted = null;
 
+// How long the slide to another dashboard, and its loading, are waited for.
+const ARRIVE_MOST_MS = 6000;
+
+// Clank's eyes and hand: what he asks goes to the dashboard in view, which
+// answers the server itself. One he may not see (`closed`) is neither looked
+// at nor touched.
+async function takeHand(message) {
+  if (document.visibilityState !== "visible") return;
+  const answer = (said, ok = false) =>
+    fetch("/api/hand/answer", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: message.id, result: { ok, said, dashboard: current } }),
+    }).catch(() => {});
+  if (message.step.do === "dashboard") {
+    const { name } = message.step;
+    if (message.closed.includes(name) || !entries.has(name)) return answer("That dashboard is not on this display.");
+    show(name, true);
+    // There once the slide has ended, which passes over the ones between,
+    // and the dashboard has loaded.
+    const { frame } = entries.get(name);
+    const there = () => current === name && Math.abs(track.scrollLeft - frame.offsetLeft) < 4 && frame.contentWindow?.clankBoard;
+    for (const until = Date.now() + ARRIVE_MOST_MS; !there() && Date.now() < until; ) await new Promise((done) => setTimeout(done, 80));
+    return answer(`Went to the dashboard ${titleOf(name)}.`, true);
+  }
+  if (message.closed.includes(current)) return answer("The dashboard on screen is locked, and closed to you.");
+  const frame = entries.get(current)?.frame.contentWindow;
+  if (!frame?.clankBoard) return answer("What is on screen is a free-form page, or is still loading: look at screen.png.");
+  frame.postMessage(message, location.origin);
+}
+
 // The server sends a beat every few seconds. A connection that has gone quiet
 // for this long is dead without having said so (it happens when the server
 // restarts behind Tailscale: the tablet once sat on such a connection for
@@ -3756,6 +3791,8 @@ function connect() {
       entries.get(message.name).frame.contentWindow?.postMessage(message, location.origin);
       return;
     }
+    // Clank looks at the dashboard in view, or does something on it (hands.js).
+    if (message.type === "hand") return takeHand(message);
     if (message.type === "alarms") {
       Clocks.show(message);
       return showAlarms(message.alarms);

@@ -105,6 +105,8 @@ ACTIVITIES = {
     "mcp__workshop__preview": "Drawing a preview",
     "mcp__workshop__show_dashboard": "Bringing it on screen",
     "mcp__workshop__zoom_graph": "Looking closer",
+    "mcp__workshop__look_at_screen": "Looking at the screen",
+    "mcp__workshop__use_screen": "Finding it on screen",
     "mcp__workshop__delete_dashboard": "Removing a dashboard",
     "mcp__workshop__list_save_points": "Finding an earlier version",
     "mcp__workshop__restore_save_point": "Putting it back as it was",
@@ -598,6 +600,12 @@ class VoiceAssistant:
         # asked most are answered with nothing looked up.
         self.at_hand: Callable[[], Awaitable[str]] | None = None
         self.known = ""
+        # Also set by the server: where on a dashboard a device is, in words.
+        self.on_screen: Callable[[str, str], str] = lambda client, dashboard: ""
+        # Also set by the server: the same with the dashboard's name, and where
+        # that was when he last replied, so that he is told to look again.
+        self.whereabouts: Callable[[str], str] = lambda client: ""
+        self.left_at = ""
         # Also set by the server: what does a plain request at once
         # (reflexes.py). It is given the request, the dashboard in view and
         # the device, and answers with the reply, or None to leave it to
@@ -846,6 +854,15 @@ class VoiceAssistant:
         context = f"It is {now:%A, %B %-d, %Y, %-I:%M %p %Z}."
         if dashboard and is_valid_name(dashboard) and self.may_see(dashboard):
             context += f" The display is showing the dashboard named '{dashboard}'."
+            client = str(self.device.get("client", ""))
+            context += self.on_screen(client, dashboard)
+            now_at = self.whereabouts(client)
+            if self.session_id is not None and self.left_at and now_at != self.left_at:
+                context += (
+                    " That is not what was on screen when you last replied: what you saw then"
+                    ' is gone. "This" and "here" now mean what is showing now: look_at_screen before'
+                    " you say anything of it, and answer about that and not the last one."
+                )
         if self.device.get("shell") == AWAY:
             context += AWAY_NOTE
         elif typed:
@@ -1595,6 +1612,7 @@ class VoiceAssistant:
                 if event:
                     yield event
                 self.last_turn_at = time.time()
+                self.left_at = self.whereabouts(str(self.device.get("client", "")))
                 # He has now been told of whatever was done without him.
                 self.asides = self.asides[self.told :]
                 self.work = None

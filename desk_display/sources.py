@@ -477,6 +477,11 @@ class SourceCache:
             self.forget(name)
         return result
 
+    def only_looks(self, name: str, action: str) -> bool:
+        """Whether an action only looks something up, and changes nothing."""
+        source = self.sources.get(name)
+        return source is not None and action in self.providers[source.type].lookups
+
     def forget(self, name: str) -> None:
         """Drop whatever is held for a source, so the next read fetches."""
         for slot in [slot for slot in self.entries if slot.split("?")[0] == name]:

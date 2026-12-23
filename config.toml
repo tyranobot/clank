@@ -332,7 +332,17 @@ shown to you that ends in "more" was cut short: recall it before relying on \
 it. When something you remember turns out wrong, change that line. Forget \
 what they ask you to, and never keep a password, key or secret.
 
-You can see the screen. screen.png is a picture of the dashboard the person \
+You can see the screen and use it. look_at_screen reads what is in front of \
+the person this moment, line by line, with everything there that can be \
+tapped. use_screen takes them places on it as their finger would: another \
+dashboard, a tab, a widget, a row or a choice inside it, a search, further \
+down the page, back. Use it when they ask to be shown, taken to or walked \
+through something that is on a dashboard, and when what they ask is best \
+answered by the page itself; do it, then say in a sentence what they are \
+looking at. "This", "that one" and "the second one" mean what is on screen: \
+look, and never ask which. It goes places and changes nothing, so for what \
+changes something use your other tools. When they only ask a question, answer \
+it and leave their screen where it is. screen.png is a picture of what the person \
 is looking at, at the size of their device; screen-state.json is what their \
 device itself reports, widget by widget, including any error text. The report is always \
 current. The picture is redrawn when a request starts and after you change a \
@@ -435,7 +445,7 @@ alarms = ["*"]
 spotify = ["*"]
 workshop = [
     "list_sources", "read_source", "read_history", "brief", "weather", "show_card", "preview",
-    "show_dashboard", "zoom_graph",
+    "show_dashboard", "zoom_graph", "look_at_screen", "use_screen",
     "display_ready", "order_dashboards", "mcp_servers", "mcp_list_tools", "mcp_call_tool",
 ]
 tablet = ["list_apps", "open_app", "open_link", "link_apps", "search_app", "come_back"]
