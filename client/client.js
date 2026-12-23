@@ -1093,6 +1093,8 @@ function reportProblem(text) {
 
 function setVoiceState(state) {
   talkButton.dataset.state = state;
+  document.body.dataset.clank = state;
+  if (state !== "listening") takeLevel(0, true);
   stopButton.hidden = state !== "thinking" && state !== "speaking";
   // Dashboards are told, so that one making a sound of its own (the radio)
   // can go quiet while Clank is spoken to and while he speaks.
@@ -1123,6 +1125,50 @@ function stopClank() {
   setVoiceState("idle");
   settleEar();
   lingerThenClose();
+}
+
+// While he listens, his button, the foot of the screen and the mark beside
+// "Listening" move with the sound the microphone hears, so that whoever is
+// speaking can see they are being heard (talk.css). Ordinary speech across a
+// room is around a hundredth of full scale, and close by a tenth. Ten times a
+// second; the last few are kept, so that sound can be seen to travel.
+const levels = [0, 0, 0, 0, 0];
+const showsLevel = [talkButton, document.getElementById("hearing"), panel];
+
+function takeLevel(loudness, still = false) {
+  const heard = Math.min(1, Math.max(0, (Math.log10(loudness + 1e-5) + 2.6) / 1.6));
+  if (still) levels.fill(0);
+  // Up at once, and down more slowly, as a needle does.
+  else levels.unshift(Math.max(heard, levels[0] * 0.7));
+  levels.length = 5;
+  for (const node of showsLevel) {
+    for (const [name, value] of [["--l0", levels[0]], ["--l1", levels[2]], ["--l2", levels[4]]]) node.style.setProperty(name, value.toFixed(2));
+  }
+}
+
+// The same for a request recorded with a tap, whose sound does not pass
+// through the page: a second look at the microphone while it is open.
+function watchLevel(stream) {
+  let context;
+  try {
+    context = new AudioContext();
+    const look = context.createAnalyser();
+    look.fftSize = 1024;
+    context.createMediaStreamSource(stream).connect(look);
+    const samples = new Float32Array(look.fftSize);
+    const timer = setInterval(() => {
+      look.getFloatTimeDomainData(samples);
+      takeLevel(Math.sqrt(samples.reduce((sum, sample) => sum + sample * sample, 0) / samples.length));
+    }, 100);
+    return () => {
+      clearInterval(timer);
+      context.close().catch(() => {});
+    };
+  } catch {
+    // No level to show; everything else works without it.
+    context?.close().catch(() => {});
+    return () => {};
+  }
 }
 
 // ---- The conversation panel ----
@@ -1840,8 +1886,10 @@ async function startListening() {
   }
   const chunks = [];
   recorder = new MediaRecorder(stream);
+  const stopWatching = watchLevel(stream);
   recorder.addEventListener("dataavailable", (event) => chunks.push(event.data));
   recorder.addEventListener("stop", () => {
+    stopWatching();
     stream.getTracks().forEach((track) => track.stop());
     setAudioSession("playback");
     sendRecording(new Blob(chunks, { type: recorder.mimeType }));
@@ -1867,6 +1915,24 @@ function stopListening() {
 // button as a gesture of its own.
 talkButton.addEventListener("touchstart", (event) => event.preventDefault(), { passive: false });
 talkButton.addEventListener("contextmenu", (event) => event.preventDefault());
+
+// A touch that is cancelled never counts as `:active`, so the press is marked
+// here: for as long as the finger is down, and for a moment from when it
+// came down, for what a press sets off (talk.css).
+const TAPPED_MS = 650;
+let tappedTimer = null;
+
+talkButton.addEventListener("pointerdown", () => {
+  clearTimeout(tappedTimer);
+  delete talkButton.dataset.tapped;
+  // Read, so that a second press starts its movement from the beginning.
+  void talkButton.offsetWidth;
+  talkButton.dataset.pressed = talkButton.dataset.tapped = "";
+  tappedTimer = setTimeout(() => delete talkButton.dataset.tapped, TAPPED_MS);
+});
+for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
+  talkButton.addEventListener(type, () => delete talkButton.dataset.pressed);
+}
 
 talkButton.addEventListener("pointerup", () => {
   const state = talkButton.dataset.state;
@@ -2422,21 +2488,11 @@ function notes(several, loudness) {
   }
 }
 
-// While he listens, the ring round his button and the mark beside
-// "Listening" move with the sound the microphone hears, so that whoever is
-// speaking can see they are being heard. Ordinary speech across a room is
-// around a hundredth of full scale, and close by a tenth.
-let level = 0;
-
 function showLevel(sound) {
   const samples = new Int16Array(sound);
   let sum = 0;
   for (let index = 0; index < samples.length; index += 4) sum += samples[index] ** 2;
-  const loudness = Math.sqrt(sum / (samples.length / 4)) / 32768;
-  const heard = Math.min(1, Math.max(0, (Math.log10(loudness + 1e-5) + 2.6) / 1.6));
-  // Up at once, and down more slowly, as a needle does.
-  level = Math.max(heard, level * 0.7);
-  document.documentElement.style.setProperty("--level", level.toFixed(2));
+  takeLevel(Math.sqrt(sum / (samples.length / 4)) / 32768);
 }
 
 function closeEar() {

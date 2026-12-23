@@ -221,8 +221,9 @@ SHELL_FILES = (
     "type.css",
     "palette.css",
     "themes.css",
+    "talk.css",
 )
-SHELL_ONLY_FILES = ("index.html", "client.js", "conversation.js", "client.css")
+SHELL_ONLY_FILES = ("index.html", "client.js", "conversation.js", "client.css", "talk.css")
 
 
 def shell_version(client_dir: Path) -> str:

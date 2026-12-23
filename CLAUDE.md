@@ -68,7 +68,7 @@ Development sessions also have project skills in `.claude/skills/`: `clank-servi
 |---|---|
 | A dashboard file, its alerts included | At once, on every open display |
 | A widget, the board, the kit or a stylesheet in `client/` | At once: each display loads its dashboards again within a second or two, even while Clank is speaking |
-| The shell's own files (`client/index.html`, `client.js`, `conversation.js`, `client.css`) | The whole display loads again, once Clank has finished speaking |
+| The shell's own files (`client/index.html`, `client.js`, `conversation.js`, `client.css`, `talk.css`) | The whole display loads again, once Clank has finished speaking |
 | `[sources]` or `[variables]` in the config | When sources are reloaded: Clank's `reload_sources` tool, or `POST /api/sources/reload` |
 | A Python file, or anything else in the config | After a restart. A "Restart to apply changes" button appears on every display; the server tries the new version first and refuses one that would not start |
 | Clank's system prompt | At the next conversation, not the next request: a conversation in progress keeps the prompt it began with (see `docs/operations.md`) |
@@ -118,6 +118,7 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `client/index.html`, `client.js`, `conversation.js`, `client.css` | The shell: frames, dock, talk button, voice and hearing on and off, hands-free, conversation panel, alarm screen |
 | `client/board.html`, `board.js`, `board.css` | The widget board: grid, edit mode, settings forms |
 | `client/widgets/*.js` | Widget types, loaded automatically; `show.js` holds the ready-made ones that show any source |
+| `client/talk.css` | How Clank's button moves in each look while it is pressed and while he listens, and the foot of the screen with it |
 | `client/dashboard.js`, `dashboard.css`, `palette.css`, `type.css`, `themes.css` | Shared helpers, base styles, every colour, the typefaces, and the looks a display can wear |
 | `client/graphics.js`, `client/graphics.css` | The kit's pictures: dials, rings, ranked bars, columns, timelines, photographs, cards, and how a tile is dressed |
 | `client/kit.js`, `client/vendor/` | The kit every widget builds from, and the libraries and typefaces behind it (NumberFlow, uPlot, MapLibre, Lucide, Inter, and a face or two for each look) |

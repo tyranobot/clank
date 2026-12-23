@@ -1421,7 +1421,6 @@ body {
   inset: -10px;
 }
 
-#talk:active,
 #type:active,
 #voice:active,
 #ears:active,
@@ -1723,18 +1722,7 @@ body {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
 }
 
-#talk[data-state="listening"] {
-  border-color: var(--red);
-  background: var(--red);
-  color: var(--on-accent);
-}
-
-/* The ring stands out from the button by as much as the microphone hears. */
-#talk[data-state="listening"]::after {
-  border-color: var(--red);
-  transform: scale(calc(1 + var(--level, 0.4) * 0.28));
-  transition: transform 0.1s linear;
-}
+/* While he listens, and when it is pressed: talk.css, look by look. */
 
 #talk[data-state="thinking"]::after {
   border-color: var(--accent) transparent var(--accent) transparent;
@@ -1926,8 +1914,8 @@ body {
   height: 9px;
   margin-right: 10px;
   border-radius: 50%;
-  background: var(--red);
-  transform: scale(calc(0.7 + var(--level, 0) * 1.1));
+  background: var(--hearing-mark, var(--red));
+  transform: scale(calc(0.7 + var(--l0, 0) * 1.1));
   transition: transform 0.1s linear;
 }
 
