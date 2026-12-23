@@ -588,6 +588,15 @@
   opacity: 0.65;
 }
 
+/* What a tile has no room to show whole (show.js). */
+:is(.g-cards, .g-bars, .g-timeline, .show-rows) > [hidden] {
+  display: none;
+}
+
+.show-measured {
+  justify-content: flex-start;
+}
+
 /* ---- Something worth cheering ---- */
 
 .g-burst {

@@ -89,6 +89,8 @@ Always give `facts`, and `article` or `more`: they are what makes a tap worth it
 
 **Room they need**, in cells wide by high: a quiz 4 by 3; a ring in parts 4 by 3, or 3 by 3 with short names; columns 4 by 3, with names of one short word; cards 5 by 3 for a row of two or three, more height for a second row; a chart, a map or a picture 4 by 3; a figure or a dial 3 by 2. A page with tabs has less height, so give its tiles more rows.
 
+A list, bars, cards or a timeline shows on its tile only what fits whole, in order, and all of it when it fills the screen. So put the best first, and if the drawing shows fewer than you meant, give the tile more height.
+
 **A number is worth more with its past.** A price or a level that moves is a `show-trend`, or a `show-figure` with a `trail` in a tile 3 rows high, not a bare figure.
 
 ## How a tile is dressed

@@ -278,6 +278,27 @@
   const EVERY = 600;
 
   // A widget of things: reads them, keeps the first few on a tile, and draws.
+  // A tile shows only what it can show whole; the rest is there when it fills
+  // the screen. The first line of things always stays, however short the tile.
+  function fitWhole(body) {
+    const list = body.querySelector(".g-cards, .g-bars, .g-timeline, .show-rows");
+    if (!list) return;
+    const parts = [...list.children];
+    for (const part of parts) part.hidden = false;
+    // Spread out to fill the tile, they would all seem to reach its end.
+    list.classList.add("show-measured");
+    const end = body.getBoundingClientRect().bottom + 2;
+    const first = parts[0]?.getBoundingClientRect().top;
+    const over = parts.filter((part) => {
+      const at = part.getBoundingClientRect();
+      return at.top > first + 2 && at.bottom - (parseFloat(getComputedStyle(part).paddingBottom) || 0) > end;
+    });
+    // Nothing after the first that does not fit: an order with a gap misleads.
+    const from = parts.indexOf(over[0]);
+    if (from > 0) for (const part of parts.slice(from)) part.hidden = true;
+    list.classList.remove("show-measured");
+  }
+
   function showThings(type, definition, draw) {
     registerWidget(type, {
       size: [4, 4],
@@ -286,12 +307,14 @@
       render(given) {
         const context = { ...given, settings: withDefaults(given.settings), refresh: lookingAgain(given) };
         const { body, settings, refresh, maximized, load } = context;
+        if (!maximized) new ResizeObserver(() => fitWhole(body)).observe(body);
         refresh(settings.seconds ?? EVERY, async () => {
           const all = await thingsOf(settings, load);
           if (!all.length) return body.replaceChildren(message(settings.empty ?? "Nothing to show right now"));
           const things = settings.count && !maximized ? all.slice(0, settings.count) : all.slice(0, 200);
           const node = await draw({ ...context, things, all, tap: (thing) => () => thingPage(context, thing, titleOf(settings, thing)) });
           if (node) body.replaceChildren(...[node].flat());
+          if (!maximized) fitWhole(body);
         });
       },
     });
