@@ -127,7 +127,7 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `client/board.html`, `board.js`, `board.css` | The widget board: grid, edit mode, settings forms |
 | `client/widgets/*.js` | Widget types, loaded automatically; `show.js` holds the ready-made ones that show any source |
 | `client/talk.css` | How Clank's button moves in each look while it is pressed and while he listens, and the foot of the screen with it |
-| `client/face.js`, `face.css` | Clank's head, on his button and wherever else he is drawn, and what his eyes and mouth do as he waits, listens, thinks, speaks, has answered or sleeps |
+| `client/face.js`, `face.css` | Clank's head, on his button and wherever else he is drawn, and what his eyes do as he waits, listens, thinks or sleeps |
 | `client/dashboard.js`, `dashboard.css`, `palette.css`, `type.css`, `themes.css` | Shared helpers, base styles, every colour, the typefaces, and the looks a display can wear |
 | `client/hands.js` | Clank's eyes and hand on a dashboard: reading what is in view, pressing, typing, scrolling, and the fence that keeps a press of his from changing anything |
 | `client/zoom.js` | Looking closer at a graph: the gestures, the controls, and how Clank reaches one |

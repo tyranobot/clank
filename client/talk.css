@@ -97,12 +97,6 @@ body[data-clank="listening"] #hearing {
   opacity: 0;
 }
 
-/* The light on his antenna swells with what he hears. What his eyes and mouth
-   do is in face.css. */
-#talk[data-state="listening"] .antenna {
-  transform: scale(calc(1 + var(--h0) * 0.55));
-}
-
 /* Pressed, whatever the look, unless it says otherwise below. */
 #talk[data-pressed] {
   transform: scale(0.9);
