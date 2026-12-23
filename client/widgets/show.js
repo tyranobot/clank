@@ -786,6 +786,22 @@
 
   // ---- A quiz, played on the tile ----
 
+  // A long question is written smaller, down to what can still be read, and
+  // the line at the foot gives way last, so that every answer is on the tile.
+  function fitQuestion(body) {
+    const wrap = body.querySelector(".show-quiz");
+    if (!wrap || !body.clientHeight) return;
+    const over = () => body.scrollHeight > body.clientHeight + 1;
+    const question = wrap.querySelector(".show-quiz-question");
+    const foot = wrap.querySelector(".show-quiz-foot");
+    question.style.fontSize = "";
+    foot.hidden = false;
+    wrap.classList.remove("tight");
+    for (let size = 1.1; over() && size >= 0.85; size -= 0.05) question.style.fontSize = `${size}rem`;
+    if (over()) wrap.classList.add("tight");
+    if (over() && !foot.querySelector("button")) foot.hidden = true;
+  }
+
   registerWidget("show-quiz", {
     name: "A quiz",
     description: "Questions with a few answers to tap, one after another, keeping score while the page is open.",
@@ -799,10 +815,14 @@
       .show-quiz .show-quiz-choice.right { background: var(--green); color: var(--bg); }
       .show-quiz .show-quiz-choice.wrong { background: var(--red); color: var(--bg); }
       .show-quiz-foot { display: flex; align-items: center; gap: 0.7rem; margin-top: auto; color: var(--muted); font-size: 0.88rem; line-height: 1.35; }
+      .show-quiz-foot[hidden] { display: none; }
+      .show-quiz.tight { gap: 0.3rem; }
+      .show-quiz.tight .show-quiz-choices { flex-basis: auto; gap: 0.3rem; }
+      .show-quiz.tight .show-quiz-choice.button { min-height: 1.7rem; padding: 0.1rem 0.3rem; font-size: 0.75rem; line-height: 1.1; }
       .show-quiz-why { flex: 1; min-width: 0; }
     `,
     render(context) {
-      const { body, settings, refresh, load } = context;
+      const { body, settings, refresh, load, maximized } = context;
       let things = [];
       let order = [];
       let at = 0;
@@ -831,12 +851,15 @@
             else celebrate(body.closest(".widget"));
             const next = actionButton("Next", () => ((at += 1), show()), "button primary");
             foot.replaceChildren(element("span", "show-quiz-why", words(settings.why ?? "{why}", thing) || `${right} of ${asked} right`), next);
+            if (!maximized) fitQuestion(body);
           }, "button show-quiz-choice")
         );
         row.append(...buttons);
         wrap.append(element("div", "show-quiz-question", plainText(words(settings.name ?? "{question}", thing))), row, foot);
         body.replaceChildren(wrap);
+        if (!maximized) fitQuestion(body);
       };
+      if (!maximized) new ResizeObserver(() => fitQuestion(body)).observe(body);
       refresh(settings.seconds ?? 86400, async () => {
         const fresh = await thingsOf(settings, load);
         // A question being answered is not taken away by a refresh.
