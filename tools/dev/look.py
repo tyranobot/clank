@@ -51,7 +51,8 @@ def main() -> None:
         "--value", action="append", default=[], help="name=value, in place of the layout's own"
     )
     parser.add_argument(
-        "--theme", help="draw it in one of the looks (tonal, hardware, glance, pixel, classic)"
+        "--theme",
+        help="draw it in one of the looks (tonal, hardware, glance, pixel, neon, classic)",
     )
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()

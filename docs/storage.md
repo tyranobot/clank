@@ -25,7 +25,7 @@ The short version: **nothing Clank writes may grow without a limit that is writt
 | The load of this computer, for the Computer dashboard's charts | Memory only | Small | The last 60 samples and 240 half-minute averages (two hours); `RECENT_SAMPLES` and `HISTORY_POINTS` in `providers/computer.py` |
 | What drawings found wrong, and how dashboards run on each display | Memory only | Small | The latest for 60 dashboards, 30 findings of 300 characters each, and for 80 pairs of display and dashboard; `CHECKS_KEPT` and `PACE_KEPT` in `server.py` |
 | The order of the dashboards | `dashboards/.order.json` | Under 1 KB | Only the names of dashboards that exist, once each; `write_order` in `dashboards.py` |
-| The look the displays wear | `dashboards/.theme.json`, not tracked | Under 100 bytes | One name out of five (`THEMES` in `dashboards.py`); `write_theme` writes nothing else, and the file is overwritten |
+| The look the displays wear | `dashboards/.theme.json`, not tracked | Under 100 bytes | One name out of six (`THEMES` in `dashboards.py`); `write_theme` writes nothing else, and the file is overwritten |
 | The groups the dashboards are sorted into | `dashboards/.groups.json`, not tracked | Under 2 KB | At most 12 groups (`MAX_GROUPS`), names of 40 characters (`MAX_GROUP_NAME`), and only dashboards that exist, once each in a group; `write_groups` in `dashboards.py` |
 | Whether alerts are paused | `dashboards/.alerts.json` | Under 100 bytes | One fixed key; `pause` in `alerts.py`. A layout holds at most 12 alerts (`MAX_ALERTS`), inside its own size limit |
 | Alerts raised, and what each rule last saw | Memory only | Small | The last 30 raised, open ones dropped after 12 hours, 500 remembered items per rule; `RECENT_KEPT`, `OPEN_SECONDS` and `KNOWN_KEPT` in `alerts.py` |
@@ -58,7 +58,7 @@ The short version: **nothing Clank writes may grow without a limit that is writt
 | Games on the games dashboard: the game in progress and its records | Each game widget's hidden settings, in the dashboard's companion file | Under 2 KB | Fixed size: one board (at most 16 by 16 squares), a few counts and best scores, and the reaction test's last 5 times (`RECENT_REACTIONS` in `client/widgets/games.js`) |
 | Clank's notes | `clank-notes.md` | A few KB | He is shown only the first 4,000 characters, so there is no use in it growing |
 | Voice and wake models | `.cache/kokoro/`, `.cache/wake/`, `models/` | 360 MB | Fixed |
-| Libraries and fonts for the display | `client/vendor/` | 1.5 MB (2,400 small icon files; the five faces of the looks are 76 KB of it) | Fixed; tracked in the repository |
+| Libraries and fonts for the display | `client/vendor/` | 1.5 MB (2,400 small icon files; the six faces of the looks are 116 KB of it) | Fixed; tracked in the repository |
 | The built Android app | `.cache/clank.apk` | 1 MB | One file, overwritten |
 
 The daily tidy is `desk_display/housekeeping.py`. It runs when the server starts and every 24 hours after, and logs what it did. `tools/dev/services.sh status` prints what the cache folder is using.

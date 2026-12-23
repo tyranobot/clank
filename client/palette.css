@@ -346,3 +346,47 @@
   --bad: var(--red);
   color-scheme: dark;
 }
+
+/* Neon: wet black and petrol glass, a sodium haze behind it, one electric
+   yellow. The haze and the sign are for the city itself (see themes.css). */
+:root[data-theme="neon"],
+[data-theme="neon"] {
+  --rosewater: #ffd8c9;
+  --flamingo: #ffb3ad;
+  --pink: #ff5fae;
+  --mauve: #bd8bff;
+  --red: #ff5262;
+  --maroon: #ff828b;
+  --peach: #ff9d4d;
+  --yellow: #fbe933;
+  --green: #4fe89c;
+  --teal: #35dfc6;
+  --sky: #4fdcf5;
+  --sapphire: #3fb9f7;
+  --blue: #6ea3ff;
+  --lavender: #aeaaff;
+  --text: #e9f3f0;
+  --subtext0: #9dbabb;
+  --overlay0: #64868b;
+  --surface2: #38606a;
+  --surface1: #1f3f49;
+  --surface0: #0e1a22;
+  --base: #080c14;
+  --mantle: #050910;
+  --crust: #030509;
+  --bg: var(--base);
+  --inset: var(--mantle);
+  --surface: var(--surface0);
+  --line: var(--surface1);
+  --overlay: var(--surface2);
+  --muted: var(--subtext0);
+  --accent: var(--yellow);
+  --on-accent: var(--crust);
+  --good: var(--green);
+  --bad: var(--red);
+  --map-water: #0a2029;
+  --haze: #f58a1f;
+  --haze-far: #8a3340;
+  --sign: #ff3d94;
+  color-scheme: dark;
+}

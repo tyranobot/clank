@@ -550,6 +550,13 @@ body {
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
 }
 
+/* Six looks: two even rows where there is width for three across. */
+@media (min-width: 901px) {
+  #group-sheet.theming {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
 /* Picking what Clank thinks with: a card for each, as for the looks. */
 #group-sheet.minding {
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -757,6 +764,41 @@ body {
 .theme-swatch[data-theme="pixel"] .theme-talk {
   border: 2px solid var(--crust);
   background: var(--green);
+}
+
+.theme-swatch[data-theme="neon"] {
+  background: linear-gradient(to top, var(--haze), var(--haze-far) 40%, var(--bg));
+}
+
+.theme-swatch[data-theme="neon"] .theme-tile {
+  border-color: var(--sky);
+  border-radius: 2px 2px 14px;
+  corner-shape: round round bevel round;
+}
+
+.theme-swatch[data-theme="neon"] .theme-tile-tall {
+  border-color: var(--haze);
+  background: linear-gradient(to top, var(--haze), var(--haze-far) 55%, var(--bg));
+}
+
+.theme-swatch[data-theme="neon"] .theme-number {
+  color: var(--on-scrim);
+  font-weight: 500;
+  text-shadow: 0 0 2px var(--sign), 0 0 8px var(--sign);
+}
+
+.theme-swatch[data-theme="neon"] .theme-title {
+  background: var(--sky);
+}
+
+.theme-swatch[data-theme="neon"] .theme-dot:not(.on) {
+  background: var(--text);
+}
+
+.theme-swatch[data-theme="neon"] .theme-talk {
+  border-color: var(--sign);
+  border-radius: 30%;
+  corner-shape: bevel;
 }
 
 /* Groups locked with a PIN (see "Groups locked with a PIN" in client.js). */

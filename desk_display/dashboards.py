@@ -37,7 +37,7 @@ MAX_GROUPS = 12
 # {"theme": name}. The stylesheets for each are client/themes.css; "classic"
 # is the look the display began with, and what is worn when nothing is kept.
 THEME_FILE = ".theme.json"
-THEMES = ("classic", "tonal", "hardware", "glance", "pixel")
+THEMES = ("classic", "tonal", "hardware", "glance", "pixel", "neon")
 MAX_GROUP_NAME = 40
 LOCAL_SUFFIX = ".local.json"
 MAX_LAYOUT_BYTES = 512 * 1024
