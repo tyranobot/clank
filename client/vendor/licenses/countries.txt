@@ -1,0 +1,10 @@
+countries.json: the outline of every country, for the maps on the Graphs dashboard.
+
+From Natural Earth (naturalearthdata.com), "Admin 0 - Countries", 1:110m, as
+published at github.com/nvkelso/natural-earth-vector, taken on 23 December 2026.
+Natural Earth is in the public domain: no permission is needed to use it.
+
+Cut down to {code: [ring, ...]}, by each country's three-letter code (Kosovo's
+is OWID_KOS, as Our World in Data writes it), with Antarctica left out. A ring
+is a list of whole numbers in tenths of a degree: the longitude and latitude of
+its first point, then the step in each to the next point, and so on.

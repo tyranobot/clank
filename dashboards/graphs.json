@@ -1,0 +1,272 @@
+{
+  "title": "Graphs",
+  "flavor": "mocha",
+  "tabs": [
+    "Today",
+    "Browse",
+    "Gallery"
+  ],
+  "widgets": [
+    {
+      "id": "today-1",
+      "type": "graph-of-the-day",
+      "x": 0,
+      "y": 0,
+      "w": 8,
+      "h": 5,
+      "portraitRows": 4,
+      "settings": {
+        "pick": 1,
+        "accent": "teal",
+        "plays": true,
+        "dress": "wash"
+      }
+    },
+    {
+      "id": "today-2",
+      "type": "graph-of-the-day",
+      "x": 8,
+      "y": 0,
+      "w": 4,
+      "h": 4,
+      "portraitRows": 3,
+      "settings": {
+        "pick": 2,
+        "accent": "peach"
+      }
+    },
+    {
+      "id": "today-3",
+      "type": "graph-of-the-day",
+      "x": 8,
+      "y": 4,
+      "w": 4,
+      "h": 4,
+      "portraitRows": 3,
+      "settings": {
+        "pick": 3,
+        "accent": "mauve"
+      }
+    },
+    {
+      "id": "today-4",
+      "type": "graph-of-the-day",
+      "x": 0,
+      "y": 5,
+      "w": 4,
+      "h": 3,
+      "portraitRows": 3,
+      "settings": {
+        "pick": 4,
+        "accent": "yellow"
+      }
+    },
+    {
+      "id": "today-5",
+      "type": "graph-of-the-day",
+      "x": 4,
+      "y": 5,
+      "w": 4,
+      "h": 3,
+      "portraitRows": 3,
+      "settings": {
+        "pick": 5,
+        "accent": "pink"
+      }
+    },
+    {
+      "id": "wall",
+      "type": "graph-wall",
+      "x": 0,
+      "y": 0,
+      "w": 12,
+      "h": 8,
+      "tab": "Browse",
+      "portraitRows": 11,
+      "settings": {
+        "accent": "mauve"
+      }
+    },
+    {
+      "id": "gallery",
+      "type": "graph-gallery",
+      "x": 0,
+      "y": 0,
+      "w": 8,
+      "h": 8,
+      "tab": "Gallery",
+      "portraitRows": 7,
+      "settings": {
+        "accent": "peach",
+        "sources": [
+          "charts_owid",
+          "charts_flowing",
+          "charts_capitalist",
+          "charts_pudding",
+          "charts_datawrapper",
+          "charts_brilliant",
+          "charts_vivid",
+          "charts_mania",
+          "charts_nightingale"
+        ]
+      }
+    },
+    {
+      "id": "famous",
+      "type": "graph-famous",
+      "x": 8,
+      "y": 0,
+      "w": 4,
+      "h": 4,
+      "tab": "Gallery",
+      "portraitRows": 4,
+      "settings": {
+        "accent": "yellow",
+        "items": [
+          {
+            "title": "Napoleon's march to Moscow",
+            "year": 1869,
+            "by": "Charles Joseph Minard",
+            "picture": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/29/Minard.png/1280px-Minard.png",
+            "link": "https://commons.wikimedia.org/wiki/File:Minard.png",
+            "words": "The band is Napoleon's army: about 422,000 men entering Russia on the left, about 10,000 coming back. The black line is the retreat, tied to the falling temperature below. One picture holds six things at once: how many, where in two directions, which way, when and how cold."
+          },
+          {
+            "title": "The causes of death in the army in the East",
+            "year": 1858,
+            "by": "Florence Nightingale",
+            "picture": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/17/Nightingale-mortality.jpg/1280px-Nightingale-mortality.jpg",
+            "link": "https://commons.wikimedia.org/wiki/File:Nightingale-mortality.jpg",
+            "words": "Each wedge is a month of the Crimean War. The blue is soldiers who died of diseases that could have been prevented, and it dwarfs the wounds. Nightingale drew it to win an argument with people who would not read a table."
+          },
+          {
+            "title": "The cholera map of Soho",
+            "year": 1854,
+            "by": "John Snow",
+            "picture": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/27/Snow-cholera-map-1.jpg/1280px-Snow-cholera-map-1.jpg",
+            "link": "https://commons.wikimedia.org/wiki/File:Snow-cholera-map-1.jpg",
+            "words": "Each bar is a death from cholera, and they pile up around the water pump on Broad Street. The map helped show that the disease came in the water and not in bad air."
+          },
+          {
+            "title": "Exports and imports of Denmark and Norway",
+            "year": 1786,
+            "by": "William Playfair",
+            "picture": "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/52/Playfair_TimeSeries-2.png/1280px-Playfair_TimeSeries-2.png",
+            "link": "https://commons.wikimedia.org/wiki/File:Playfair_TimeSeries-2.png",
+            "words": "From the first book of charts there was. Playfair drew money as a line across time, and shaded the gap between two lines to show who was ahead. Hardly anybody had done it before; everybody has since."
+          },
+          {
+            "title": "The price of wheat and a mechanic's wages",
+            "year": 1821,
+            "by": "William Playfair",
+            "picture": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/2e/Chart_Shewing_the_Value_of_the_Quarter_of_Wheat_in_Shillings_%26_in_Days_Wages_of_a_Good_Mechanic_from_1565_to_1821.jpg/1280px-Chart_Shewing_the_Value_of_the_Quarter_of_Wheat_in_Shillings_%26_in_Days_Wages_of_a_Good_Mechanic_from_1565_to_1821.jpg",
+            "link": "https://commons.wikimedia.org/wiki/File:Chart_Shewing_the_Value_of_the_Quarter_of_Wheat_in_Shillings_%26_in_Days_Wages_of_a_Good_Mechanic_from_1565_to_1821.jpg",
+            "words": "Two and a half centuries of bread and pay, from Elizabeth I to George IV. Playfair wanted it seen that wheat had never been so cheap beside a working person's wage."
+          },
+          {
+            "title": "The geography of plants",
+            "year": 1807,
+            "by": "Alexander von Humboldt",
+            "picture": "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7e/Zentralbibliothek_Z%C3%BCrich_-_Ideen_zu_einer_Geographie_der_Pflanzen_nebst_einem_Naturgem%C3%A4lde_der_Tropenl%C3%A4nder_-_000012142.jpg/1280px-Zentralbibliothek_Z%C3%BCrich_-_Ideen_zu_einer_Geographie_der_Pflanzen_nebst_einem_Naturgem%C3%A4lde_der_Tropenl%C3%A4nder_-_000012142.jpg",
+            "link": "https://commons.wikimedia.org/wiki/File:Zentralbibliothek_Z%C3%BCrich_-_Ideen_zu_einer_Geographie_der_Pflanzen_nebst_einem_Naturgem%C3%A4lde_der_Tropenl%C3%A4nder_-_000012142.jpg",
+            "words": "Chimborazo in the Andes, cut open, with the name of each plant written at the height where it grows. The columns down the sides give the air's temperature, pressure and more at each height. It is an early picture of nature as one connected thing."
+          },
+          {
+            "title": "The map of the trade winds",
+            "year": 1686,
+            "by": "Edmond Halley",
+            "picture": "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a4/Edmond_Halley%27s_map_of_the_trade_winds%2C_1686.jpg/1280px-Edmond_Halley%27s_map_of_the_trade_winds%2C_1686.jpg",
+            "link": "https://commons.wikimedia.org/wiki/File:Edmond_Halley%27s_map_of_the_trade_winds%2C_1686.jpg",
+            "words": "Made by the Halley of the comet, from what sailors told him. The strokes show which way the wind blows across the tropical oceans. It is often called the first weather map."
+          },
+          {
+            "title": "A chart of biography",
+            "year": 1765,
+            "by": "Joseph Priestley",
+            "picture": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/98/PriestleyChart.gif/1280px-PriestleyChart.gif",
+            "link": "https://commons.wikimedia.org/wiki/File:PriestleyChart.gif",
+            "words": "A line for each famous life, as long as it was lived. With it you can see at a glance who could have met whom. Priestley, who also discovered oxygen, helped invent the timeline."
+          },
+          {
+            "title": "A new chart of history",
+            "year": 1769,
+            "by": "Joseph Priestley",
+            "picture": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/1e/A_New_Chart_of_History_color.jpg/1280px-A_New_Chart_of_History_color.jpg",
+            "link": "https://commons.wikimedia.org/wiki/File:A_New_Chart_of_History_color.jpg",
+            "words": "Empires as patches of color, with time running from left to right and places stacked from top to bottom. The Roman Empire is the great block that swallows the middle, and then breaks up."
+          },
+          {
+            "title": "The heat in a steam engine",
+            "year": 1898,
+            "by": "Matthew Henry Phineas Riall Sankey",
+            "picture": "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/10/JIE_Sankey_V5_Fig1.png/1280px-JIE_Sankey_V5_Fig1.png",
+            "link": "https://commons.wikimedia.org/wiki/File:JIE_Sankey_V5_Fig1.png",
+            "words": "The width of each stream is how much heat goes that way, so what is wasted is plain to see. This is the drawing that Sankey diagrams, now used for energy and money everywhere, are named after."
+          },
+          {
+            "title": "The rocks under Britain",
+            "year": 1815,
+            "by": "William Smith",
+            "picture": "https://upload.wikimedia.org/wikipedia/commons/9/98/Geological_map_Britain_William_Smith_1815.jpg",
+            "link": "https://commons.wikimedia.org/wiki/File:Geological_map_Britain_William_Smith_1815.jpg",
+            "words": "The first geological map of a whole country, made largely by one canal surveyor who walked it for years. He worked out that layers of rock could be told apart by the fossils in them."
+          },
+          {
+            "title": "Pythagoras without words",
+            "year": 1847,
+            "by": "Oliver Byrne",
+            "picture": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/8d/Byrne_1847_Pythagoras_Querformat.jpg/1280px-Byrne_1847_Pythagoras_Querformat.jpg",
+            "link": "https://commons.wikimedia.org/wiki/File:Byrne_1847_Pythagoras_Querformat.jpg",
+            "words": "From an edition of Euclid that uses blocks of color in place of letters. The proof that the two small squares make up the large one is there to be seen. It looks like modern art, seventy years early."
+          },
+          {
+            "title": "The first periodic table",
+            "year": 1869,
+            "by": "Dmitri Mendeleev",
+            "picture": "https://upload.wikimedia.org/wikipedia/commons/b/bb/Mendeleev%27s_1869_periodic_table.png",
+            "link": "https://commons.wikimedia.org/wiki/File:Mendeleev%27s_1869_periodic_table.png",
+            "words": "The elements by weight, in rows of kin. The question marks are elements nobody had found: Mendeleev left gaps for them, and gallium, scandium and germanium turned up to fill three."
+          },
+          {
+            "title": "The tree of life",
+            "year": 1866,
+            "by": "Ernst Haeckel",
+            "picture": "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bc/Haeckel_arbol_bn.png/1280px-Haeckel_arbol_bn.png",
+            "link": "https://commons.wikimedia.org/wiki/File:Haeckel_arbol_bn.png",
+            "words": "Everything alive drawn as one tree with three trunks: plants, single-celled things and animals. It came seven years after Darwin's Origin of Species and gave the idea its picture."
+          },
+          {
+            "title": "Lines of equal compass error",
+            "year": 1702,
+            "by": "Edmond Halley",
+            "picture": "https://upload.wikimedia.org/wikipedia/commons/6/62/Halley_compass_variations_1702.jpg",
+            "link": "https://commons.wikimedia.org/wiki/File:Halley_compass_variations_1702.jpg",
+            "words": "Every curve joins places where the compass is wrong by the same amount. Lines that join equal values are now on every weather map and hiking map; this was among the first printed."
+          },
+          {
+            "title": "The heavens with the Earth at the center",
+            "year": 1660,
+            "by": "Andreas Cellarius",
+            "picture": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/9c/Cellarius_ptolemaic_system.jpg/1280px-Cellarius_ptolemaic_system.jpg",
+            "link": "https://commons.wikimedia.org/wiki/File:Cellarius_ptolemaic_system.jpg",
+            "words": "Ptolemy's universe, with the Earth in the middle and the planets going round it. It is from the Harmonia Macrocosmica, a star atlas that set the old idea beside the new one."
+          }
+        ]
+      }
+    },
+    {
+      "id": "today-6",
+      "type": "graph-of-the-day",
+      "x": 8,
+      "y": 4,
+      "w": 4,
+      "h": 4,
+      "tab": "Gallery",
+      "portraitRows": 3,
+      "settings": {
+        "pick": 6,
+        "accent": "sky"
+      }
+    }
+  ]
+}

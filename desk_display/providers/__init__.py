@@ -9,6 +9,7 @@ from desk_display.providers.combine import COMBINE_PROVIDER
 from desk_display.providers.computer import COMPUTER_PROVIDER
 from desk_display.providers.garmin import GARMIN_PROVIDER
 from desk_display.providers.git_branches import GIT_BRANCHES_PROVIDER
+from desk_display.providers.graphs import GRAPHS_PROVIDER
 from desk_display.providers.homekit import HOMEKIT_PROVIDER
 from desk_display.providers.kiwi import KIWI_PROVIDER
 from desk_display.providers.leave_by import LEAVE_BY_PROVIDER
@@ -33,6 +34,7 @@ PROVIDERS = {
     "spotify": SPOTIFY_PROVIDER,
     "ais_stream": AIS_STREAM_PROVIDER,
     "computer": COMPUTER_PROVIDER,
+    "graphs": GRAPHS_PROVIDER,
     "homekit": HOMEKIT_PROVIDER,
     "page": PAGE_PROVIDER,
     "combine": COMBINE_PROVIDER,

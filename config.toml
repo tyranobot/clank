@@ -1291,6 +1291,99 @@ capture_headers = ["x-requests-remaining", "x-requests-used"]
 persist = true
 refresh_seconds = 21600
 
+# The Graphs dashboard. The day's graphs and the wall of them to browse come
+# from Our World in Data, which gives away the numbers behind its charts; what
+# the source serves and looks up is in desk_display/providers/graphs.py. It is
+# new at midnight, and read again a few times a day in case that failed.
+[sources.graphs]
+type = "graphs"
+kind = "graphs"
+label = "Graphs: the day's choice, new every morning, with what each one says"
+refresh_seconds = 21600
+
+# Sites that make good charts and maps, for the gallery there. Any other feed
+# whose stories are pictures can be added by copying a block.
+[sources.charts_owid]
+type = "rss"
+kind = "feed"
+label = "Our World in Data: data insights"
+url = "https://ourworldindata.org/atom-data-insights.xml"
+max_items = 20
+picture_in_text = true
+refresh_seconds = 7200
+
+[sources.charts_flowing]
+type = "rss"
+kind = "feed"
+label = "FlowingData"
+url = "https://flowingdata.com/feed"
+max_items = 20
+picture_in_text = true
+refresh_seconds = 7200
+
+[sources.charts_capitalist]
+type = "rss"
+kind = "feed"
+label = "Visual Capitalist"
+url = "https://www.visualcapitalist.com/feed/"
+max_items = 20
+picture_in_text = true
+refresh_seconds = 7200
+
+[sources.charts_pudding]
+type = "rss"
+kind = "feed"
+label = "The Pudding"
+url = "https://pudding.cool/feed/index.xml"
+max_items = 20
+picture_in_text = true
+refresh_seconds = 7200
+
+[sources.charts_datawrapper]
+type = "rss"
+kind = "feed"
+label = "Datawrapper"
+url = "https://blog.datawrapper.de/feed.xml"
+max_items = 20
+picture_in_text = true
+refresh_seconds = 7200
+
+[sources.charts_brilliant]
+type = "rss"
+kind = "feed"
+label = "Brilliant Maps"
+url = "https://brilliantmaps.com/feed/"
+max_items = 20
+picture_in_text = true
+refresh_seconds = 7200
+
+[sources.charts_vivid]
+type = "rss"
+kind = "feed"
+label = "Vivid Maps"
+url = "https://vividmaps.com/feed/"
+max_items = 20
+picture_in_text = true
+refresh_seconds = 7200
+
+[sources.charts_mania]
+type = "rss"
+kind = "feed"
+label = "Maps Mania"
+url = "https://googlemapsmania.blogspot.com/feeds/posts/default?alt=rss"
+max_items = 20
+picture_in_text = true
+refresh_seconds = 7200
+
+[sources.charts_nightingale]
+type = "rss"
+kind = "feed"
+label = "Nightingale"
+url = "https://nightingaledvs.com/feed/"
+max_items = 20
+picture_in_text = true
+refresh_seconds = 7200
+
 # News feeds (RSS or Atom). Add any feed by copying a block.
 
 # Software and AI news, for the ticker and for headlines widgets.
