@@ -9,9 +9,11 @@ import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
+from desk_display.brain import Thinker
+from desk_display.endpoints import Endpoint, parse_endpoints
 from desk_display.screen import ScreenSettings
 from desk_display.sources import Source
-from desk_display.voice import VoiceSettings
+from desk_display.voice import Mind, VoiceSettings, picked_mind
 from desk_display.wake import WakeSettings
 
 
@@ -76,18 +78,91 @@ def parse_source(name: str, table: dict) -> Source:
     )
 
 
-def parse_voice(table: dict, base: Path, config_path: Path) -> VoiceSettings:
+# The endpoint name that means Claude Code, which is also what none means.
+CLAUDE_CODE = "claude-code"
+
+
+def parse_thinker(table: dict, endpoints: dict[str, Endpoint], where: str) -> Thinker | None:
+    """The model at an endpoint that a table names; None for Claude Code."""
+    name = str(table.get("endpoint", "") or CLAUDE_CODE)
+    if name == CLAUDE_CODE or not table.get("model"):
+        return None
+    if name not in endpoints:
+        raise ValueError(
+            f"{where} names the endpoint '{name}', and there is no [endpoints.{name}]"
+            " in config.local.toml"
+        )
+    return Thinker(endpoints[name], str(table["model"]))
+
+
+def parse_search(table: dict, servers: dict[str, dict], variables: dict) -> dict | None:
+    """The MCP server that searches the web for a model at an endpoint."""
+    server = servers.get(table.get("server"))
+    if server is None or not table.get("tool"):
+        return None
+    try:
+        headers = {
+            name: str(value).format_map(variables) for name, value in server["headers"].items()
+        }
+    except KeyError as missing:
+        raise ValueError(f"Set {missing.args[0]} under [variables]") from None
+    return {
+        "url": server["url"],
+        "headers": headers,
+        "tool": table["tool"],
+        "argument": table.get("argument", "query"),
+        "arguments": dict(table.get("arguments", {})),
+    }
+
+
+def parse_voice(
+    table: dict,
+    base: Path,
+    config_path: Path,
+    cache_dir: Path,
+    endpoints: dict[str, Endpoint],
+    servers: dict[str, dict],
+    variables: dict,
+    claude_model: str,
+) -> VoiceSettings:
     stt = table["stt"]
     brain = table["brain"]
     quick = brain.get("quick", {})
     tts = table["tts"]
+    thinker = parse_thinker(brain, endpoints, "[voice.brain]")
+    quick_thinker = parse_thinker(quick, endpoints, "[voice.brain.quick]")
+
+    def mind(name: str, model: str, thinker: Thinker | None) -> Mind:
+        # The quick model named in config.toml is one of Claude Code's. With a
+        # brain at an endpoint it is not used, unless the quick one says where
+        # it is as well.
+        quick_model = quick.get("model", "") if thinker is None or quick.get("endpoint") else ""
+        return Mind(name, model, thinker, quick_model, quick_thinker)
+
+    # What a person may pick from: Claude Code, and each endpoint whose model
+    # is known, from its own table or because the brain is set to it.
+    named = thinker.endpoint.name if thinker else CLAUDE_CODE
+    model = brain["model"] if thinker is None else claude_model
+    minds = [mind(CLAUDE_CODE, model, None)] if model else []
+    for name, endpoint in endpoints.items():
+        model = thinker.model if thinker and name == named else endpoint.model
+        if model:
+            minds.append(mind(name, model, Thinker(endpoint, model)))
+    first = next(one for one in minds if one.name == named)
     return VoiceSettings(
         enabled=table["enabled"],
         stt_url=stt["url"],
         stt_model=stt["model"],
         stt_language=stt["language"],
-        brain_model=brain["model"],
-        quick_model=quick.get("model", ""),
+        brain_model=first.model,
+        brain_thinker=first.thinker,
+        quick_model=first.quick_model,
+        quick_thinker=first.quick_thinker,
+        minds=tuple(minds),
+        mind=named,
+        eyes=parse_thinker(brain.get("eyes", {}), endpoints, "[voice.brain.eyes]"),
+        search=parse_search(brain.get("search", {}), servers, variables),
+        sessions_dir=cache_dir / "brain",
         reflexes=bool(brain.get("reflexes", True)),
         quick_tools=list(quick.get("tools", [])),
         quick_mcp={name: list(tools) for name, tools in quick.get("mcp", {}).items()},
@@ -107,7 +182,8 @@ def parse_voice(table: dict, base: Path, config_path: Path) -> VoiceSettings:
         tts_pitch=float(tts.get("pitch", 0)),
         tts_robot=float(tts.get("robot", 0)),
         max_recording_bytes=table["max_recording_bytes"],
-    )
+        # What a person picked on a display goes before what the config says.
+    ).thinking_with(picked_mind(cache_dir))
 
 
 def parse_mcp_servers(tables: dict, listed_by_hand: set[str]) -> dict[str, dict]:
@@ -142,9 +218,23 @@ def load_settings(config_path: Path) -> Settings:
     local_path = config_path.with_name(f"{config_path.stem}.local.toml")
     by_hand: dict[str, list[str]] = {}
     listed_by_hand: set[str] = set()
+    # Where Clank's thinking may be sent, and with which key, is for a person
+    # to say: endpoints are read from the local file only, which he can
+    # neither read nor write, and one in config.toml counts for nothing.
+    endpoints: dict[str, Endpoint] = {}
+    # The local file may set the brain to an endpoint, model and all; Claude
+    # Code's model is then the one named here.
+    own_brain = raw.get("voice", {}).get("brain", {})
+    of_claude = own_brain.get("endpoint", CLAUDE_CODE) == CLAUDE_CODE
+    claude_model = str(own_brain.get("model", "")) if of_claude else ""
     if local_path.is_file():
         local = read_toml(local_path)
         raw = merge_tables(raw, local)
+        endpoints = parse_endpoints(local.get("endpoints", {}))
+        my_brain = local.get("voice", {}).get("brain", {})
+        chosen = endpoints.get(my_brain.get("endpoint"))
+        if chosen and chosen.model and "model" not in my_brain:
+            raw["voice"]["brain"]["model"] = chosen.model
         # The MCP servers a person listed themselves, address and all.
         listed_by_hand = {
             name
@@ -198,7 +288,16 @@ def load_settings(config_path: Path) -> Settings:
         variables=raw.get("variables", {}),
         mcp_servers=servers,
         sources={name: parse_source(name, table) for name, table in raw.get("sources", {}).items()},
-        voice=parse_voice(raw["voice"], base, config_path),
+        voice=parse_voice(
+            raw["voice"],
+            base,
+            config_path,
+            cache_dir=(base / server["cache_dir"]).resolve(),
+            endpoints=endpoints,
+            servers=servers,
+            variables=raw.get("variables", {}),
+            claude_model=claude_model,
+        ),
         wake=WakeSettings(
             enabled=raw["voice"]["enabled"] and raw["voice"]["wake"]["enabled"],
             phrase=raw["voice"]["wake"]["phrase"],

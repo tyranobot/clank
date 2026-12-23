@@ -71,7 +71,14 @@ from desk_display.relay import Fetched, Relay, RelayError
 from desk_display.screen import Screen, View, clamp_side
 from desk_display.sources import FetchContext, SourceCache, SourceError
 from desk_display.sun import is_night
-from desk_display.voice import AWAY, FOLLOW_NOTE, UNSURE_NOTE, VoiceAssistant, only_stop
+from desk_display.voice import (
+    AWAY,
+    FOLLOW_NOTE,
+    UNSURE_NOTE,
+    VoiceAssistant,
+    keep_mind,
+    only_stop,
+)
 from desk_display.wake import Ear, WakeModels
 from desk_display.wake import to_wav as wake_wav
 
@@ -133,6 +140,8 @@ BEAT_SECONDS = 20
 READY_CHECK_SECONDS = (2, 10)
 # How long before Claude Code is asked again, when it did not answer.
 BRAIN_RETRY_SECONDS = 20
+# How long one that a person picks is given to answer, while they wait.
+BRAIN_CHANGE_SECONDS = 45
 # How much a request to show a dashboard may say about what to pick there.
 SHOW_TEXT = 200
 SHOW_VALUES = 20
@@ -672,23 +681,28 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
     SPEECH = "the speech-to-text server is starting"
     VOICE = "his voice is loading"
     HEARING = "his hearing is loading"
-    BRAIN = "Claude is being checked"
+    BRAIN = "what he thinks with is being checked"
     readiness = {
         SPEECH: not settings.voice.enabled,
         VOICE: not settings.voice.enabled,
         HEARING: not settings.wake.enabled,
         BRAIN: not settings.voice.enabled,
     }
-    # Said instead, once a check has been made and has failed.
-    failing = {BRAIN: "Claude is not answering: its sign-in, its model or the internet"}
     failed: set[str] = set()
 
+    def waiting_for(what: str) -> str:
+        """What is being waited for, in words for a display."""
+        if what != BRAIN:
+            return what
+        thinker = assistant.settings.brain_thinker
+        mind = f"the model {thinker.name}" if thinker else "Claude"
+        if what not in failed:
+            return f"{mind} is being checked"
+        reach = "address, its key" if thinker else "sign-in"
+        return f"{mind} is not answering: its {reach}, its model or the internet"
+
     def voice_message() -> dict:
-        waiting = [
-            failing.get(what, what) if what in failed else what
-            for what, there in readiness.items()
-            if not there
-        ]
+        waiting = [waiting_for(what) for what, there in readiness.items() if not there]
         return {"type": "voice", "ready": not waiting, "waiting": waiting}
 
     async def now_ready(what: str, there: bool) -> None:
@@ -696,7 +710,9 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         failed.discard(what) if there else failed.add(what)
         if readiness[what] != there or was_failing != (what in failed):
             readiness[what] = there
-            log.info("Getting Clank ready, %s: %s", "done" if there else "not yet", what)
+            log.info(
+                "Getting Clank ready, %s: %s", "done" if there else "not yet", waiting_for(what)
+            )
             await hub.broadcast(voice_message())
 
     async def watch_readiness() -> None:
@@ -913,6 +929,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             # The look every display wears; one that is wearing another
             # changes to this.
             "theme": read_theme(settings.dashboards_dir),
+            # What Clank thinks with, and what a person may pick from.
+            **brains_message(),
             # Clients reload themselves when this changes.
             "client_version": client_version(settings.client_dir),
             # The same, told apart: the shell's own files, which need the whole
@@ -926,6 +944,12 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             # The server's code or config changed since it started; clients
             # offer a Restart button, and a person decides when to press it.
             "restart_needed": restart_needed(),
+        }
+
+    def brains_message() -> dict:
+        return {
+            "brain": assistant.settings.mind,
+            "brains": [one.describe() for one in settings.voice.minds],
         }
 
     async def tell_dashboards() -> None:
@@ -1029,6 +1053,38 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         kept = write_order(settings.dashboards_dir, names)
         await tell_dashboards()
         return JSONResponse({"ok": True, "order": kept}, headers=NO_CACHE)
+
+    async def brain_api(request: Request) -> JSONResponse:
+        """What Clank thinks with, and what a person may pick from: Claude
+        Code and the endpoints they listed in config.local.toml. PUT picks
+        one, for the next request on; it is asked for a word first, and one
+        that does not answer is not changed to."""
+        if request.method == "PUT":
+            name = (await read_json_body(request)).get("brain")
+            wanted = next((one for one in settings.voice.minds if one.name == name), None)
+            if wanted is None:
+                return json_error("There is no such model to pick", 404)
+            if assistant.lock.locked():
+                return json_error("Clank is working. Try again when he has finished.", 409)
+            if name != assistant.settings.mind:
+                changed = assistant.settings.thinking_with(name)
+                try:
+                    there = await asyncio.wait_for(
+                        assistant.brain_answers(changed), BRAIN_CHANGE_SECONDS
+                    )
+                except TimeoutError:
+                    there = False
+                title = wanted.describe()["title"]
+                if not there:
+                    return json_error(f"{title} did not answer, so nothing was changed.", 503)
+                if assistant.lock.locked():
+                    return json_error("Clank is working. Try again when he has finished.", 409)
+                keep_mind(settings.cache_dir, wanted.name)
+                assistant.settings = changed
+                log.info("Clank thinks with %s from now on", title)
+                await now_ready(BRAIN, True)
+                await tell_dashboards()
+        return JSONResponse(brains_message(), headers=NO_CACHE)
 
     async def theme_api(request: Request) -> JSONResponse:
         """The look the displays wear, and the looks there are; PUT picks
@@ -2403,6 +2459,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             Route("/api/dashboards/{name}", layout_api, methods=["GET", "PUT", "DELETE"]),
             Route("/api/order", order_api, methods=["PUT"]),
             Route("/api/groups", groups_api, methods=["PUT"]),
+            Route("/api/brain", brain_api, methods=["GET", "PUT"]),
             Route("/api/theme", theme_api, methods=["GET", "PUT"]),
             Route("/api/locks/close", lock_close, methods=["POST"]),
             Route("/api/locks/keep", lock_keep, methods=["POST"]),

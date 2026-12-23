@@ -9,6 +9,7 @@ failure comes with the next thing to do, in plain words. Nothing here is
 specific to one operating system; where the cure differs, each is given.
 """
 
+import asyncio
 import json
 import os
 import shutil
@@ -105,11 +106,15 @@ def check_programs(report: Report) -> None:
             "macOS: brew install ffmpeg",
             "Linux: sudo apt install ffmpeg (or your system's own way)",
         )
+
+
+def check_claude_code(report: Report) -> None:
     claude = find("claude")
     if not claude:
         report.fix(
             "Claude Code is not installed: Clank thinks with it",
             "Install it from https://claude.com/claude-code, then run `claude` once and sign in.",
+            "Or have him think with another model: 'Another brain' in docs/operations.md.",
         )
         return
     # Asked as the server asks, without the variables of any session this was
@@ -130,6 +135,68 @@ def check_programs(report: Report) -> None:
         report.fix(
             "Claude Code is installed but did not answer",
             "Run `claude` in a terminal and sign in, then try again.",
+        )
+
+
+def check_brain(report: Report, settings) -> None:
+    """Whether what Clank thinks with can do what he needs: Claude Code, or a
+    model at an endpoint, which is made to use a tool and look at a picture."""
+    voice = settings.voice
+    asked = [(voice.brain_model, voice.brain_thinker), (voice.quick_model, voice.quick_thinker)]
+    if any(model and thinker is None for model, thinker in asked):
+        check_claude_code(report)
+    thinkers = dict.fromkeys(thinker for _model, thinker in asked if thinker)
+    if not thinkers:
+        return
+
+    import httpx
+
+    from desk_display.brain import Brain
+
+    async def examine(thinker) -> dict[str, str]:
+        async with httpx.AsyncClient() as client:
+            return await Brain(client, voice.sessions_dir).examine(thinker)
+
+    for thinker in thinkers:
+        found = asyncio.run(examine(thinker))
+        where = f"[endpoints.{thinker.endpoint.name}] in config.local.toml"
+        if found["answers"]:
+            report.fix(
+                f"the model {thinker.name} did not answer: {found['answers']}",
+                f"Look at the url, protocol and api_key under {where}, and at the model's name.",
+            )
+            continue
+        report.ok(f"the model {thinker.name} answers")
+        if found["tools"]:
+            report.fix(
+                f"the model {thinker.name} did not use a tool when asked to: {found['tools']}",
+                "Without tools Clank can only talk. Turn on tool calling where the model is",
+                f'served, or set tool_calls = "text" under {where}.',
+            )
+        else:
+            report.ok(f"the model {thinker.name} uses tools")
+        if thinker.endpoint.sees and found["sees"]:
+            report.fix(
+                f"the model {thinker.name} cannot see pictures: {found['sees']}",
+                f"Set sees = false under {where}, and name a model that can under",
+                "[voice.brain.eyes], so that he can still look at his screen.",
+            )
+        elif not thinker.endpoint.sees and voice.eyes is None:
+            report.note(
+                f"the model {thinker.name} cannot see, and no other looks for it",
+                "Name one that can under [voice.brain.eyes] in config.local.toml. Until then he",
+                "cannot look at the screen, at his previews or into the tablet's apps.",
+            )
+        else:
+            report.ok("he can see pictures")
+    if voice.eyes and any(not thinker.endpoint.sees for thinker in thinkers):
+        found = asyncio.run(examine(voice.eyes))
+        if found.get("sees", found["answers"]):
+            report.fix(f"the model that looks at pictures, {voice.eyes.name}, could not see one")
+    if voice.search is None:
+        report.note(
+            "no web search is set up for a model at an endpoint",
+            "Name an MCP server that searches under [voice.brain.search].",
         )
 
 
@@ -301,6 +368,7 @@ def main() -> None:
     check_programs(report)
     settings = check_settings(report, make=setting_up)
     if settings is not None:
+        check_brain(report, settings)
         check_hearing(report, settings, fetch=setting_up)
         check_speech_to_text(report, settings, running=not setting_up)
         check_extras(report, settings)

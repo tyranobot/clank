@@ -2,7 +2,7 @@
 
 Clank is a tablet on a desk. It shows dashboards you swipe between, listens for "Hey Clank", answers aloud, and changes what is on screen when you ask: "make me a dashboard for the game tonight", "put the weather next to my calendar".
 
-A computer in your home runs it. The tablet is only a screen, a microphone and a speaker. Clank thinks with [Claude Code](https://claude.com/claude-code), running on that computer with a short, fixed list of tools and no shell.
+A computer in your home runs it. The tablet is only a screen, a microphone and a speaker. Clank thinks with [Claude Code](https://claude.com/claude-code), running on that computer with a short, fixed list of tools and no shell. He can think with another model instead, from any provider or one you run at home: see "Another brain" in `docs/operations.md`.
 
 ## What you need
 
@@ -11,7 +11,7 @@ A computer in your home runs it. The tablet is only a screen, a microphone and a
 | A computer that stays on | macOS or Linux. This was built on a Mac mini with 16 GB of memory |
 | [uv](https://docs.astral.sh/uv/) | Installs and runs Clank's Python. `brew install uv`, or the installer on its site |
 | ffmpeg | `brew install ffmpeg`, or `sudo apt install ffmpeg` |
-| Claude Code, signed in | Install it, run `claude` once and sign in |
+| Claude Code, signed in | Install it, run `claude` once and sign in. Not needed if he is to think with [another model](docs/operations.md#another-brain) |
 | A speech-to-text server | Whisper, on this computer or another. See [Speech-to-text](#speech-to-text) |
 | Chrome or Chromium | Optional. Lets Clank look at the dashboards he builds |
 | [Tailscale](https://tailscale.com) | Only for a tablet or phone. See [Putting it on a tablet](#putting-it-on-a-tablet) |

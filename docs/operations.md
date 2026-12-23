@@ -55,7 +55,54 @@ rm .cache/voice-session.json
 tools/dev/services.sh start server
 ```
 
-Claude Code keeps each conversation's record under `~/.claude/projects/`, keyed by the project folder's path. `tools/dev/talk.py` reads it to list the tools Clank used.
+Claude Code keeps each conversation's record under `~/.claude/projects/`, keyed by the project folder's path. `tools/dev/talk.py` reads it to list the tools Clank used. With a model at an endpoint the record is `.cache/brain/<conversation>.json` instead.
+
+## Another brain
+
+Clank thinks with Claude Code unless told otherwise. He can think with any model that is served at an address, and does everything he does now: the same tools, rules, notes, handing over between a quick model and a full one, and hands-free conversation. How well he does it is the model's own affair. A question or a single action is within reach of most; building a widget takes a model that follows a long playbook, writes hundreds of lines and sees.
+
+A person sets it up, in `config.local.toml`, which Clank can neither read nor write:
+
+```
+[endpoints.mine]
+url = "https://api.example.com/v1"
+model = "the-name-it-has-there"
+api_key = "..."
+```
+
+Restart, and pick it on any display: the groups button, then **Model**, then its card. Claude Code is always one of the cards, and each endpoint with a `model` is another. The one tapped is asked for a word first; if it does not answer, nothing changes. Otherwise it takes the next request, on every display, with no restart and with the conversation carried over. Not while Clank is working. Then run `./clank doctor`, which has the model in use answer, use a tool and look at a picture, and says what to change if one of them fails.
+
+What was picked is kept in `.cache/thinks-with.json` and goes before the config. With nothing picked, or if what was picked is no longer listed, `[voice.brain]` decides: `endpoint = "mine"` there makes an endpoint the one he starts with, and `model` there goes before the endpoint's own.
+
+| Setting under `[endpoints.<name>]` | What it is |
+|---|---|
+| `url` | The address up to the version, as in the table below. The rest of the path is added |
+| `protocol` | `openai` (chat completions, the default), `responses`, or `anthropic` |
+| `model` | The model to use there. An endpoint without one is not offered on the displays |
+| `api_key`, `headers` | The key, sent the way the protocol sends one. `headers` adds others, or replaces that one: `{ api-key = "..." }` for Azure |
+| `extra` | Put into every request as it is: `{ temperature = 0.3 }`, `{ reasoning_effort = "low" }` |
+| `context_tokens` | How much the model holds; 128000 if left out. His instructions and tools alone take about 25,000, so under 50,000 is cramped. Past four fifths of it the oldest of a conversation is cut down |
+| `max_output_tokens` | The most it may write in one message. Left to the server, or 32000 where the protocol demands a number |
+| `sees` | `false` if the model cannot be shown pictures. Then name one that can, `endpoint` and `model`, under `[voice.brain.eyes]`: it tells him in words what is in each picture |
+| `tool_calls` | Seldom needed. `"native"` (the default) hands the tools over the protocol's own way; `"text"` describes them to the model in words and reads its calls out of what it writes, for a model or a server with no tool calling. Clank changes over by himself, until the next restart, when the server says it has no tool calling, or when it swallows calls written as text. Set `"text"` only for a server that takes the tools and says nothing while its model never uses them (`./clank doctor` shows that) |
+| `thinks_first` | `true` if he says his reasoning aloud: for a server that sends it as text and marks only its end |
+| `check_certificate` | `false` for a server at home with a certificate of its own making |
+| `timeout_seconds` | How long it may be silent; 600 |
+
+| Served by | `url` |
+|---|---|
+| OpenAI | `https://api.openai.com/v1`, with `protocol = "responses"` |
+| Anthropic | `https://api.anthropic.com/v1`, with `protocol = "anthropic"` |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai` |
+| OpenRouter, Groq, Mistral, DeepSeek | their OpenAI-compatible address |
+| vLLM, llama.cpp, LM Studio | `http://<host>:<port>/v1`. vLLM must be started with `--enable-auto-tool-choice` and the model's `--tool-call-parser` |
+| Ollama | `http://<host>:11434/v1`. Its context is small unless `OLLAMA_CONTEXT_LENGTH` is raised |
+
+**A quick model as well.** The quick one in `config.toml` is one of Claude Code's, so once the brain is at an endpoint it is left out, unless `[voice.brain.quick]` names an `endpoint` too. The two may be on different servers, or one of them Claude Code (`endpoint = "claude-code"`): the one that takes over is told what was said so far.
+
+**Web search** is part of Claude Code; for any other model it goes to the MCP server named under `[voice.brain.search]`.
+
+What each request says goes to whoever runs the endpoint: what was asked, his notes, and whatever his tools read for it (calendar, email subjects, files). Choose one you would show those to.
 
 ## Checking that it works
 

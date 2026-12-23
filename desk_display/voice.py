@@ -1,8 +1,12 @@
 """Voice turns: a recording goes in; the words heard, the reply and its speech come out.
 
-  recording -> ffmpeg (to 16 kHz WAV) -> speech-to-text server -> claude -p -> speech
+  recording -> ffmpeg (to 16 kHz WAV) -> speech-to-text server -> brain -> speech
 
 The reply is streamed: each sentence is spoken as soon as Claude has written it.
+
+The brain is Claude Code (`claude -p`), or a model at any address with Clank's
+own workings round it (brain.py), as the config says; "Claude" below is
+whichever of them it is. Both have the same tools, rules and conversation.
 
 Claude runs headless in the folder named in the config (the project itself, so
 a spoken request can change dashboards, widgets and code). It gets only the
@@ -23,7 +27,7 @@ import tempfile
 import time
 import wave
 from collections.abc import AsyncIterator, Awaitable, Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime
 from pathlib import Path
 
@@ -31,6 +35,7 @@ import httpx
 import numpy
 
 from desk_display import reflexes
+from desk_display.brain import Asked, Brain, BrainError, Thinker, is_own, new_session
 from desk_display.dashboards import is_valid_name
 from desk_display.speech import create_speaker
 
@@ -49,6 +54,8 @@ SENTENCE_END = re.compile(r"(?<=[.!?])\s+")
 # How much of a conversation is kept for a display to show again.
 MAX_EXCHANGES = 40
 MAX_EXCHANGE_CHARS = 4000
+# How many of them a brain that takes over in the middle is told of.
+MAX_RECALLED = 10
 
 # What Clank is doing, in words fit to show while he works: each of his tools
 # as a short phrase. {file} is the name of the file the tool was given.
@@ -233,6 +240,28 @@ HANDED_NOTE = (
 
 
 @dataclass(frozen=True)
+class Mind:
+    """One of the things Clank can think with, as a person may pick it on a
+    display: Claude Code, or a model at an endpoint they have listed."""
+
+    # "claude-code", or the endpoint's name.
+    name: str
+    model: str
+    thinker: Thinker | None
+    quick_model: str
+    quick_thinker: Thinker | None
+
+    def describe(self) -> dict:
+        """What a display shows of it. Never an address or a key."""
+        title = self.model.rsplit("/", 1)[-1] if self.thinker else "Claude Code"
+        about = f"At the endpoint {self.name}" if self.thinker else self.model
+        if self.quick_model:
+            quick = self.quick_thinker.name if self.quick_thinker else self.quick_model
+            about += f", with {quick} taking requests first"
+        return {"name": self.name, "title": title, "about": about}
+
+
+@dataclass(frozen=True)
 class VoiceSettings:
     enabled: bool
     # Any OpenAI-compatible /v1/audio/transcriptions endpoint.
@@ -240,10 +269,22 @@ class VoiceSettings:
     stt_model: str
     stt_language: str
     brain_model: str
+    # Where that model is, if it is at an endpoint; None for Claude Code.
+    brain_thinker: Thinker | None
     # A faster model that takes each request first, with fewer tools, and
     # hands over to `brain_model` what it may not do. Empty: no such model,
     # and `brain_model` answers everything.
     quick_model: str
+    quick_thinker: Thinker | None
+    # Everything he can think with, and the name of the one he does.
+    minds: tuple[Mind, ...]
+    mind: str
+    # For a model at an endpoint: another that looks at pictures for it if it
+    # cannot, the MCP server that searches the web for it, and where its
+    # conversations are kept.
+    eyes: Thinker | None
+    search: dict | None
+    sessions_dir: Path
     # Whether the plainest requests ("pause", "set a timer for ten minutes")
     # are done at once by the server, with no model asked (reflexes.py).
     reflexes: bool
@@ -277,6 +318,38 @@ class VoiceSettings:
     tts_pitch: float
     tts_robot: float
     max_recording_bytes: int
+
+    def thinking_with(self, name: str) -> "VoiceSettings":
+        """The same settings with another of `minds`, or as they are if
+        there is none of that name."""
+        for mind in self.minds:
+            if mind.name == name:
+                return replace(
+                    self,
+                    mind=mind.name,
+                    brain_model=mind.model,
+                    brain_thinker=mind.thinker,
+                    quick_model=mind.quick_model,
+                    quick_thinker=mind.quick_thinker,
+                )
+        return self
+
+
+def picked_mind(cache_dir: Path) -> str:
+    """What a person last picked on a display; empty if they never have."""
+    try:
+        picked = json.loads((cache_dir / MIND_FILE).read_text(encoding="utf-8"))["mind"]
+    except (OSError, ValueError, KeyError, TypeError):
+        return ""
+    return picked if isinstance(picked, str) else ""
+
+
+def keep_mind(cache_dir: Path, name: str) -> None:
+    """Keep what a person picked, in the cache folder, which Clank can
+    neither read nor write. One short name, written over the last."""
+    scratch = cache_dir / f"{MIND_FILE}.tmp"
+    scratch.write_text(json.dumps({"mind": name}) + "\n", encoding="utf-8")
+    scratch.replace(cache_dir / MIND_FILE)
 
 
 class VoiceError(Exception):
@@ -331,6 +404,8 @@ def holds_speech(wav: bytes) -> bool:
 
 # How long Claude Code is given to answer the check made after a start.
 BRAIN_CHECK_SECONDS = 90
+# What a person picked for him to think with (see keep_mind).
+MIND_FILE = "thinks-with.json"
 
 # What Claude is given when the passphrase was all that was said.
 GAVE_PASSPHRASE = "(The person gave their passphrase and said nothing else.)"
@@ -376,6 +451,8 @@ class VoiceAssistant:
     ) -> None:
         self.settings = settings
         self.client = client
+        # What thinks when the model is at an endpoint and not Claude Code's.
+        self.brain = Brain(client, settings.sessions_dir)
         # Where the conversation in progress is remembered, so restarting the
         # server does not make Claude forget what it was in the middle of.
         self.state_path = state_path
@@ -447,12 +524,23 @@ class VoiceAssistant:
         }
         self.state_path.write_text(json.dumps(state), encoding="utf-8")
 
-    async def brain_answers(self) -> bool:
-        """Whether Claude Code, started as a request starts it, answers at
-        all: found, signed in, each model there. Asked once after a start, in
-        conversations of their own that nothing else joins."""
-        models = {self.settings.brain_model, self.settings.quick_model} - {""}
-        return all(await asyncio.gather(*(self.model_answers(model) for model in models)))
+    async def brain_answers(self, settings: VoiceSettings | None = None) -> bool:
+        """Whether what he thinks with answers at all, asked as a request asks
+        it: Claude Code found and signed in, or the endpoint up, and each
+        model there. Asked once after a start, in conversations of their own
+        that nothing else joins. With `settings`, whether those would answer,
+        before he is changed over to them."""
+        settings = settings or self.settings
+        models = {
+            (settings.brain_model, settings.brain_thinker),
+            (settings.quick_model, settings.quick_thinker),
+        }
+        asked = [
+            self.brain.answers(thinker) if thinker else self.model_answers(model)
+            for model, thinker in models
+            if model
+        ]
+        return all(await asyncio.gather(*asked))
 
     async def model_answers(self, model: str) -> bool:
         settings = self.settings
@@ -628,7 +716,21 @@ class VoiceAssistant:
         in a few words) each time he uses a tool. With `quick`, the quick
         model is asked, with the fewer tools it is allowed."""
         settings = self.settings
+        thinker = settings.quick_thinker if quick else settings.brain_thinker
         tools = settings.quick_tools if quick else settings.brain_tools
+        if self.session_id is not None and (
+            not self.brain.knows(self.session_id) if thinker else is_own(self.session_id)
+        ):
+            # The conversation so far was with the other kind of brain, which
+            # keeps its own record of it: this one is told what was said.
+            self.session_id = None
+            note += self.said_so_far()
+        if thinker:
+            async for event in self.ask_endpoint(
+                thinker, self.with_context(text, dashboard, typed, quiet, note), tools, quick
+            ):
+                yield event
+            return
         command = [
             "claude", "-p", self.with_context(text, dashboard, typed, quiet, note),
             "--model", settings.quick_model if quick else settings.brain_model,
@@ -720,6 +822,44 @@ class VoiceAssistant:
             if process.returncode is None:
                 process.kill()
             await process.wait()
+
+    def said_so_far(self) -> str:
+        """The conversation in progress, in words, for a brain new to it."""
+        if not self.exchanges:
+            return ""
+        said = "\n".join(
+            f"Person: {one['heard'][:600]}\nYou: {one['reply'][:600]}"
+            for one in self.exchanges[-MAX_RECALLED:]
+        )
+        return f" This conversation is already going on; so far:\n{said}\n"
+
+    async def ask_endpoint(
+        self, thinker: Thinker, text: str, tools: list[str], quick: bool
+    ) -> AsyncIterator[tuple[str, str]]:
+        """The same as `ask`, of a model at an endpoint."""
+        settings = self.settings
+        if self.session_id is None:
+            self.session_id = new_session()
+        asked = Asked(
+            thinker=thinker,
+            text=text,
+            system_prompt=settings.system_prompt,
+            folder=settings.brain_workdir,
+            tools=tools,
+            servers=self.mcp_servers(quick),
+            allowed=settings.quick_mcp if quick else None,
+            denied=[*settings.brain_denied, *self.kept_out()[0]],
+            session_id=self.session_id,
+            eyes=settings.eyes,
+            search=settings.search,
+        )
+        try:
+            async for kind, value in self.brain.ask(asked):
+                yield ("activity", describe_activity(*value)) if kind == "tool" else (kind, value)
+        except BrainError as error:
+            self.session_id = None
+            self.lock_out()
+            raise VoiceError(str(error)) from None
 
     async def speech_event(self, sentence: str) -> dict | None:
         spoken = MARKUP.sub("", sentence).strip()

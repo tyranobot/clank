@@ -550,6 +550,29 @@ body {
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
 }
 
+/* Picking what Clank thinks with: a card for each, as for the looks. */
+#group-sheet.minding {
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}
+
+.brain-card .theme-name {
+  overflow-wrap: anywhere;
+}
+
+.brain-card:disabled {
+  cursor: default;
+}
+
+.brain-state {
+  margin-top: auto;
+  color: var(--muted);
+  font: 600 14px var(--font);
+}
+
+.brain-card[aria-current="true"] .brain-state {
+  color: var(--accent);
+}
+
 .theme-card {
   box-sizing: border-box;
   display: flex;

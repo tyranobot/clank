@@ -53,6 +53,8 @@ OWN_NAMES = (
     "history.db-shm",
     "alarms.json",
     "voice-session.json",
+    "brain",
+    "thinks-with.json",
     "spotify-account.json",
     "spotify-heard.json",
     "homekit.json",

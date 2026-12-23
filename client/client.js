@@ -587,6 +587,74 @@ function drawTheming() {
   groupSheet.replaceChildren(bar, ...cards);
 }
 
+// ---- What Clank thinks with ----
+//
+// Claude Code, or a model at an endpoint a person has listed in
+// config.local.toml. Kept by the server, for every display; one that does
+// not answer when it is tried is not changed to.
+let minding = false;
+let brain = null;
+let brains = [];
+// The one being tried, while the server waits for its answer.
+let brainAsked = null;
+
+function redrawMinding() {
+  if (minding && !groupSheet.hidden) drawGroupSheet();
+}
+
+async function pickBrain(name) {
+  if (brainAsked || name === brain) return;
+  brainAsked = name;
+  redrawMinding();
+  try {
+    const reply = await fetch("/api/brain", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ brain: name }) });
+    const said = await reply.json().catch(() => ({}));
+    if (!reply.ok) throw new Error(said.error ?? "The model could not be changed.");
+    takeBrain(said);
+  } catch (error) {
+    showNotice(error instanceof TypeError ? "The model could not be changed." : error.message);
+  } finally {
+    brainAsked = null;
+    redrawMinding();
+  }
+}
+
+// What the server says of it: at the start, and when any display changes it.
+function takeBrain(said) {
+  if (!Array.isArray(said.brains)) return;
+  const changed = said.brain !== brain || JSON.stringify(said.brains) !== JSON.stringify(brains);
+  brain = said.brain;
+  brains = said.brains;
+  if (changed) redrawMinding();
+}
+
+function setMinding(on) {
+  minding = on;
+  groupSheet.classList.remove("dense", "denser");
+  groupSheet.classList.toggle("minding", on);
+  drawGroupSheet();
+}
+
+function drawMinding() {
+  const bar = shellElement("div", "group-bar");
+  const done = shellElement("button", "group-arrange on", "Done");
+  done.type = "button";
+  done.addEventListener("click", () => setMinding(false));
+  const hint = brains.length < 2 ? "To add another, list its endpoint and model in config.local.toml, then restart." : "What Clank thinks with. Whoever runs it sees what he is asked and what he reads.";
+  bar.append(shellElement("span", "group-arrange-title", "Model"), shellElement("span", "group-hint", hint), done);
+  const cards = brains.map((one) => {
+    const card = shellElement("button", "theme-card brain-card");
+    card.type = "button";
+    card.setAttribute("aria-current", String(one.name === brain));
+    card.disabled = brainAsked !== null;
+    const state = one.name === brainAsked ? "Checking that it answers" : one.name === brain ? "In use" : "Tap to use";
+    card.append(shellElement("span", "theme-name", one.title), shellElement("span", "group-hint", one.about), shellElement("span", "brain-state", state));
+    card.addEventListener("click", () => pickBrain(one.name));
+    return card;
+  });
+  groupSheet.replaceChildren(bar, ...cards);
+}
+
 function setArranging(on) {
   arranging = on;
   groupSheet.classList.remove("dense", "denser");
@@ -658,6 +726,7 @@ function drawArranging() {
 function drawGroupSheet() {
   if (arranging) return drawArranging();
   if (theming) return drawTheming();
+  if (minding) return drawMinding();
   const bar = shellElement("div", "group-bar");
   const toggle = shellElement("button", "group-arrange", "Arrange groups");
   toggle.type = "button";
@@ -665,7 +734,10 @@ function drawGroupSheet() {
   const looks = shellElement("button", "group-arrange", "Theme");
   looks.type = "button";
   looks.addEventListener("click", () => setTheming(true));
-  bar.append(shellElement("span", "group-hint", "Tap a group to go to it"), looks, toggle);
+  const models = shellElement("button", "group-arrange", "Model");
+  models.type = "button";
+  models.addEventListener("click", () => setMinding(true));
+  bar.append(shellElement("span", "group-hint", "Tap a group to go to it"), models, looks, toggle);
   const cards = [];
   for (const name of [...groups.map((entry) => entry.name), ALL]) {
     const locked = isLocked(name);
@@ -699,7 +771,7 @@ function drawGroupSheet() {
 const SHEET_FITS = ["", "dense", "denser"];
 function fitGroupSheet() {
   groupSheet.classList.remove("dense", "denser");
-  if (arranging || theming || groupSheet.hidden) return;
+  if (arranging || theming || minding || groupSheet.hidden) return;
   for (const fit of SHEET_FITS) {
     groupSheet.classList.remove("dense", "denser");
     if (fit) groupSheet.classList.add(fit);
@@ -711,7 +783,8 @@ window.addEventListener("resize", fitGroupSheet);
 function openGroupSheet() {
   arranging = false;
   theming = false;
-  groupSheet.classList.remove("arranging", "theming");
+  minding = false;
+  groupSheet.classList.remove("arranging", "theming", "minding");
   drawGroupSheet();
   groupSheet.hidden = false;
   fitGroupSheet();
@@ -2809,6 +2882,7 @@ function connect() {
   });
   socket.addEventListener("close", () => {
     // One already given up on has had its place taken.
+    takeBrain(message);
     if (socket !== liveSocket) return;
     status.hidden = false;
     connected = false;

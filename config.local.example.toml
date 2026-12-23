@@ -60,6 +60,20 @@
 # pin = "0000"
 # passphrase = ["two ordinary words"]
 
+# A model for Clank to think with in place of Claude Code: any server of
+# models, on the internet or at home. docs/operations.md, "Another brain", has
+# examples and every setting. Then run `./clank doctor`, which tries it.
+# [endpoints.mine]
+# url = "https://api.example.com/v1"     # up to the version, no further
+# protocol = "openai"                    # or "responses", or "anthropic"
+# model = "the-name-it-has-there"
+# api_key = "..."                        # leave out if it needs none
+#
+# After a restart it can be picked on any display: the groups button, Model.
+# To have him start with it when nothing has been picked:
+# [voice.brain]
+# endpoint = "mine"
+
 # Speech-to-text somewhere other than this computer's port 8011: any server
 # that speaks the OpenAI transcription API.
 # [voice.stt]

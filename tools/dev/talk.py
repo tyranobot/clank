@@ -163,13 +163,28 @@ async def woken(base: str, wav: bytes, dashboard: str, report: Report) -> None:
         listener.cancel()
 
 
+def tool_line(name: str, given: dict) -> str:
+    """A call in one short line: the tool, and the most telling thing it was given."""
+    keys = ("url", "query", "file_path", "name", "dashboard", "package", "time", "pattern")
+    detail = next((str(given[key]) for key in keys if given.get(key)), "")
+    detail = detail.replace(str(PROJECT) + "/", "")
+    return f"{name.replace('mcp__', '')}({detail[:70]})"
+
+
 def tools_used(settings, since: float) -> list[str]:
-    """The tools Clank called, read from Claude Code's record of the conversation."""
+    """The tools Clank called, read from the record of the conversation: his
+    own (brain.py) when his model is at an endpoint, Claude Code's otherwise."""
     try:
         session = json.loads((settings.cache_dir / "voice-session.json").read_text())["session_id"]
     except (OSError, ValueError, KeyError):
         return []
     used = []
+    own = settings.voice.sessions_dir / f"{session}.json"
+    if own.is_file():
+        for message in json.loads(own.read_text(encoding="utf-8"))["messages"]:
+            if message.get("at", 0) >= since:
+                used += [tool_line(c["name"], c["arguments"]) for c in message.get("calls", [])]
+        return used
     for path in glob.glob(str(Path.home() / ".claude" / "projects" / "*" / f"{session}.jsonl")):
         for line in Path(path).read_text(encoding="utf-8").splitlines():
             try:
@@ -182,26 +197,7 @@ def tools_used(settings, since: float) -> list[str]:
                 continue
             for block in content:
                 if block.get("type") == "tool_use":
-                    given = block.get("input", {})
-                    detail = next(
-                        (
-                            str(given[key])
-                            for key in (
-                                "url",
-                                "query",
-                                "file_path",
-                                "name",
-                                "dashboard",
-                                "package",
-                                "time",
-                                "pattern",
-                            )
-                            if given.get(key)
-                        ),
-                        "",
-                    )
-                    detail = detail.replace(str(PROJECT) + "/", "")
-                    used.append(f"{block['name'].replace('mcp__', '')}({detail[:70]})")
+                    used.append(tool_line(block["name"], block.get("input", {})))
     return used
 
 

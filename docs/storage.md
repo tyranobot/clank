@@ -30,6 +30,8 @@ The short version: **nothing Clank writes may grow without a limit that is writt
 | Whether alerts are paused | `dashboards/.alerts.json` | Under 100 bytes | One fixed key; `pause` in `alerts.py`. A layout holds at most 12 alerts (`MAX_ALERTS`), inside its own size limit |
 | Alerts raised, and what each rule last saw | Memory only | Small | The last 30 raised, open ones dropped after 12 hours, 500 remembered items per rule; `RECENT_KEPT`, `OPEN_SECONDS` and `KNOWN_KEPT` in `alerts.py` |
 | Trashed dashboards | `dashboards/.trash/` | A few KB | Deleted for good after 30 days |
+| What a person picked for Clank to think with | `.cache/thinks-with.json` | One name | Written over each time (`voice.py`) |
+| Conversations with a model at an endpoint | `.cache/brain/` | Up to a few MB each, pictures included; none with Claude Code | The newest 10, and 100 MB in all; tidied each time one is written. At most 40 pictures in one, and no longer than the model holds (`brain.py`) |
 | The conversation in progress | `.cache/voice-session.json` | A few KB | At most 40 exchanges of 4,000 characters; emptied when the conversation ends, half an hour after its last exchange |
 | The Spotify sign-in | `.cache/spotify-account.json` | Under 1 KB | One file, overwritten when the token is renewed |
 | The day-long token Garmin gives for the person's key | `.cache/garmin-token.json` | About 1 KB | One file, overwritten when the token is renewed (once a day), readable only by this user; a token over 20 KB is not written (`MAX_TOKEN_BYTES` in `providers/garmin.py`) |

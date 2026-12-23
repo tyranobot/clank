@@ -91,7 +91,15 @@ language = "en"
 # deny rules below, and no MCP servers; it cannot run commands, and edits
 # outside the folder are refused. Never add --dangerously-skip-permissions.
 [voice.brain]
-# Any model name the claude command accepts: an alias (sonnet, opus, haiku) or a full ID.
+# What he thinks with. "claude-code" is Claude Code. Anything else is the name of
+# an endpoint: any server of models, on the internet or at home, listed by a
+# person under [endpoints.<name>] in config.local.toml with its address and key
+# (config.local.example.toml shows how; docs/operations.md, "Another brain").
+# The tools, rules and conversation are the same either way: Clank's own
+# workings take Claude Code's place (desk_display/brain.py).
+endpoint = "claude-code"
+# With Claude Code, any model name the claude command accepts: an alias (sonnet,
+# opus, haiku) or a full ID. At an endpoint, the name that server knows it by.
 model = "claude-opus-5-5"
 tools = ["Read", "Edit", "Write", "Glob", "Grep", "WebSearch", "WebFetch"]
 # Secrets stay out of reach of a voice in the room.
@@ -352,12 +360,28 @@ tv = "desk_display.tv_tools"
 lists = "desk_display.tasks_tools"
 
 # A faster model that takes every request first, so that a question or a
+# Only for a brain at an endpoint. Claude Code searches the web by itself; for any
+# other model the WebSearch tool asks this MCP server, one of [mcp_servers].
+[voice.brain.search]
+server = "exa"
+tool = "web_search_exa"
+argument = "query"
+arguments = { numResults = 6 }
+
+# Also only for a brain at an endpoint that cannot see pictures (`sees = false`
+# there): a model that can, which tells it what is in each one, so that it can
+# still look at the screen, its previews and an app on the tablet.
+[voice.brain.eyes]
+endpoint = ""
+model = ""
+
 # single action is answered quickly. It has fewer tools: it cannot edit or
 # write a file, and of the extra tools it has only those named below. What it
 # may not do it hands to `model` above, which keeps the conversation from
 # there until it ends. A conversation in which the passphrase was given goes
 # to `model` as well. Leave `model` here empty to have the one model answer
-# everything.
+# everything. It may have an `endpoint` of its own; when the brain above is at an
+# endpoint, a quick model is used only if this names one too ("claude-code" counts).
 [voice.brain.quick]
 model = "claude-haiku-5-5"
 tools = ["Read", "Glob", "Grep", "WebSearch", "WebFetch"]
