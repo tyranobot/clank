@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's icon in Android's own layers: a tile, Clank's head over it, and
+     his outline for a home screen that draws every icon in one color. The head
+     is drawn from client/icon.svg by tools/dev/icon.py. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@drawable/ic_launcher_tile" />
+    <foreground android:drawable="@drawable/ic_launcher_head" />
+    <monochrome android:drawable="@drawable/ic_launcher_outline" />
+</adaptive-icon>

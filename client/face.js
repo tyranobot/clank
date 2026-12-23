@@ -1,7 +1,7 @@
 "use strict";
 // Clank's head: a frame with a dark visor in it, and lights for eyes. The same
 // one is on his button (client.js) and on his own page (widgets/clank-face.js),
-// and the app's icon is a still of it (icon.svg). What his eyes do is in
+// and the app's icon is a picture of it (icon.svg). What his eyes do is in
 // face.css. They change once as he goes from one thing to another and are
 // otherwise still: what moves is the button round them.
 //

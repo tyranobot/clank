@@ -50,7 +50,7 @@ public class Ears extends Service {
         PendingIntent open = PendingIntent.getActivity(
                 this, 0, new Intent(this, MainActivity.class), PendingIntent.FLAG_IMMUTABLE);
         Notification notice = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(R.drawable.ic_launcher)
+                .setSmallIcon(R.drawable.ic_notice)
                 .setContentTitle(getString(R.string.ears_title))
                 .setContentText(getString(R.string.ears_text))
                 .setContentIntent(open)

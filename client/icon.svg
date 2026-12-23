@@ -1,14 +1,46 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 108 108">
-  <!-- App icon: Clank's head (client/face.js) on a dark tile: a frame, a visor
-       and two eyes, and an antenna. The same drawing as the Android app's icon
-       (android/app/src/main/res/drawable/ic_launcher.xml); change both together.
-       Rebuild the PNGs after editing:
-       inkscape client/icon.svg -o client/icon-512.png -w 512
-       inkscape client/icon.svg -o client/icon-180.png -w 180 -->
-<rect width="108" height="108" fill="#1e1e2e"/>
-<path fill="#cba6f7" fill-rule="evenodd" d="M34.8,43.8h38.4a10.8,10.8 0,0 1,10.8 10.8v18a10.8,10.8 0,0 1,-10.8 10.8h-38.4a10.8,10.8 0,0 1,-10.8 -10.8v-18a10.8,10.8 0,0 1,10.8 -10.8zM36.3,49.8h35.4a6.3,6.3 0,0 1,6.3 6.3v15a6.3,6.3 0,0 1,-6.3 6.3h-35.4a6.3,6.3 0,0 1,-6.3 -6.3v-15a6.3,6.3 0,0 1,6.3 -6.3z"/>
-<path fill="#cba6f7" d="M51.9,32.4h4.2v12.6h-4.2z"/>
-<path fill="#cba6f7" d="M54,24.6h0a5.1,5.1 0,0 1,5.1 5.1v0a5.1,5.1 0,0 1,-5.1 5.1h-0a5.1,5.1 0,0 1,-5.1 -5.1v-0a5.1,5.1 0,0 1,5.1 -5.1z"/>
-<path fill="#cba6f7" d="M43.2,57.6h0a4.05,4.05 0,0 1,4.05 4.05v3.9a4.05,4.05 0,0 1,-4.05 4.05h-0a4.05,4.05 0,0 1,-4.05 -4.05v-3.9a4.05,4.05 0,0 1,4.05 -4.05z"/>
-<path fill="#cba6f7" d="M64.8,57.6h0a4.05,4.05 0,0 1,4.05 4.05v3.9a4.05,4.05 0,0 1,-4.05 4.05h-0a4.05,4.05 0,0 1,-4.05 -4.05v-3.9a4.05,4.05 0,0 1,4.05 -4.05z"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <!-- The app's icon: Clank up close, a white head with a black visor on a black
+       tile, and the only color his own light. It is a picture of the head his
+       button shows (face.js), not a copy of it: an icon is still, stands among
+       others and is seen from further off, so this one is solid and lit from
+       above. The tile and the head are apart so that Android can have each.
+       After a change, draw the PNGs from it again with tools/dev/icon.py. -->
+  <defs>
+    <path id="skull" d="M843.6 672.0C843.0 706.8 841.8 707.3 840.0 720.6C838.2 733.8 835.8 742.4 832.8 751.4C829.7 760.4 826.1 767.6 821.8 774.5C817.4 781.4 812.5 787.2 806.7 792.6C801.0 798.0 794.6 802.6 787.2 806.8C779.8 811.0 771.8 814.6 762.4 817.8C752.9 821.0 743.0 823.6 730.7 825.8C718.3 828.0 706.5 829.8 688.4 831.1C670.2 832.4 669.5 833.2 621.8 833.7C574.1 834.1 449.9 834.1 402.2 833.7C354.5 833.2 353.8 832.4 335.6 831.1C317.5 829.8 305.7 828.0 293.3 825.8C281.0 823.6 271.1 821.0 261.6 817.8C252.2 814.6 244.2 811.0 236.8 806.8C229.4 802.6 223.0 798.0 217.3 792.6C211.5 787.2 206.6 781.4 202.2 774.5C197.9 767.6 194.3 760.4 191.2 751.4C188.2 742.4 185.8 733.8 184.0 720.6C182.2 707.3 181.0 706.8 180.4 672.0C179.8 637.3 179.8 546.7 180.4 512.0C181.0 477.2 182.2 476.7 184.0 463.4C185.8 450.2 188.2 441.6 191.2 432.6C194.3 423.6 197.9 416.4 202.2 409.5C206.6 402.6 211.5 396.8 217.3 391.4C223.0 386.0 229.4 381.4 236.8 377.2C244.2 373.0 252.2 369.4 261.6 366.2C271.1 363.0 281.0 360.4 293.3 358.2C305.7 356.0 317.5 354.2 335.6 352.9C353.8 351.6 354.5 350.8 402.2 350.3C449.9 349.9 574.1 349.9 621.8 350.3C669.5 350.8 670.2 351.6 688.4 352.9C706.5 354.2 718.3 356.0 730.7 358.2C743.0 360.4 752.9 363.0 762.4 366.2C771.8 369.4 779.8 373.0 787.2 377.2C794.6 381.4 801.0 386.0 806.7 391.4C812.5 396.8 817.4 402.6 821.8 409.5C826.1 416.4 829.7 423.6 832.8 432.6C835.8 441.6 838.2 450.2 840.0 463.4C841.8 476.7 843.0 477.2 843.6 512.0C844.2 546.7 844.2 637.3 843.6 672.0z"/>
+    <path id="visor" d="M773.6 647.0C773.1 668.0 772.1 670.2 770.5 679.0C769.0 687.9 766.9 693.8 764.3 700.0C761.7 706.2 758.6 711.2 754.8 716.0C751.1 720.8 746.9 724.9 742.0 728.6C737.0 732.4 731.6 735.7 725.3 738.7C719.1 741.6 712.3 744.2 704.3 746.4C696.4 748.7 688.0 750.6 677.8 752.2C667.6 753.7 657.7 755.0 643.1 755.9C628.4 756.8 624.8 757.5 590.0 757.8C555.1 758.1 468.9 758.1 434.0 757.8C399.2 757.5 395.6 756.8 380.9 755.9C366.3 755.0 356.4 753.7 346.2 752.2C336.0 750.6 327.6 748.7 319.7 746.4C311.7 744.2 304.9 741.6 298.7 738.7C292.4 735.7 287.0 732.4 282.0 728.6C277.1 724.9 272.9 720.8 269.2 716.0C265.4 711.2 262.3 706.2 259.7 700.0C257.1 693.8 255.0 687.9 253.5 679.0C251.9 670.2 250.9 668.0 250.4 647.0C249.9 626.0 249.9 574.0 250.4 553.0C250.9 532.0 251.9 529.8 253.5 521.0C255.0 512.1 257.1 506.2 259.7 500.0C262.3 493.8 265.4 488.8 269.2 484.0C272.9 479.2 277.1 475.1 282.0 471.4C287.0 467.6 292.4 464.3 298.7 461.3C304.9 458.4 311.7 455.8 319.7 453.6C327.6 451.3 336.0 449.4 346.2 447.8C356.4 446.3 366.3 445.0 380.9 444.1C395.6 443.2 399.2 442.5 434.0 442.2C468.9 441.9 555.1 441.9 590.0 442.2C624.8 442.5 628.4 443.2 643.1 444.1C657.7 445.0 667.6 446.3 677.8 447.8C688.0 449.4 696.4 451.3 704.3 453.6C712.3 455.8 719.1 458.4 725.3 461.3C731.6 464.3 737.0 467.6 742.0 471.4C746.9 475.1 751.1 479.2 754.8 484.0C758.6 488.8 761.7 493.8 764.3 500.0C766.9 506.2 769.0 512.1 770.5 521.0C772.1 529.8 773.1 532.0 773.6 553.0C774.1 574.0 774.1 626.0 773.6 647.0z"/>
+    <linearGradient id="night" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2f32"/><stop offset="1" stop-color="#08090a"/></linearGradient>
+    <linearGradient id="shell" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="0.5" stop-color="#f3efe7"/><stop offset="1" stop-color="#d5cebf"/></linearGradient>
+    <linearGradient id="stem" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#f3efe7"/><stop offset="0.35" stop-color="#ffffff"/><stop offset="1" stop-color="#d5cebf"/></linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#16191b"/><stop offset="1" stop-color="#050607"/></linearGradient>
+    <linearGradient id="lamp" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffb45c"/><stop offset="1" stop-color="#f08a24"/></linearGradient>
+    <radialGradient id="bulb" cx=".38" cy=".3" r=".8"><stop stop-color="#ffc777"/><stop offset=".55" stop-color="#f59a36"/><stop offset="1" stop-color="#d9741a"/></radialGradient>
+    <linearGradient id="low" gradientUnits="userSpaceOnUse" x1="0" y1="520" x2="0" y2="800"><stop stop-color="#000"/><stop offset="1" stop-color="#fff"/></linearGradient>
+    <linearGradient id="high" gradientUnits="userSpaceOnUse" x1="0" y1="350" x2="0" y2="470"><stop stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+    <mask id="under" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><path fill="url(#low)" d="M0 0h1024v1024H0z"/></mask>
+    <mask id="over" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024"><path fill="url(#high)" d="M0 0h1024v1024H0z"/></mask>
+    <clipPath id="in-skull"><use href="#skull"/></clipPath>
+    <clipPath id="in-visor"><use href="#visor"/></clipPath>
+    <filter id="soft" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="14"/></filter>
+    <filter id="wide" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="34"/></filter>
+    <filter id="shine" x="-150%" y="-150%" width="400%" height="400%"><feGaussianBlur stdDeviation="26"/></filter>
+  </defs>
+  <path id="tile" fill="url(#night)" d="M0 0h1024v1024H0z"/>
+  <g id="head" transform="translate(-204.8 -92.8) scale(1.4)">
+    <use href="#skull" y="44" opacity=".8" filter="url(#wide)"/>
+    <circle cx="512" cy="254" r="66" opacity=".48" filter="url(#soft)"/>
+    <path fill="url(#stem)" d="M485 270h54v110h-54z"/>
+    <circle cx="512" cy="226" r="70" fill="url(#bulb)"/>
+    <use href="#skull" fill="url(#shell)"/>
+    <g clip-path="url(#in-skull)" fill="none">
+      <g mask="url(#under)"><use href="#skull" y="-4" stroke="#6d675c" stroke-opacity=".5" stroke-width="50" filter="url(#soft)"/></g>
+      <g mask="url(#over)"><use href="#skull" stroke="#fff" stroke-width="12"/></g>
+    </g>
+    <use href="#visor" y="7" fill="#fff" opacity=".55"/>
+    <use href="#visor" fill="url(#glass)"/>
+    <g clip-path="url(#in-visor)">
+      <use href="#visor" y="-6" fill="none" stroke="#000" stroke-width="34" opacity=".55" filter="url(#soft)"/>
+      <g filter="url(#shine)" opacity=".35"><rect x="349" y="534" width="82" height="132" rx="41" fill="#f08a24"/><rect x="593" y="534" width="82" height="132" rx="41" fill="#f08a24"/></g>
+    </g>
+    <rect x="349" y="534" width="82" height="132" rx="41" fill="url(#lamp)"/><rect x="593" y="534" width="82" height="132" rx="41" fill="url(#lamp)"/>
+  </g>
 </svg>
