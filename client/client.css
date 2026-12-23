@@ -550,13 +550,6 @@ body {
   grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
 }
 
-/* Six looks: two even rows where there is width for three across. */
-@media (min-width: 901px) {
-  #group-sheet.theming {
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-  }
-}
-
 /* Picking what Clank thinks with: a card for each, as for the looks. */
 #group-sheet.minding {
   grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
@@ -688,6 +681,40 @@ body {
   background: var(--surface);
 }
 
+/* Twelve looks: three even rows, drawn small enough to be seen all at once
+   on the tablet on its side. */
+@media (min-width: 901px) {
+  #group-sheet.theming {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+
+  .theming .theme-card {
+    gap: 4px;
+    padding: 10px 12px;
+  }
+
+  .theming .theme-swatch {
+    height: 90px;
+    margin-bottom: 4px;
+    padding: 8px;
+  }
+
+  .theming .theme-number {
+    font-size: 32px;
+  }
+
+  .theming .theme-name {
+    font-size: 18px;
+  }
+
+  .theming .theme-card .group-hint {
+    font-size: 13px;
+  }
+}
+
 /* Each picture's own shapes. */
 .theme-swatch[data-theme="tonal"] .theme-tile {
   border: 0;
@@ -786,6 +813,143 @@ body {
 .theme-swatch[data-theme="noir"] .theme-talk {
   border-radius: 3px;
 }
+
+/* >>> the later looks' pictures */
+.theme-swatch[data-theme="broadsheet"] .theme-tile {
+  border: 0;
+  border-top: 4px double var(--text);
+  border-radius: 0;
+  background: none;
+}
+
+.theme-swatch[data-theme="broadsheet"] .theme-number {
+  font-weight: 600;
+  letter-spacing: -0.04em;
+}
+
+.theme-swatch[data-theme="broadsheet"] .theme-title,
+.theme-swatch[data-theme="broadsheet"] .theme-talk {
+  border-radius: 0;
+  background: var(--text);
+}
+
+.theme-swatch[data-theme="blueprint"] {
+  background:
+    linear-gradient(color-mix(in srgb, var(--text) 10%, transparent) 1px, transparent 1px) 0 0 / 12px 12px,
+    linear-gradient(90deg, color-mix(in srgb, var(--text) 10%, transparent) 1px, transparent 1px) 0 0 / 12px 12px,
+    var(--bg);
+}
+
+.theme-swatch[data-theme="blueprint"] .theme-tile {
+  border-color: var(--text);
+  border-radius: 0;
+}
+
+.theme-swatch[data-theme="blueprint"] .theme-number {
+  font-weight: 600;
+  -webkit-text-stroke: 1px var(--text);
+  -webkit-text-fill-color: transparent;
+}
+
+.theme-swatch[data-theme="blueprint"] .theme-talk {
+  border-radius: 0;
+  background: var(--text);
+}
+
+.theme-swatch[data-theme="porcelain"] .theme-tile {
+  border: 0;
+  border-radius: 16px;
+  background: var(--crust);
+  box-shadow: inset 0 0 0 3px var(--crust), inset 0 0 0 4px color-mix(in srgb, var(--blue) 40%, var(--crust)), 0 4px 8px -4px var(--subtext0);
+}
+
+.theme-swatch[data-theme="porcelain"] .theme-tile-tall {
+  background: var(--blue);
+  box-shadow: inset 0 0 0 3px var(--blue), inset 0 0 0 4px var(--crust), 0 4px 8px -4px var(--blue);
+  color: var(--crust);
+}
+
+.theme-swatch[data-theme="porcelain"] .theme-talk {
+  background: var(--blue);
+}
+
+.theme-swatch[data-theme="deco"] .theme-tile {
+  border-color: var(--brass);
+  border-radius: 9px;
+  corner-shape: scoop;
+}
+
+.theme-swatch[data-theme="deco"] .theme-tile-tall {
+  background: repeating-conic-gradient(from -90deg at 50% 104%, color-mix(in srgb, var(--brass) 20%, transparent) 0 7.5deg, transparent 7.5deg 15deg), var(--surface);
+}
+
+.theme-swatch[data-theme="deco"] .theme-number {
+  color: var(--brass);
+  -webkit-text-stroke: 0.5px var(--brass);
+}
+
+.theme-swatch[data-theme="deco"] .theme-title {
+  align-self: center;
+}
+
+.theme-swatch[data-theme="deco"] .theme-talk {
+  background: var(--brass);
+}
+
+.theme-swatch[data-theme="blocks"] {
+  gap: 0;
+  padding: 0 !important;
+  overflow: hidden;
+}
+
+.theme-swatch[data-theme="blocks"] .theme-tile {
+  border: 0;
+  border-radius: 0;
+  background: var(--block-3);
+}
+
+.theme-swatch[data-theme="blocks"] .theme-tile-tall {
+  background: var(--block-1);
+}
+
+.theme-swatch[data-theme="blocks"] .theme-number {
+  font-weight: 800;
+  letter-spacing: -0.04em;
+}
+
+.theme-swatch[data-theme="blocks"] .theme-strip {
+  padding: 7px 10px;
+  background: var(--block-2);
+}
+
+.theme-swatch[data-theme="blocks"] .theme-talk {
+  border: 0;
+  background: var(--text);
+}
+
+.theme-swatch[data-theme="departures"] .theme-tile {
+  position: relative;
+  border: 0;
+  border-top: 9px solid var(--yellow);
+  border-radius: 3px;
+}
+
+.theme-swatch[data-theme="departures"] .theme-number {
+  font-weight: 600;
+  -webkit-mask: linear-gradient(var(--crust) calc(50% - 1px), transparent 0 calc(50% + 1px), var(--crust) 0);
+  mask: linear-gradient(var(--crust) calc(50% - 1px), transparent 0 calc(50% + 1px), var(--crust) 0);
+}
+
+.theme-swatch[data-theme="departures"] .theme-title {
+  background: var(--text);
+}
+
+.theme-swatch[data-theme="departures"] .theme-talk {
+  border: 0;
+  border-radius: 3px;
+  background: var(--yellow);
+}
+/* <<< */
 
 /* Groups locked with a PIN (see "Groups locked with a PIN" in client.js). */
 .group-pin {

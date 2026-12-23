@@ -511,10 +511,16 @@ function newGroupForm() {
 const THEMES = [
   { name: "classic", title: "Classic", about: "Soft dark tiles, in each dashboard's own colors" },
   { name: "tonal", title: "Tonal", about: "Big round shapes, lime on deep blue-green" },
-  { name: "hardware", title: "Hardware", about: "A grey device with pale LCD windows and keys" },
+  { name: "hardware", title: "Hardware", about: "A gray device with pale LCD windows and keys" },
   { name: "glance", title: "Glance", about: "No boxes: thin type on black" },
   { name: "pixel", title: "Pixel", about: "An old handheld, outlined and square" },
   { name: "noir", title: "Noir", about: "Near-black and smoke, lit by one amber lamp" },
+  { name: "broadsheet", title: "Broadsheet", about: "Newsprint, black serif type and one red" },
+  { name: "blueprint", title: "Blueprint", about: "White line on squared blue paper" },
+  { name: "porcelain", title: "Porcelain", about: "White glaze with a cobalt rim" },
+  { name: "deco", title: "Deco", about: "Dark green lacquer inlaid with brass" },
+  { name: "blocks", title: "Blocks", about: "Flat color edge to edge, heavy black type" },
+  { name: "departures", title: "Departures", about: "An airport board under yellow signs" },
 ];
 // A drawing made to look at one look (?theme= in the address) keeps it,
 // whatever the displays wear, and hands it on to its dashboards.

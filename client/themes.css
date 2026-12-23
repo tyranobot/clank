@@ -48,6 +48,48 @@
   --label-font: var(--font);
 }
 
+:root[data-theme="broadsheet"],
+[data-theme="broadsheet"] {
+  --font: "Newsreader", "Inter", Georgia, serif;
+  --figure-font: var(--font);
+  --label-font: var(--font);
+}
+
+:root[data-theme="blueprint"],
+[data-theme="blueprint"] {
+  --font: "Clank Drafting", "Inter", system-ui, sans-serif;
+  --figure-font: var(--font);
+  --label-font: var(--font);
+}
+
+:root[data-theme="porcelain"],
+[data-theme="porcelain"] {
+  --font: "Figtree", "Inter", system-ui, sans-serif;
+  --figure-font: "Fraunces Figures", "Figtree", serif;
+  --label-font: var(--font);
+}
+
+:root[data-theme="deco"],
+[data-theme="deco"] {
+  --font: "Jost", "Inter", system-ui, sans-serif;
+  --figure-font: "Poiret One", "Jost", sans-serif;
+  --label-font: "Poiret One", "Jost", sans-serif;
+}
+
+:root[data-theme="blocks"],
+[data-theme="blocks"] {
+  --font: "Archivo", "Inter", system-ui, sans-serif;
+  --figure-font: var(--font);
+  --label-font: var(--font);
+}
+
+:root[data-theme="departures"],
+[data-theme="departures"] {
+  --font: "Barlow Condensed", "Inter", system-ui, sans-serif;
+  --figure-font: var(--font);
+  --label-font: var(--font);
+}
+
 /* The first look's faces, for its picture in the theme picker only. */
 [data-theme="classic"] {
   --font: "Inter", system-ui, sans-serif;
@@ -926,4 +968,983 @@
 :root[data-theme="noir"] #answer {
   border-top: 1px solid var(--lamp);
   border-radius: 0;
+}
+
+/* =====================================================================
+   Broadsheet: a newspaper. No boxes: columns of serif type under heavy
+   rules, photographs in black and white, and red for what is chosen.
+   ===================================================================== */
+
+:root[data-theme="broadsheet"] #grid {
+  gap: 1rem 1.5rem;
+  padding: 1rem 1.4rem;
+}
+
+:root[data-theme="broadsheet"] .tabbed #grid {
+  padding-top: 0.6rem;
+}
+
+:root[data-theme="broadsheet"] .widget {
+  padding: 0.6rem 0.1rem 0.7rem;
+  border: 0;
+  border-top: 0.28rem double var(--text);
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+}
+
+:root[data-theme="broadsheet"] .widget-title {
+  color: var(--text);
+  font-size: 1.12rem;
+  font-weight: 700;
+  letter-spacing: -0.005em;
+  text-transform: none;
+}
+
+:root[data-theme="broadsheet"] .label:not(.widget-title) {
+  font-size: 0.86rem;
+  letter-spacing: 0.02em;
+  text-transform: none;
+}
+
+/* The clock is the paper's name at the head of the page. */
+:root[data-theme="broadsheet"] .widget[data-type="clock"]:not(.maximized) {
+  border-top: 0.42rem solid var(--text);
+  border-bottom: 1px solid var(--text);
+  background: none;
+}
+
+:root[data-theme="broadsheet"] .clock-time {
+  font-weight: 600;
+  letter-spacing: -0.045em;
+}
+
+:root[data-theme="broadsheet"] .clock-date {
+  color: var(--text);
+  font-style: normal;
+}
+
+:root[data-theme="broadsheet"] :is(
+  [class$="-figure"], [class*="-figure "], .clock-time, .alarm-next, .countdown-big,
+  .days-since-count, .fx-rate, .mnext-days, .plane-nearest-call, .radio-freq, .rx-big,
+  .sat-next-when, .status-count, .stock-price, .sun-time, .timer-face, .weather-now,
+  .wedding-big
+) {
+  letter-spacing: -0.03em;
+}
+
+/* A wash or a fill of colour is a tint of ink on the same paper. */
+:root[data-theme="broadsheet"] .widget[data-dress="wash"]:not([data-type="clock"], .maximized) {
+  padding-right: 0.9rem;
+  padding-left: 0.9rem;
+  background: color-mix(in srgb, var(--tile-accent, var(--page-accent)) 9%, var(--bg));
+}
+
+/* Photographs as a paper prints them. */
+:root[data-theme="broadsheet"] :is(.g-photo-picture, .headline canvas) {
+  border-radius: 0;
+  filter: grayscale(1) contrast(1.12);
+}
+
+:root[data-theme="broadsheet"] .widget.maximized {
+  padding: 1.2rem 1.5rem;
+  background: var(--bg);
+}
+
+:root[data-theme="broadsheet"] .widget-detail {
+  background: var(--bg);
+}
+
+:root[data-theme="broadsheet"] .sheet-panel {
+  border: 1px solid var(--text);
+  border-top-width: 0.4rem;
+  border-radius: 0;
+}
+
+:root[data-theme="broadsheet"] :where(.button, .icon-button, .fam-round, .ticker-next, .fam-drop-button, .sp-kind) {
+  border-color: var(--text);
+  border-radius: 0;
+  background: none;
+}
+
+:root[data-theme="broadsheet"] .choice {
+  gap: 0.6rem;
+  padding: 0;
+  border: 0;
+}
+
+:root[data-theme="broadsheet"] .choice > .choice-option {
+  border-radius: 0;
+}
+
+:root[data-theme="broadsheet"] .choice > .choice-option[aria-pressed="true"] {
+  background: none;
+  box-shadow: inset 0 -0.16rem 0 var(--accent);
+  color: var(--text);
+  font-weight: 700;
+}
+
+:root[data-theme="broadsheet"] .side-tab {
+  border-radius: 0;
+}
+
+:root[data-theme="broadsheet"] .side-tab[aria-pressed="true"] {
+  background: none;
+  box-shadow: inset 0.2rem 0 0 var(--accent);
+}
+
+:where(:root[data-theme="broadsheet"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+  border-color: transparent;
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+}
+
+:where(:root[data-theme="broadsheet"]) #talk {
+  background: var(--text);
+  color: var(--bg);
+}
+
+:root[data-theme="broadsheet"] :is(#voice, #ears, #over)[aria-pressed="false"] {
+  color: var(--red);
+}
+
+:root[data-theme="broadsheet"] #dots button[aria-current="true"] {
+  height: 3px;
+  border-radius: 0;
+}
+
+:root[data-theme="broadsheet"] :is(.group-card, .theme-card) {
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:root[data-theme="broadsheet"] .group-card {
+  border-width: 0.3rem 1px 1px;
+  border-color: var(--text);
+}
+
+:root[data-theme="broadsheet"] .group-card[aria-current="true"] {
+  border-width: 0.3rem 1px 1px;
+}
+
+:root[data-theme="broadsheet"] .group-card-item {
+  padding-right: 0;
+  padding-left: 0;
+  border-radius: 0;
+  background: none;
+  text-decoration: underline 1px var(--overlay);
+  text-underline-offset: 0.2em;
+}
+
+:root[data-theme="broadsheet"] :is(.group-arrange, .group-tick-done, .group-remove, #restart) {
+  border-radius: 0;
+}
+
+:root[data-theme="broadsheet"] #answer {
+  border-top: 0.4rem solid var(--text);
+  border-radius: 0;
+  background: var(--crust);
+  box-shadow: none;
+}
+
+/* =====================================================================
+   Blueprint: a drawing. White line on squared blue paper, each tile an
+   outline with its name in a box in the corner, and the clock drawn as
+   an outline too.
+   ===================================================================== */
+
+:root[data-theme="blueprint"] body:has(#grid) {
+  background:
+    linear-gradient(color-mix(in srgb, var(--text) 9%, transparent) 1px, transparent 1px) 0 0 / 5rem 5rem,
+    linear-gradient(90deg, color-mix(in srgb, var(--text) 9%, transparent) 1px, transparent 1px) 0 0 / 5rem 5rem,
+    linear-gradient(color-mix(in srgb, var(--text) 4%, transparent) 1px, transparent 1px) 0 0 / 1rem 1rem,
+    linear-gradient(90deg, color-mix(in srgb, var(--text) 4%, transparent) 1px, transparent 1px) 0 0 / 1rem 1rem,
+    var(--bg);
+}
+
+:root[data-theme="blueprint"] .widget {
+  border: 1.5px solid color-mix(in srgb, var(--text) 72%, var(--bg));
+  border-radius: 0;
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+  box-shadow: none;
+}
+
+/* The name in a drawing's title box, against the tile's own corner. */
+:root[data-theme="blueprint"] .widget:not(.maximized) > .widget-title {
+  align-self: flex-start;
+  box-sizing: border-box;
+  max-width: calc(100% + 1.1rem);
+  margin: -0.9rem 0 0.6rem -1.1rem;
+  padding: 0.28rem 0.8rem 0.28rem 1.1rem;
+  border: solid color-mix(in srgb, var(--text) 72%, var(--bg));
+  border-width: 0 1.5px 1.5px 0;
+  color: var(--text);
+}
+
+:root[data-theme="blueprint"] .label {
+  font-weight: 500;
+  letter-spacing: 0.08em;
+}
+
+:root[data-theme="blueprint"] :is(
+  [class$="-figure"], [class*="-figure "], .clock-time, .alarm-next, .countdown-big,
+  .days-since-count, .fx-rate, .mnext-days, .plane-nearest-call, .radio-freq, .rx-big,
+  .sat-next-when, .status-count, .stock-price, .sun-time, .timer-face, .weather-now,
+  .wedding-big
+) {
+  font-weight: 300;
+}
+
+:root[data-theme="blueprint"] .widget:not(.maximized) .clock-time {
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  -webkit-text-stroke: 0.024em var(--text);
+  -webkit-text-fill-color: transparent;
+}
+
+:root[data-theme="blueprint"] .widget .clock-period {
+  -webkit-text-stroke: 0;
+}
+
+:root[data-theme="blueprint"] .widget[data-type="clock"]:not(.maximized) {
+  background: color-mix(in srgb, var(--surface) 45%, transparent);
+}
+
+:root[data-theme="blueprint"] .clock-date {
+  color: var(--text);
+}
+
+:root[data-theme="blueprint"] .widget[data-dress="wash"]:not([data-type="clock"], .maximized) {
+  background: color-mix(in srgb, var(--tile-accent, var(--page-accent)) 12%, var(--surface));
+}
+
+:root[data-theme="blueprint"] .list-row {
+  border-top: 1px dashed var(--overlay);
+}
+
+:root[data-theme="blueprint"] .list-row:first-child {
+  border-top: 0;
+}
+
+:root[data-theme="blueprint"] .widget.maximized {
+  background: var(--surface);
+}
+
+:root[data-theme="blueprint"] .sheet-panel {
+  border: 1.5px solid var(--text);
+  border-radius: 0;
+}
+
+:root[data-theme="blueprint"] :where(.button, .icon-button, .fam-round, .ticker-next, .fam-drop-button, .sp-kind) {
+  border-color: color-mix(in srgb, var(--text) 60%, var(--bg));
+  border-radius: 0;
+  background: none;
+}
+
+:root[data-theme="blueprint"] .choice {
+  gap: 0;
+  padding: 0;
+  border-color: color-mix(in srgb, var(--text) 60%, var(--bg));
+  border-radius: 0;
+}
+
+:root[data-theme="blueprint"] .choice > .choice-option {
+  border-radius: 0;
+}
+
+:root[data-theme="blueprint"] .side-tab {
+  border-radius: 0;
+}
+
+:root[data-theme="blueprint"] .side-tab[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+:where(:root[data-theme="blueprint"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+  border-color: color-mix(in srgb, var(--text) 60%, var(--bg));
+  border-radius: 0;
+  background: none;
+  color: var(--text);
+}
+
+:where(:root[data-theme="blueprint"]) #talk {
+  border-color: var(--text);
+  background: var(--text);
+  color: var(--bg);
+}
+
+:root[data-theme="blueprint"] :is(#voice, #ears, #over)[aria-pressed="false"] {
+  color: var(--yellow);
+}
+
+:root[data-theme="blueprint"] #dots button {
+  box-sizing: border-box;
+  border: 1px solid var(--text);
+  border-radius: 0;
+  background: none;
+}
+
+:root[data-theme="blueprint"] #dots button[aria-current="true"] {
+  background: var(--text);
+}
+
+:root[data-theme="blueprint"] #dots button[data-alert] {
+  background: var(--peach);
+}
+
+:root[data-theme="blueprint"] :is(.group-card, .theme-card) {
+  border-color: color-mix(in srgb, var(--text) 60%, var(--bg));
+  border-radius: 0;
+  box-shadow: none;
+}
+
+:root[data-theme="blueprint"] :is(.group-card, .theme-card)[aria-current="true"] {
+  border-color: var(--yellow);
+}
+
+:root[data-theme="blueprint"] .group-card-item {
+  border: 1px solid var(--overlay);
+  border-radius: 0;
+  background: none;
+}
+
+:root[data-theme="blueprint"] :is(.group-arrange, .group-tick-done, .group-remove, #restart) {
+  border-radius: 0;
+}
+
+:root[data-theme="blueprint"] #answer {
+  border-top: 1.5px solid var(--text);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* =====================================================================
+   Porcelain: glazed white, softly lit from above, each tile with the thin
+   cobalt line of a plate's rim; the clock is glazed in cobalt whole.
+   ===================================================================== */
+
+:root[data-theme="porcelain"] #grid {
+  gap: 0.9rem;
+}
+
+:root[data-theme="porcelain"] .widget {
+  padding: 1rem 1.25rem;
+  border: 0;
+  border-radius: 1.7rem;
+  background: linear-gradient(160deg, var(--crust), color-mix(in srgb, var(--crust) 96%, var(--blue)));
+  box-shadow:
+    inset 0 0 0 0.28rem var(--crust),
+    inset 0 0 0 calc(0.28rem + 1.5px) color-mix(in srgb, var(--blue) 34%, var(--crust)),
+    0 0.1rem 0.2rem color-mix(in srgb, var(--text) 14%, transparent),
+    0 0.7rem 1.4rem -0.7rem color-mix(in srgb, var(--text) 38%, transparent);
+}
+
+:root[data-theme="porcelain"] .widget-title {
+  color: var(--blue);
+  font-size: 0.92rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:root[data-theme="porcelain"] .widget[data-type="clock"]:not(.maximized) {
+  --text: var(--crust);
+  --muted: color-mix(in srgb, var(--crust) 80%, var(--blue));
+  --accent: var(--crust) !important;
+  --on-accent: var(--blue);
+  background: linear-gradient(160deg, color-mix(in srgb, var(--blue) 86%, var(--crust)), var(--blue) 40%, color-mix(in srgb, var(--blue) 84%, var(--scrim)));
+  box-shadow:
+    inset 0 0 0 0.28rem var(--blue),
+    inset 0 0 0 calc(0.28rem + 1.5px) color-mix(in srgb, var(--crust) 65%, var(--blue)),
+    0 0.7rem 1.4rem -0.7rem var(--blue);
+  color: var(--text);
+}
+
+:root[data-theme="porcelain"] .clock-time {
+  letter-spacing: -0.02em;
+}
+
+:root[data-theme="porcelain"] .widget[data-dress="wash"]:not([data-type="clock"], .maximized) {
+  background: linear-gradient(160deg, var(--crust), color-mix(in oklab, var(--tile-accent, var(--page-accent)) 17%, var(--crust)));
+}
+
+:root[data-theme="porcelain"] .widget[data-dress="bare"]:not(.maximized) {
+  background: none;
+  box-shadow: none;
+}
+
+:root[data-theme="porcelain"] .widget-detail {
+  background: var(--crust);
+}
+
+:root[data-theme="porcelain"] .widget .widget-stamp {
+  margin: 0.35rem 0.3rem -0.35rem;
+}
+
+:root[data-theme="porcelain"] .widget.maximized {
+  background: var(--crust);
+  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--blue) 34%, var(--crust)), 0 0 0 100vmax var(--bg);
+}
+
+:root[data-theme="porcelain"] .sheet-panel {
+  border: 0;
+  background: var(--crust);
+  border-radius: 1.7rem;
+}
+
+:root[data-theme="porcelain"] :where(.button, .icon-button, .fam-round, .ticker-next, .fam-drop-button, .sp-kind) {
+  border-color: color-mix(in srgb, var(--blue) 26%, var(--crust));
+  background: var(--crust);
+  box-shadow: 0 0.12rem 0.3rem -0.05rem color-mix(in srgb, var(--text) 28%, transparent);
+}
+
+:root[data-theme="porcelain"] .choice {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--blue) 9%, var(--base));
+}
+
+:root[data-theme="porcelain"] .side-tab[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+:where(:root[data-theme="porcelain"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+  border-color: color-mix(in srgb, var(--blue) 30%, var(--crust));
+  background: var(--crust);
+  box-shadow: 0 3px 8px -3px color-mix(in srgb, var(--text) 45%, transparent);
+  color: var(--text);
+}
+
+:where(:root[data-theme="porcelain"]) #talk {
+  border-color: var(--blue);
+  background: var(--blue);
+  color: var(--crust);
+}
+
+:root[data-theme="porcelain"] :is(#voice, #ears, #over)[aria-pressed="false"] {
+  color: var(--red);
+}
+
+:root[data-theme="porcelain"] :is(.group-card, .theme-card) {
+  border-radius: 26px;
+  box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--text) 45%, transparent);
+}
+
+:root[data-theme="porcelain"] .group-card-item {
+  background: color-mix(in srgb, var(--blue) 10%, var(--surface));
+}
+
+:root[data-theme="porcelain"] #answer {
+  background: var(--surface);
+  box-shadow: 0 -12px 40px -10px color-mix(in srgb, var(--text) 45%, transparent);
+}
+
+/* =====================================================================
+   Deco: dark green lacquer inlaid with brass. Corners scooped out, a
+   double line round each tile, names centred in thin round capitals.
+   A browser that cannot scoop a corner (corner-shape) rounds it.
+   ===================================================================== */
+
+:root[data-theme="deco"] #grid {
+  gap: 0.9rem;
+}
+
+:root[data-theme="deco"] .widget {
+  padding: 1rem 1.25rem;
+  border: 1.5px solid var(--brass);
+  border-radius: 1rem;
+  corner-shape: scoop;
+  background: linear-gradient(180deg, var(--surface), color-mix(in srgb, var(--surface) 45%, var(--base)) 60%);
+  box-shadow: inset 0 0 0 0.26rem var(--base), inset 0 0 0 calc(0.26rem + 1px) color-mix(in srgb, var(--brass) 55%, var(--base));
+}
+
+:root[data-theme="deco"] .widget-title {
+  color: var(--brass);
+  font-size: 0.95rem;
+  font-weight: 400;
+  letter-spacing: 0.09em;
+  text-align: center;
+  -webkit-text-stroke: 0.025em currentColor;
+}
+
+:root[data-theme="deco"] .label:not(.widget-title) {
+  letter-spacing: 0.1em;
+  -webkit-text-stroke: 0.025em currentColor;
+}
+
+/* So thin a face needs a hair more weight to be read across a room. */
+:root[data-theme="deco"] :is(
+  [class$="-figure"], [class*="-figure "], .clock-time, .alarm-next, .countdown-big,
+  .days-since-count, .fx-rate, .mnext-days, .plane-nearest-call, .radio-freq, .rx-big,
+  .sat-next-when, .status-count, .stock-price, .sun-time, .timer-face, .weather-now,
+  .wedding-big
+) {
+  letter-spacing: 0;
+  -webkit-text-stroke: 0.014em currentColor;
+}
+
+:root[data-theme="deco"] :is([class$="-figure"], [class*="-figure "], .stock-price) small {
+  font-family: var(--font);
+  -webkit-text-stroke: 0;
+}
+
+/* Behind the clock, the rays of a sunburst, inlaid just off the lacquer. */
+:root[data-theme="deco"] .widget[data-type="clock"]:not(.maximized) {
+  background:
+    repeating-conic-gradient(from -90deg at 50% 104%, color-mix(in srgb, var(--brass) 13%, transparent) 0 5deg, transparent 5deg 10deg),
+    color-mix(in srgb, var(--surface) 45%, var(--base));
+}
+
+:root[data-theme="deco"] .clock-time {
+  color: var(--brass);
+}
+
+:root[data-theme="deco"] .clock-date {
+  color: var(--text);
+}
+
+:root[data-theme="deco"] .widget[data-dress="wash"]:not([data-type="clock"], .maximized) {
+  background: linear-gradient(180deg, color-mix(in oklab, var(--tile-accent, var(--page-accent)) 24%, var(--surface)), color-mix(in srgb, var(--surface) 45%, var(--base)));
+}
+
+:root[data-theme="deco"] .widget[data-dress="bare"]:not(.maximized) {
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+
+:root[data-theme="deco"] .widget .widget-stamp {
+  margin: 0.35rem 0.5rem -0.35rem;
+}
+
+:root[data-theme="deco"] .widget-detail,
+:root[data-theme="deco"] .widget.maximized {
+  background: color-mix(in srgb, var(--surface) 45%, var(--base));
+}
+
+:root[data-theme="deco"] .widget.maximized {
+  box-shadow: inset 0 0 0 0.26rem var(--base), inset 0 0 0 calc(0.26rem + 1px) color-mix(in srgb, var(--brass) 55%, var(--base)), 0 0 0 100vmax var(--bg);
+}
+
+:root[data-theme="deco"] .widget-detail {
+  border-radius: 0;
+}
+
+:root[data-theme="deco"] .sheet-panel {
+  border-color: var(--brass);
+  border-radius: 1rem;
+  corner-shape: scoop;
+}
+
+:root[data-theme="deco"] :where(.button, .fam-drop-button, .sp-kind) {
+  border-color: color-mix(in srgb, var(--brass) 65%, var(--base));
+  border-radius: 0.4rem;
+  corner-shape: scoop;
+  background: none;
+}
+
+:root[data-theme="deco"] :where(.icon-button, .fam-round, .ticker-next) {
+  border-color: color-mix(in srgb, var(--brass) 65%, var(--base));
+  background: none;
+}
+
+:root[data-theme="deco"] .choice {
+  border-color: color-mix(in srgb, var(--brass) 55%, var(--base));
+  border-radius: 0.5rem;
+  corner-shape: scoop;
+}
+
+:root[data-theme="deco"] .choice > .choice-option {
+  border-radius: 0.35rem;
+  corner-shape: scoop;
+}
+
+:root[data-theme="deco"] .side-tab {
+  border-radius: 0.5rem;
+  corner-shape: scoop;
+}
+
+:root[data-theme="deco"] .side-tab[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+:where(:root[data-theme="deco"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+  border-color: color-mix(in srgb, var(--brass) 60%, var(--base));
+  background: var(--surface);
+  color: var(--text);
+}
+
+:where(:root[data-theme="deco"]) #talk {
+  border-color: var(--brass);
+  background: var(--brass);
+  color: var(--crust);
+}
+
+:root[data-theme="deco"] :is(#groups, .group-arrange, .group-tick-done, .group-remove, #restart) {
+  border-radius: 8px;
+  corner-shape: scoop;
+}
+
+:root[data-theme="deco"] :is(#voice, #ears, #over)[aria-pressed="false"] {
+  color: var(--red);
+}
+
+/* The dots are lozenges. */
+:root[data-theme="deco"] #dots button {
+  border-radius: 50%;
+  corner-shape: bevel;
+}
+
+:root[data-theme="deco"] #dots button[aria-current="true"] {
+  border-radius: 50%;
+}
+
+:root[data-theme="deco"] :is(.group-card, .theme-card) {
+  border-color: color-mix(in srgb, var(--brass) 60%, var(--base));
+  border-radius: 14px;
+  corner-shape: scoop;
+  box-shadow: none;
+}
+
+:root[data-theme="deco"] :is(.group-card, .theme-card)[aria-current="true"] {
+  border-color: var(--brass);
+}
+
+:root[data-theme="deco"] .group-card-item {
+  background: var(--line);
+}
+
+:root[data-theme="deco"] #answer {
+  border-top: 4px double var(--brass);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* =====================================================================
+   Blocks: a wall of flat colour. Tiles meet edge to edge with no gap,
+   each in the next of six colours, under heavy black type.
+   ===================================================================== */
+
+:root[data-theme="blocks"] #grid {
+  gap: 0;
+  padding: 0;
+}
+
+:root[data-theme="blocks"] .tabbed #grid {
+  padding-top: 0;
+}
+
+:root[data-theme="blocks"] .tabs-side #grid {
+  padding-top: 0;
+}
+
+/* What is drawn in a tile is a tint of the tile's own colour, so that a
+   track or a rule belongs to it. */
+:root[data-theme="blocks"] .widget {
+  --block: var(--block-4);
+  /* What a button is filled with: white, except on the white tile, where it
+     would be lost. */
+  --button: var(--surface);
+  --inset: color-mix(in srgb, var(--text) 10%, var(--block));
+  --overlay: color-mix(in srgb, var(--text) 24%, var(--block));
+  --line: color-mix(in srgb, var(--text) 26%, var(--block));
+  --muted: color-mix(in srgb, var(--text) 74%, var(--block));
+  padding: 1.1rem 1.3rem;
+  border: 0;
+  border-radius: 0;
+  background: var(--block);
+  box-shadow: none;
+}
+
+:root[data-theme="blocks"] .widget:nth-child(6n + 1) { --block: var(--block-1); }
+:root[data-theme="blocks"] .widget:nth-child(6n + 2) { --block: var(--block-2); }
+:root[data-theme="blocks"] .widget:nth-child(6n + 3) { --block: var(--block-3); }
+:root[data-theme="blocks"] .widget:nth-child(6n + 4) { --button: var(--inset); }
+:root[data-theme="blocks"] .widget:nth-child(6n + 5) { --block: var(--block-5); }
+:root[data-theme="blocks"] .widget:nth-child(6n) { --block: var(--block-6); }
+
+:root[data-theme="blocks"] .widget[data-dress="wash"]:not(.maximized),
+:root[data-theme="blocks"] .widget[data-dress="bare"]:not(.maximized) {
+  padding: 1.1rem 1.3rem;
+  background: var(--block);
+}
+
+:root[data-theme="blocks"] .widget-title {
+  color: var(--text);
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.015em;
+  text-transform: none;
+}
+
+:root[data-theme="blocks"] .label:not(.widget-title) {
+  color: var(--text);
+  font-size: 0.86rem;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+:root[data-theme="blocks"] :is(
+  [class$="-figure"], [class*="-figure "], .clock-time, .alarm-next, .countdown-big,
+  .days-since-count, .fx-rate, .mnext-days, .plane-nearest-call, .radio-freq, .rx-big,
+  .sat-next-when, .status-count, .stock-price, .sun-time, .timer-face, .weather-now,
+  .wedding-big
+) {
+  font-stretch: 88%;
+  font-weight: 800;
+  letter-spacing: -0.045em;
+}
+
+:root[data-theme="blocks"] :is([class$="-figure"], [class*="-figure "], .stock-price) small {
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+:root[data-theme="blocks"] .clock-date {
+  color: var(--text);
+  font-weight: 700;
+}
+
+:root[data-theme="blocks"] .widget.maximized {
+  inset: 0;
+  padding: 1.6rem 1.9rem;
+  background: var(--block);
+}
+
+:root[data-theme="blocks"] .widget-detail {
+  background: var(--block);
+}
+
+:root[data-theme="blocks"] .sheet-panel {
+  border: 0;
+  border-radius: 0;
+}
+
+:root[data-theme="blocks"] :where(.button, .icon-button, .fam-round, .ticker-next, .fam-drop-button, .sp-kind) {
+  border-color: transparent;
+  background: var(--button, var(--mantle));
+  font-weight: 700;
+}
+
+:root[data-theme="blocks"] .choice {
+  border: 0;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+:root[data-theme="blocks"] .side-tab[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+/* On the white strip under the wall: black marks, Clank's own in the
+   first of the colours. */
+:where(:root[data-theme="blocks"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+  border-color: transparent;
+  background: var(--mantle);
+  color: var(--text);
+}
+
+:where(:root[data-theme="blocks"]) #talk {
+  background: var(--block-1);
+}
+
+:root[data-theme="blocks"] :is(#voice, #ears, #over)[aria-pressed="false"] {
+  background: var(--block-3);
+}
+
+:root[data-theme="blocks"] #group-sheet:not(.arranging) {
+  gap: 0;
+}
+
+:root[data-theme="blocks"] :is(.group-card, .theme-card) {
+  border: 0.35rem solid transparent;
+  border-radius: 0;
+  background: var(--block-2);
+  box-shadow: none;
+}
+
+:root[data-theme="blocks"] :is(.group-card, .theme-card):nth-child(5n + 2) { background: var(--block-1); }
+:root[data-theme="blocks"] :is(.group-card, .theme-card):nth-child(5n + 3) { background: var(--block-3); }
+:root[data-theme="blocks"] :is(.group-card, .theme-card):nth-child(5n + 4) { background: var(--block-5); }
+:root[data-theme="blocks"] :is(.group-card, .theme-card):nth-child(5n) { background: var(--block-6); }
+
+:root[data-theme="blocks"] :is(.group-card, .theme-card)[aria-current="true"] {
+  border: 0.35rem solid var(--text);
+}
+
+:root[data-theme="blocks"] .group-card-item {
+  background: color-mix(in srgb, var(--crust) 60%, transparent);
+}
+
+:root[data-theme="blocks"] :is(.group-card, .theme-card) :is(.group-hint, .group-card-count) {
+  color: var(--text);
+}
+
+:root[data-theme="blocks"] #answer {
+  border-top: 0;
+  border-radius: 0;
+  background: var(--block-1);
+  box-shadow: none;
+}
+
+/* =====================================================================
+   Departures: an airport's board. A yellow sign over each tile, charcoal
+   under it, and the clock split across the middle like flaps.
+   ===================================================================== */
+
+:root[data-theme="departures"] #grid {
+  gap: 0.7rem;
+}
+
+:root[data-theme="departures"] .widget {
+  border: 0;
+  border-radius: 0.35rem;
+  background: color-mix(in srgb, var(--surface) 55%, var(--base));
+  box-shadow: none;
+}
+
+:root[data-theme="departures"] .widget-title {
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+/* The sign: across the whole tile, black on yellow. */
+:root[data-theme="departures"] .widget:not(.maximized, [data-dress="edge"], [data-dress="bare"]) > .widget-title {
+  margin: -0.9rem -1.1rem 0.75rem;
+  padding: 0.24rem 1.1rem 0.28rem;
+  background: var(--yellow);
+  color: var(--crust);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+:root[data-theme="departures"] .widget.maximized > .widget-title {
+  color: var(--yellow);
+  font-size: 1.3rem;
+}
+
+:root[data-theme="departures"] .label:not(.widget-title) {
+  letter-spacing: 0.02em;
+}
+
+:root[data-theme="departures"] :is(
+  [class$="-figure"], [class*="-figure "], .clock-time, .alarm-next, .countdown-big,
+  .days-since-count, .fx-rate, .mnext-days, .plane-nearest-call, .radio-freq, .rx-big,
+  .sat-next-when, .status-count, .stock-price, .sun-time, .timer-face, .weather-now,
+  .wedding-big
+) {
+  font-weight: 500;
+  letter-spacing: 0;
+}
+
+/* The clock is a pair of flaps, with the gap between their two halves. */
+:root[data-theme="departures"] .widget[data-type="clock"]:not(.maximized) {
+  background: color-mix(in srgb, var(--surface) 55%, var(--base));
+}
+
+:root[data-theme="departures"] .clock-time {
+  padding: 0.06em 0.16em;
+  border-radius: 0.08em;
+  background: var(--crust);
+  font-weight: 600;
+  -webkit-mask: linear-gradient(var(--crust) calc(50% - 0.018em), transparent 0 calc(50% + 0.018em), var(--crust) 0);
+  mask: linear-gradient(var(--crust) calc(50% - 0.018em), transparent 0 calc(50% + 0.018em), var(--crust) 0);
+}
+
+:root[data-theme="departures"] .clock-date {
+  color: var(--yellow);
+  font-weight: 500;
+}
+
+:root[data-theme="departures"] .list-row {
+  border-top: 2px solid var(--base);
+}
+
+:root[data-theme="departures"] .list-row:first-child {
+  border-top: 0;
+}
+
+:root[data-theme="departures"] .widget[data-dress="wash"]:not([data-type="clock"], .maximized) {
+  background: color-mix(in srgb, var(--tile-accent, var(--page-accent)) 12%, color-mix(in srgb, var(--surface) 55%, var(--base)));
+}
+
+:root[data-theme="departures"] .widget-detail,
+:root[data-theme="departures"] .widget.maximized {
+  background: color-mix(in srgb, var(--surface) 55%, var(--base));
+}
+
+:root[data-theme="departures"] .sheet-panel {
+  border: 0;
+  border-top: 0.5rem solid var(--yellow);
+  border-radius: 0.35rem;
+}
+
+:root[data-theme="departures"] :where(.button, .icon-button, .fam-round, .ticker-next, .fam-drop-button, .sp-kind) {
+  border-color: transparent;
+  border-radius: 0.3rem;
+  background: var(--line);
+}
+
+:root[data-theme="departures"] .choice {
+  border: 0;
+  border-radius: 0.35rem;
+  background: var(--inset);
+}
+
+:root[data-theme="departures"] .choice > .choice-option,
+:root[data-theme="departures"] .side-tab {
+  border-radius: 0.25rem;
+}
+
+:root[data-theme="departures"] .side-tab[aria-pressed="true"] {
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+:where(:root[data-theme="departures"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+  border-color: transparent;
+  border-radius: 6px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+:where(:root[data-theme="departures"]) #talk {
+  background: var(--yellow);
+  color: var(--crust);
+}
+
+:root[data-theme="departures"] :is(#voice, #ears, #over)[aria-pressed="false"] {
+  color: var(--red);
+}
+
+:root[data-theme="departures"] #dots button {
+  border-radius: 2px;
+}
+
+:root[data-theme="departures"] :is(.group-card, .theme-card) {
+  border-radius: 6px;
+  box-shadow: none;
+}
+
+:root[data-theme="departures"] .group-card-item {
+  border-radius: 3px;
+  background: var(--line);
+}
+
+:root[data-theme="departures"] :is(.group-arrange, .group-tick-done, .group-remove, #restart) {
+  border-radius: 6px;
+}
+
+:root[data-theme="departures"] #answer {
+  border-top: 6px solid var(--yellow);
+  border-radius: 0;
+  box-shadow: none;
+}
+
+/* A line of four scores that the wider of these faces ran past. */
+:is(:root[data-theme="blueprint"], :root[data-theme="porcelain"], :root[data-theme="deco"], :root[data-theme="blocks"]) .ttt-score {
+  gap: 0.5em;
+  font-size: 0.66rem;
 }

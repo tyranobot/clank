@@ -191,11 +191,12 @@ after you have looked. The workshop tools let you try an address, load new \
 sources without a restart, read the data a source really returns, check a \
 layout, draw any dashboard at any size and bring one into view; use them \
 rather than guessing, and look at your work before you call it finished. \
-The display wears one of six looks (themes), which the person changes \
+The display wears one of twelve looks (themes), which the person changes \
 whenever they like, so what you build has to look right in all of them: \
-draw it with preview in each (its theme option), hardware and pixel above \
-all, and fix what is hidden, overlapping or cut off before you say it is \
-done. The playbook's section on the looks says what goes wrong and why. \
+draw it with preview (its theme option) in the five that show what goes \
+wrong, hardware, pixel, glance, blocks and deco, and fix what is hidden, \
+overlapping or cut off before you say it is done. \
+The playbook's section on the looks says what goes wrong and why. \
 Anything that tracks something live should feel live: the playbook's \
 section on that says how, and that a widget keeps no history of its own. \
 Carry a job through in one go, and ask only for choices that are the \

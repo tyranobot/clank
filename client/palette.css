@@ -388,3 +388,252 @@
   --map-water: #0b1415;
   color-scheme: dark;
 }
+
+/* Broadsheet: newsprint and black ink, with one spot colour, red. */
+:root[data-theme="broadsheet"],
+[data-theme="broadsheet"] {
+  --rosewater: #6b3a30;
+  --flamingo: #7c3434;
+  --pink: #842a5c;
+  --mauve: #543078;
+  --red: #a01c16;
+  --maroon: #7d2a26;
+  --peach: #84400c;
+  --yellow: #665000;
+  --green: #24592f;
+  --teal: #135752;
+  --sky: #165670;
+  --sapphire: #1b5078;
+  --blue: #213f82;
+  --lavender: #43458a;
+  --text: #171614;
+  --subtext0: #55534e;
+  --overlay0: #77746d;
+  --surface2: #9b9890;
+  --surface1: #bdbab2;
+  --surface0: #d8d5cc;
+  --base: #e6e4de;
+  --mantle: #d9d6cf;
+  --crust: #f1efea;
+  --bg: var(--base);
+  --inset: var(--mantle);
+  --surface: var(--surface0);
+  --line: var(--surface1);
+  --overlay: var(--surface2);
+  --muted: var(--subtext0);
+  --map-water: #c9cdce;
+  --accent: var(--red);
+  --on-accent: var(--crust);
+  --good: var(--green);
+  --bad: var(--red);
+  color-scheme: light;
+}
+
+/* Blueprint: white line on cyanotype blue. Colours are pale, as chalk is. */
+:root[data-theme="blueprint"],
+[data-theme="blueprint"] {
+  --rosewater: #ffe1d6;
+  --flamingo: #ffcfc8;
+  --pink: #ffc2e2;
+  --mauve: #d9ccff;
+  --red: #ffaea4;
+  --maroon: #ffc0b8;
+  --peach: #ffcf9f;
+  --yellow: #ffe88f;
+  --green: #b4f0c4;
+  --teal: #a6efe4;
+  --sky: #aee6ff;
+  --sapphire: #9fd6ff;
+  --blue: #b5ccff;
+  --lavender: #ccd2ff;
+  --text: #f1f6ff;
+  --subtext0: #b3c9ee;
+  --overlay0: #84a3d8;
+  --surface2: #567dbd;
+  --surface1: #3c66ab;
+  --surface0: #1d4c96;
+  --base: #113a7c;
+  --mantle: #0d3069;
+  --crust: #0a2655;
+  --bg: var(--base);
+  --inset: var(--mantle);
+  --surface: var(--surface0);
+  --line: var(--surface1);
+  --overlay: var(--surface2);
+  --muted: var(--subtext0);
+  --map-water: #0d3069;
+  --accent: var(--text);
+  --on-accent: var(--base);
+  --good: var(--green);
+  --bad: var(--red);
+  color-scheme: dark;
+}
+
+/* Porcelain: white glaze and cobalt. */
+:root[data-theme="porcelain"],
+[data-theme="porcelain"] {
+  --rosewater: #80483c;
+  --flamingo: #8c3f3f;
+  --pink: #93316c;
+  --mauve: #5b379e;
+  --red: #ab1f2e;
+  --maroon: #8f3039;
+  --peach: #8c460f;
+  --yellow: #6b5300;
+  --green: #1f6338;
+  --teal: #125f5c;
+  --sky: #125f80;
+  --sapphire: #19578c;
+  --blue: #1c3fae;
+  --lavender: #454ba3;
+  --text: #17254a;
+  --subtext0: #526083;
+  --overlay0: #7683a3;
+  --surface2: #a9b5ce;
+  --surface1: #d3dae8;
+  --surface0: #e6ecf6;
+  --base: #e9edf3;
+  --mantle: #eef1f7;
+  --crust: #ffffff;
+  --bg: var(--base);
+  --inset: var(--mantle);
+  --surface: var(--surface0);
+  --line: var(--surface1);
+  --overlay: var(--surface2);
+  --muted: var(--subtext0);
+  --map-water: #c5d3ee;
+  --accent: var(--blue);
+  --on-accent: var(--crust);
+  --good: var(--green);
+  --bad: var(--red);
+  color-scheme: light;
+}
+
+/* Deco: dark green lacquer and brass. */
+:root[data-theme="deco"],
+[data-theme="deco"] {
+  --rosewater: #efd3bd;
+  --flamingo: #e6b8a2;
+  --pink: #e3a3b0;
+  --mauve: #c3a9d6;
+  --red: #ec7a64;
+  --maroon: #e09480;
+  --peach: #eda766;
+  --yellow: #e8cf7a;
+  --green: #93cf9a;
+  --teal: #7ccbb6;
+  --sky: #9cd0d2;
+  --sapphire: #7fbccb;
+  --blue: #9ab6de;
+  --lavender: #b6b8e0;
+  --text: #f3ead2;
+  --subtext0: #b8b491;
+  --overlay0: #8a8b69;
+  --surface2: #4f6a50;
+  --surface1: #2f4c3a;
+  --surface0: #16382a;
+  --base: #071a12;
+  --mantle: #05130d;
+  --crust: #030c08;
+  --bg: var(--base);
+  --inset: var(--mantle);
+  --surface: var(--surface0);
+  --line: var(--surface1);
+  --overlay: var(--surface2);
+  --muted: var(--subtext0);
+  --brass: #d9ae55;
+  --map-water: #0b2a2a;
+  --accent: var(--brass);
+  --on-accent: var(--crust);
+  --good: var(--green);
+  --bad: var(--red);
+  color-scheme: dark;
+}
+
+/* Blocks: flat colour edge to edge and black type. The colours by name are
+   inks dark enough to read on any of the six grounds. */
+:root[data-theme="blocks"],
+[data-theme="blocks"] {
+  --rosewater: #6e2f20;
+  --flamingo: #7c2626;
+  --pink: #86124f;
+  --mauve: #4d2391;
+  --red: #960f18;
+  --maroon: #74201f;
+  --peach: #7a3300;
+  --yellow: #574300;
+  --green: #0b5030;
+  --teal: #064d50;
+  --sky: #0a4a68;
+  --sapphire: #0d4478;
+  --blue: #113a92;
+  --lavender: #33348c;
+  --text: #111111;
+  --subtext0: #3b3b3b;
+  --overlay0: #6a6a6a;
+  --surface2: #8f8f8f;
+  --surface1: #c4c4c4;
+  --surface0: #ffffff;
+  --base: #ffffff;
+  --mantle: #e9e9e9;
+  --crust: #ffffff;
+  --bg: var(--base);
+  --inset: var(--mantle);
+  --surface: var(--surface0);
+  --line: var(--surface1);
+  --overlay: var(--surface2);
+  --muted: var(--subtext0);
+  --block-1: #ffcb1f;
+  --block-2: #93c9f5;
+  --block-3: #ff9f83;
+  --block-4: #ffffff;
+  --block-5: #8edbb4;
+  --block-6: #cdb8f7;
+  --map-water: #b9d9f2;
+  --accent: var(--text);
+  --on-accent: var(--base);
+  --good: var(--green);
+  --bad: var(--red);
+  color-scheme: light;
+}
+
+/* Departures: an airport's board. Charcoal flaps, white letters, and the
+   yellow of the signs over them. */
+:root[data-theme="departures"],
+[data-theme="departures"] {
+  --rosewater: #ffd9cc;
+  --flamingo: #ffb9b0;
+  --pink: #ff9ccb;
+  --mauve: #c9a6ff;
+  --red: #ff6a5c;
+  --maroon: #ff8d82;
+  --peach: #ffa64d;
+  --yellow: #ffd21a;
+  --green: #7ddc7a;
+  --teal: #5fd6c4;
+  --sky: #7fd0ff;
+  --sapphire: #62b8ff;
+  --blue: #86aeff;
+  --lavender: #b7bbff;
+  --text: #f5f5f0;
+  --subtext0: #a9adb3;
+  --overlay0: #7b8087;
+  --surface2: #4d525a;
+  --surface1: #34383e;
+  --surface0: #2b2f35;
+  --base: #141619;
+  --mantle: #0c0d0f;
+  --crust: #08090a;
+  --bg: var(--base);
+  --inset: var(--mantle);
+  --surface: var(--surface0);
+  --line: var(--surface1);
+  --overlay: var(--surface2);
+  --muted: var(--subtext0);
+  --map-water: #17222e;
+  --accent: var(--yellow);
+  --on-accent: var(--crust);
+  --good: var(--green);
+  --bad: var(--red);
+  color-scheme: dark;
+}

@@ -607,13 +607,15 @@ def create_server(workshop: Workshop) -> MCPServer:
         With tab (a tab's title) that tab of the layout is drawn. With values,
         the layout is drawn with those in place of its own ({"team": "BUF"}).
 
-        With theme (classic, tonal, hardware, glance, pixel or noir) it is drawn in
-        that look, whatever the displays are wearing; without, in the look
-        they wear. The person may change the look at any time, so anything
-        you build or rework is drawn in every look before it is called done:
-        hardware is the light one, where a colour that assumed a dark tile
-        disappears, and pixel is the square one with the widest lettering,
-        where text stops fitting."""
+        With theme (classic, tonal, hardware, glance, pixel, noir, broadsheet,
+        blueprint, porcelain, deco, blocks or departures) it is drawn in that
+        look, whatever the displays are wearing; without, in the look they
+        wear. The person may change the look at any time, so anything you
+        build or rework is drawn in five of them before it is called done:
+        hardware is light, where a colour that assumed a dark tile disappears;
+        pixel is square with the widest lettering, where text stops fitting;
+        glance has no tiles; in blocks each tile is a different bright colour;
+        and deco cuts the tile's corners and centres its title."""
         return workshop.preview(dashboard, width, height, widget, tap, tab, values, theme)
 
     @server.tool()
