@@ -81,7 +81,7 @@ What was picked is kept in `.cache/thinks-with.json` and goes before the config.
 | `model` | The model to use there. An endpoint without one is not offered on the displays |
 | `api_key`, `headers` | The key, sent the way the protocol sends one. `headers` adds others, or replaces that one: `{ api-key = "..." }` for Azure |
 | `extra` | Put into every request as it is: `{ temperature = 0.3 }`, `{ reasoning_effort = "low" }` |
-| `context_tokens` | How much the model holds; 128000 if left out. His instructions and tools alone take about 25,000, so under 50,000 is cramped. Past four fifths of it the oldest of a conversation is cut down |
+| `context_tokens` | How much the model holds. If left out he asks the server, uses at most 400000 of what it says, and takes 128000 where it does not say. His instructions and tools alone take about 25,000, so under 50,000 is cramped. Past four fifths of it the oldest of a conversation is cut down |
 | `max_output_tokens` | The most it may write in one message. Left to the server, or 32000 where the protocol demands a number |
 | `sees` | `false` if the model cannot be shown pictures. Then name one that can, `endpoint` and `model`, under `[voice.brain.eyes]`: it tells him in words what is in each picture |
 | `tool_calls` | Seldom needed. `"native"` (the default) hands the tools over the protocol's own way; `"text"` describes them to the model in words and reads its calls out of what it writes, for a model or a server with no tool calling. Clank changes over by himself, until the next restart, when the server says it has no tool calling, or when it swallows calls written as text. Set `"text"` only for a server that takes the tools and says nothing while its model never uses them (`./clank doctor` shows that) |

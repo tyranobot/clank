@@ -14,6 +14,7 @@ This file holds what both need on every task: the rules, the map, and where the 
 | Read this | When |
 |---|---|
 | `docs/clank-playbook.md` | Building or reworking a widget, a data source or a dashboard: the method, the house style, and a tested list of APIs that need no key |
+| `docs/dashboard-design.md` | Making or reworking a whole dashboard: choosing what goes on it, making it vibrant, and the ready-made `show-*` widgets that need no new code |
 | `docs/architecture.md` | Changing how something works: voice turns, hands-free listening, sources, alarms, email, the tablet's apps, the screen picture, every route |
 | `docs/operations.md` | Running, restarting, checking or repairing it on this computer |
 | `docs/storage.md` | Adding anything that writes to disk or keeps history: what is written today, what bounds each thing, and the rule for history |
@@ -115,8 +116,9 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `desk_display/*_tools.py` | Clank's tools, each an MCP server started per request: `workshop` (building), `calendar`, `drive`, `alarms`, `tablet` (other apps), `spotify`, `tv`, `tasks` (lists) |
 | `client/index.html`, `client.js`, `client.css` | The shell: frames, dock, talk button, voice and hearing on and off, hands-free, conversation panel, alarm screen |
 | `client/board.html`, `board.js`, `board.css` | The widget board: grid, edit mode, settings forms |
-| `client/widgets/*.js` | Widget types, loaded automatically |
+| `client/widgets/*.js` | Widget types, loaded automatically; `show.js` holds the ready-made ones that show any source |
 | `client/dashboard.js`, `dashboard.css`, `palette.css`, `type.css`, `themes.css` | Shared helpers, base styles, every colour, the typefaces, and the looks a display can wear |
+| `client/graphics.js`, `client/graphics.css` | The kit's pictures: dials, rings, ranked bars, columns, timelines, photographs, cards, and how a tile is dressed |
 | `client/kit.js`, `client/vendor/` | The kit every widget builds from, and the libraries and typefaces behind it (NumberFlow, uPlot, MapLibre, Lucide, Inter, and the looks' Outfit, Doto, Geist Mono, Pixelify Sans and Silkscreen) |
 | `dashboards/*.json`, `*.html` | Layouts on a 12 x 8 grid, and free-form pages |
 | `dashboards/*.local.json` | Not tracked: what each layout's widgets keep, and what a person has put in them |

@@ -524,8 +524,8 @@ def create_server(workshop: Workshop) -> MCPServer:
         `path` (for example events[0].competitions) shows one part; it may be
         a JMESPath expression, to choose and cut down a long list in one
         call: rows[?kind=='move'].[name, share]. `values`
-        fills in what a source lets its reader choose (its `client_variables`),
-        as a widget does: {"champions_name": "incineroar"}."""
+        fills in what a source lets its reader choose (its `client_variables`
+        and `client_texts`), as a widget does: {"champions_name": "incineroar"}."""
         payload = workshop.ask_server(
             "GET",
             f"/api/data/{name}",

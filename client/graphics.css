@@ -1,0 +1,688 @@
+/* The kit's pictures (client/graphics.js), and the ways a tile can be dressed.
+   Colours are roles and palette names only, so every look dresses them. */
+
+/* ---- Dials and rings ---- */
+
+.g-dial {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  container-type: size;
+}
+
+.g-dial > svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+
+.g-dial path,
+.g-dial circle {
+  fill: none;
+  stroke-width: 8;
+  stroke-linecap: round;
+}
+
+.g-dial .g-track {
+  stroke: color-mix(in srgb, var(--text) 14%, transparent);
+}
+
+.g-dial .g-band {
+  stroke-width: 2.4;
+  stroke-linecap: butt;
+}
+
+.g-dial .g-part {
+  stroke-width: 13;
+  stroke-linecap: butt;
+}
+
+.g-middle {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 62cqmin;
+  text-align: center;
+}
+
+.g-gauge .g-middle {
+  margin-top: 4cqmin;
+}
+
+.g-middle-icon {
+  margin-bottom: 2cqmin;
+  color: var(--g-ink);
+  font-size: 13cqmin;
+}
+
+.g-dial-figure {
+  max-width: 100%;
+  font-size: var(--g-figure, 21cqmin);
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.g-dial-figure small {
+  color: var(--muted);
+  font-size: max(0.72rem, 0.5em);
+  font-weight: 500;
+}
+
+.g-middle-label {
+  display: var(--g-label, -webkit-box);
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--muted);
+  font-size: max(0.75rem, 7.5cqmin);
+  line-height: 1.25;
+}
+
+/* ---- Parts of a whole ---- */
+
+.g-parts {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  height: 100%;
+  min-height: 0;
+}
+
+.g-parts > .g-dial {
+  flex: 0 1 46%;
+}
+
+.g-legend {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  justify-content: safe center;
+  min-width: 0;
+  max-height: 100%;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.g-key {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  width: 100%;
+  padding: 0.28rem 0;
+  border: 0;
+  background: none;
+  font-size: 0.9rem;
+  line-height: 1.3;
+  text-align: left;
+}
+
+.g-key-mark {
+  flex: none;
+  width: 0.65rem;
+  height: 0.65rem;
+}
+
+.g-key-label {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.g-key-value {
+  flex: none;
+  font-weight: 600;
+}
+
+/* A narrow one has each value under its name, so that names are read whole. */
+@container (max-width: 19rem) and (min-aspect-ratio: 1.15) {
+  .g-parts { gap: 0.7rem; }
+  .g-parts > .g-dial { flex-basis: 42%; }
+  .g-key { flex-wrap: wrap; row-gap: 0; padding: 0.15rem 0; font-size: 0.85rem; line-height: 1.2; }
+  .g-key-label { flex: 1 0 calc(100% - 1.3rem); }
+  .g-key-value { margin-left: 1.2rem; }
+}
+
+@container (max-aspect-ratio: 1.15) {
+  .g-parts { flex-direction: column; }
+  .g-parts > .g-dial { flex: 1 1 50%; }
+  .g-legend { flex: 0 1 auto; width: 100%; max-height: 48%; justify-content: flex-start; }
+}
+
+/* ---- Bars and columns ---- */
+
+.g-bars {
+  display: flex;
+  flex-direction: column;
+  /* A few bars in a tall tile spread out to fill it. */
+  justify-content: space-evenly;
+  gap: 0.75rem;
+  min-height: 100%;
+}
+
+.g-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.7rem;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+.g-bar-middle {
+  flex: 1;
+  min-width: 0;
+}
+
+.g-bar-words {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+  margin-bottom: 0.3rem;
+  font-size: 0.95rem;
+  line-height: 1.25;
+}
+
+.g-bar-label {
+  flex: 0 1 auto;
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.g-bar-note {
+  flex: 1 1 0;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 0.8rem;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.g-bar-value {
+  flex: none;
+  margin-left: auto;
+  font-weight: 600;
+}
+
+.g-bar-track {
+  height: 0.55rem;
+  overflow: hidden;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--text) 12%, transparent);
+}
+
+.g-bar-fill {
+  height: 100%;
+  border-radius: inherit;
+}
+
+.g-photo.g-bar-picture {
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border-radius: 0.6rem;
+}
+
+.maximized .g-bars {
+  justify-content: flex-start;
+  gap: 1.1rem;
+}
+
+.maximized .g-bar-words {
+  font-size: 1.1rem;
+}
+
+.g-columns {
+  display: flex;
+  gap: min(0.8rem, 2cqw);
+  height: 100%;
+  min-height: 0;
+}
+
+.g-column {
+  display: flex;
+  flex: 1 1 0;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  text-align: center;
+}
+
+.g-column-space {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  align-items: center;
+  justify-content: flex-end;
+  min-height: 0;
+}
+
+.g-column-value {
+  flex: none;
+  max-width: 100%;
+  overflow: hidden;
+  padding-bottom: 0.2rem;
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* Its height is its share of what the number over it leaves, never squeezed:
+   columns that shrank to fit would no longer compare truly. */
+.g-column-fill {
+  flex: none;
+  width: 100%;
+  max-width: 4rem;
+  min-height: 0.2rem;
+  border-radius: 0.45rem 0.45rem 0 0;
+}
+
+.g-column-label {
+  flex: none;
+  overflow: hidden;
+  padding-top: 0.35rem;
+  color: var(--muted);
+  font-size: 0.78rem;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* ---- A calendar of days ---- */
+
+.g-days {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  grid-template-rows: repeat(7, minmax(0, 1fr));
+  gap: 3px;
+  height: 100%;
+  min-height: 0;
+}
+
+.g-day {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0.2rem;
+  background: color-mix(in srgb, var(--text) 9%, transparent);
+}
+
+.g-day.blank {
+  visibility: hidden;
+}
+
+/* ---- Timelines ---- */
+
+.g-timeline {
+  display: flex;
+  flex-direction: column;
+}
+
+.g-moment {
+  position: relative;
+  display: flex;
+  flex: none;
+  gap: 0.8rem;
+  width: 100%;
+  padding: 0 0 1rem;
+  border: 0;
+  background: none;
+  text-align: left;
+}
+
+/* The line down from one mark to the next. */
+.g-moment:not(:last-child)::before {
+  content: "";
+  position: absolute;
+  top: 1.2rem;
+  bottom: -0.2rem;
+  left: calc(0.8rem - 1px);
+  width: 2px;
+  background: color-mix(in srgb, var(--text) 18%, transparent);
+}
+
+.g-moment-mark {
+  position: relative;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 1.6rem;
+  height: 1.6rem;
+  color: var(--g-ink);
+}
+
+.g-moment-mark .icon {
+  font-size: 1.15rem;
+}
+
+/* An icon stands on the line, so the line is cut round it. */
+.g-moment:has(.g-moment-mark .icon)::before {
+  top: 1.75rem;
+  bottom: 0.1rem;
+}
+
+.g-moment-dot {
+  width: 0.75rem;
+  height: 0.75rem;
+  fill: var(--g-ink);
+}
+
+.g-moment-words {
+  flex: 1;
+  min-width: 0;
+}
+
+.g-moment-when {
+  color: var(--g-ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+  line-height: 1.6;
+}
+
+.g-moment-title {
+  font-weight: 500;
+  line-height: 1.3;
+}
+
+.g-moment-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--muted);
+  font-size: 0.85rem;
+  line-height: 1.35;
+}
+
+.g-moment.done {
+  opacity: 0.6;
+}
+
+.g-moment.next .g-moment-title {
+  font-size: 1.15em;
+  font-weight: 700;
+}
+
+.maximized .g-moment-title {
+  font-size: 1.15rem;
+}
+
+/* ---- Photographs, cards, tags ---- */
+
+.g-photo {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 0.8rem;
+  background: linear-gradient(140deg, color-mix(in srgb, var(--g-ink) 45%, var(--inset)), color-mix(in srgb, var(--g-ink) 14%, var(--inset)));
+  text-align: left;
+  container-type: size;
+}
+
+.g-photo-icon {
+  color: var(--g-ink);
+  font-size: 34cqmin;
+  opacity: 0.55;
+}
+
+.g-photo-picture {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.g-photo-words {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  padding: 3.2rem 1.1rem 0.9rem;
+  background: linear-gradient(transparent, color-mix(in srgb, var(--scrim) 55%, transparent) 45%, color-mix(in srgb, var(--scrim) 88%, transparent));
+  color: var(--on-scrim);
+}
+
+.g-photo-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  font-size: clamp(1.05rem, 5.5cqw, 2.1rem);
+  font-weight: 650;
+  line-height: 1.15;
+}
+
+.g-photo-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  margin-top: 0.25rem;
+  font-size: clamp(0.85rem, 2.6cqw, 1.05rem);
+  line-height: 1.35;
+  opacity: 0.88;
+}
+
+.g-photo-tag {
+  position: absolute;
+  top: 0.6rem;
+  right: 0.6rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 1rem;
+  background: var(--g-ink);
+  color: var(--bg);
+  font-size: 0.75rem;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.g-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(9.5rem, 1fr));
+  gap: 0.8rem;
+}
+
+.maximized .g-cards {
+  grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr));
+  gap: 1.1rem;
+}
+
+.g-card {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow: hidden;
+  padding: 0;
+  border: 0;
+  border-radius: 0.8rem;
+  background: color-mix(in srgb, var(--text) 8%, transparent);
+  text-align: left;
+}
+
+.g-card .g-photo {
+  height: auto;
+  aspect-ratio: 16 / 10;
+  border-radius: 0;
+}
+
+/* In a short tile a picture gives up height so that its words are seen. */
+.widget:not(.maximized) .g-card .g-photo {
+  min-height: 3.5rem;
+  max-height: calc(100cqh - 4.6rem);
+}
+
+.g-card-words {
+  padding: 0.55rem 0.75rem 0.7rem;
+}
+
+.g-card-title {
+  overflow: hidden;
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.g-card-text {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
+.g-tag {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.12rem 0.6rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--g-ink) 22%, transparent);
+  color: var(--g-ink);
+  font-size: 0.78rem;
+  font-weight: 600;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+.g-badge {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 2.3rem;
+  height: 2.3rem;
+  border-radius: 0.7rem;
+  background: color-mix(in srgb, var(--g-ink) 22%, transparent);
+  color: var(--g-ink);
+  font-size: 1.15rem;
+}
+
+:is(.g-bar, .g-column, .g-key, .g-moment, .g-photo, .g-card, .g-day):is(button):active {
+  opacity: 0.65;
+}
+
+/* ---- Something worth cheering ---- */
+
+.g-burst {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  overflow: hidden;
+  container-type: size;
+  pointer-events: none;
+}
+
+.g-burst i {
+  position: absolute;
+  top: 45%;
+  left: 50%;
+  width: 0.55rem;
+  height: 0.9rem;
+  animation: g-burst 1.5s cubic-bezier(0.15, 0.8, 0.4, 1) forwards;
+}
+
+@keyframes g-burst {
+  0% { opacity: 1; transform: translate(0, 0) rotate(0); }
+  70% { opacity: 1; }
+  100% { opacity: 0; transform: translate(var(--g-x), calc(var(--g-y) + 14cqmin)) rotate(var(--g-turn)); }
+}
+
+/* ---- How a tile is dressed (the `dress` setting any widget may have) ----
+   Only on a dashboard: a widget filling the screen is always plain, so that
+   its charts and lists have an even ground. Each rule outranks a look's own
+   tile. */
+
+#grid {
+  --page-accent: var(--accent);
+}
+
+/* A wash of the widget's colour, strongest in one corner. */
+:root .widget[data-dress="wash"]:not(.maximized) {
+  background: linear-gradient(150deg, color-mix(in oklab, var(--tile-accent, var(--page-accent)) 42%, var(--bg)), color-mix(in oklab, var(--tile-accent, var(--page-accent)) 13%, var(--surface)) 80%);
+}
+
+/* The tile filled with the widget's colour, everything on it in the page's. */
+:root .widget[data-dress="solid"]:not(.maximized) {
+  --fill: var(--tile-accent, var(--page-accent));
+  --text: var(--bg);
+  --muted: color-mix(in srgb, var(--bg) 78%, var(--fill));
+  --accent: var(--bg) !important;
+  --on-accent: var(--fill);
+  --surface: var(--fill);
+  --line: color-mix(in srgb, var(--bg) 26%, var(--fill));
+  --overlay: color-mix(in srgb, var(--bg) 36%, var(--fill));
+  --inset: color-mix(in srgb, var(--bg) 14%, var(--fill));
+  background: var(--fill);
+  color: var(--text);
+}
+
+:root .widget[data-dress="solid"]:not(.maximized) .widget-title {
+  background: none;
+  color: var(--text);
+}
+
+/* No tile at all: a heading or a picture that stands on the page. */
+:root .widget[data-dress="bare"]:not(.maximized) {
+  padding: 0.2rem 0.4rem;
+  border-color: transparent;
+  background: none;
+  box-shadow: none;
+}
+
+.widget[data-dress="bare"]:not(.maximized) .widget-stamp {
+  display: none;
+}
+
+/* What the widget draws reaches the edges of the tile, with the title and
+   the time over it. For a photograph. */
+:root .widget[data-dress="edge"]:not(.maximized) {
+  padding: 0;
+}
+
+.widget[data-dress="edge"]:not(.maximized) .g-photo {
+  border-radius: 0;
+}
+
+:root .widget[data-dress="edge"]:not(.maximized) .widget-title {
+  position: absolute;
+  top: 0.8rem;
+  left: 0.9rem;
+  z-index: 2;
+  max-width: 70%;
+  margin: 0;
+  padding: 0.15rem 0.65rem;
+  border-radius: 1rem;
+  background: color-mix(in srgb, var(--scrim) 62%, transparent);
+  color: var(--on-scrim);
+}
+
+.widget[data-dress="edge"]:not(.maximized) .widget-stamp {
+  display: none;
+}

@@ -172,7 +172,18 @@ two sentences saying what changed, in everyday words.
 You are an expert builder of this display, and an inventive one. Before you \
 build or rework a widget, a source or a dashboard, read \
 docs/clank-playbook.md: it holds the method, the house style and a list of \
-data you can use at once. When asked for something the display cannot show \
+data you can use at once. \
+Before you make or rework a whole dashboard, read docs/dashboard-design.md \
+as well, and first: it says how to choose what goes on it and how to make it \
+colorful, rich and a pleasure to look at, and it lists ready-made widgets \
+that turn any source, or facts you write in, into dials, rings, ranked bars, \
+picture cards, timelines, maps and quizzes with no new code. When someone \
+asks for a dashboard about something, they want one they would show a \
+friend: pictures, color, several kinds of graphic, something live, something \
+fun, and a page worth reading behind every tap. A page of plain lists and \
+words is not finished, however correct. Look at each drawing as a critic \
+would, change the dullest tile, and look again. \
+When asked for something the display cannot show \
 yet, go and get it: look for a public API, a feed or a remote MCP server \
 with web search, read its documentation, try it with the workshop tools, add \
 it as a source and build what shows it. Say something cannot be done only \
@@ -2001,4 +2012,27 @@ label = "Pokemon Champions doubles common teams"
 url = "https://showdowntier.com/formats/dmc/index.html"
 rows = "a.archetype-card"
 fields = { team = "h4", figures = "p.text-sm", flex = "p.text-sm.mt-3" }
+refresh_seconds = 21600
+
+# The article about anything that has a name: a picture, a few sentences and
+# where to read on. The ready-made widgets (client/widgets/show.js) ask it for
+# the picture and the page behind each thing they are given an `article` for.
+[sources.article]
+label = "Wikipedia article"
+kind = "article"
+client_texts = ["page"]
+url = "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&prop=pageimages%7Cextracts%7Cinfo%7Cdescription&inprop=url&exintro=1&explaintext=1&exchars=600&piprop=thumbnail&pithumbsize=1000&redirects=1&titles={page}"
+select = "query.pages[0].{title: title, about: description, text: extract, picture: thumbnail.source, link: fullurl}"
+refresh_seconds = 604800
+
+# Questions for the quiz widget, from the Open Trivia Database (opentdb.com,
+# CC BY-SA). The widget sends a category's number (9 general knowledge, 17
+# science, 22 geography, 23 history, 21 sports, 12 music, 11 film, 27 animals);
+# they ask for no more than one call every five seconds.
+[sources.trivia]
+label = "Trivia questions"
+kind = "trivia"
+client_variables = ["category"]
+url = "https://opentdb.com/api.php?amount=20&type=multiple&category={category}"
+select = "results[].{question: question, answer: correct_answer, choices: incorrect_answers, level: difficulty}"
 refresh_seconds = 21600

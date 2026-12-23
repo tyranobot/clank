@@ -124,6 +124,10 @@
   --on-accent: var(--crust);
   --good: var(--green);
   --bad: var(--red);
+  /* Laid over the foot of a photograph, and the words written on it: the
+     same in every look, because a photograph is. */
+  --scrim: #0a0a10;
+  --on-scrim: #ffffff;
 }
 
 :root[data-flavor="latte"] {

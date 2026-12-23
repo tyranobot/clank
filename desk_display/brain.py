@@ -39,6 +39,7 @@ from desk_display.endpoints import (
     EndpointError,
     TooLong,
     complete,
+    holds,
     images_of,
     simpler,
     text_of,
@@ -208,7 +209,9 @@ def shrink(messages: list[dict], goal: int, beside: str, kept: int = 4) -> None:
     for message in messages:
         message.pop("native", None)
     drop_images(messages, kept)
-    cut_results(messages[:-8], 400)
+    cut_oldest(messages, goal, beside, 400)
+    if tokens_in(messages, beside) > goal:
+        cut_results(messages[:-8], 400)
     while tokens_in(messages, beside) > goal:
         requests = [at for at, message in enumerate(messages) if message.get("request")]
         if len(requests) < 2:
@@ -218,6 +221,27 @@ def shrink(messages: list[dict], goal: int, beside: str, kept: int = 4) -> None:
         if tokens_in(messages, beside) <= goal:
             return
         cut_results(messages[: len(messages) - keep], longest)
+
+
+def cut_oldest(messages: list[dict], goal: int, beside: str, longest: int) -> None:
+    """Shorten what tools brought back, the oldest first and no more of it
+    than reaches the goal. What was read in docs/ is left: it says how the
+    work under way is done, and a model that loses it only reads it again."""
+    guides = {
+        call["id"]
+        for message in messages
+        for call in message.get("calls", [])
+        if "docs/" in str(call["arguments"].get("file_path", ""))
+    }
+    over = (tokens_in(messages, beside) - goal) * CHARS_PER_TOKEN
+    for message in messages[:-8]:
+        for result in message.get("results", []):
+            for block in result["content"] if result["id"] not in guides else []:
+                if over <= 0:
+                    return
+                if block["type"] == "text" and len(block["text"]) > longest:
+                    over -= len(block["text"]) - longest
+                    block["text"] = f"{block['text'][:longest]}\n{TAKEN_OUT}"
 
 
 def finish_calls(messages: list[dict]) -> None:
@@ -410,7 +434,8 @@ class Brain:
         messages = session["messages"]
         finish_calls(messages)
         fence = Fence(asked.folder, asked.denied)
-        most_chars = min(MAX_RESULT_CHARS, int(endpoint.context_tokens * CHARS_PER_TOKEN / 8))
+        limit = await holds(self.client, endpoint, model)
+        most_chars = min(MAX_RESULT_CHARS, int(limit * CHARS_PER_TOKEN / 8))
         seen = set(session["seen"])
         own = OwnTools(fence, self.client, asked.search, most_chars, seen)
         extra = ExtraTools(asked.servers, asked.allowed)
@@ -429,7 +454,6 @@ class Brain:
         # with Claude Code: they are at the front of all that is sent.
         system = session["system"].setdefault(asked.thinker.name, self.system_for(asked, told))
         beside = system + json.dumps(tools)
-        limit = endpoint.context_tokens
         messages.append(
             {
                 "role": "user",

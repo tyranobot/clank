@@ -1,0 +1,33 @@
+{
+  "title": "Planets",
+  "widgets": [
+    { "id": "head", "type": "show-heading", "x": 0, "y": 0, "w": 12, "h": 1, "settings": { "icon": "orbit", "heading": "The planets", "text": "Eight worlds around one star", "accent": "yellow" } },
+    { "id": "worlds", "type": "show-pictures", "x": 0, "y": 1, "w": 5, "h": 4, "settings": { "title": "Worlds", "article": "{name} (planet)", "facts": [["Across", "{km|number} km"], ["Moons", "{moons}"], ["A year lasts", "{year}"]],
+      "items": [
+        { "name": "Jupiter", "text": "The Great Red Spot is a storm wider than Earth", "km": 139820, "moons": 101, "year": "11.9 Earth years" },
+        { "name": "Saturn", "text": "Light enough, for its size, to float in water", "km": 116460, "moons": 274, "year": "29.4 Earth years" },
+        { "name": "Mars", "text": "Home of the tallest volcano known, Olympus Mons", "km": 6779, "moons": 2, "year": "687 days" },
+        { "name": "Neptune", "text": "Winds faster than the speed of sound here", "km": 49244, "moons": 16, "year": "165 Earth years" }
+      ] } },
+    { "id": "sizes", "type": "show-bars", "x": 5, "y": 1, "w": 4, "h": 4, "settings": { "title": "How big across", "accent": "peach", "value": "{km}", "unit": "km", "colour": "each", "article": "{name} (planet)", "facts": [["Across", "{km|number} km"], ["In miles", "{km|times:0.621|0}"]],
+      "items": [
+        { "name": "Jupiter", "km": 139820 }, { "name": "Saturn", "km": 116460 }, { "name": "Uranus", "km": 50724 }, { "name": "Neptune", "km": 49244 }, { "name": "Earth", "km": 12742 }
+      ] } },
+    { "id": "light", "type": "show-figure", "x": 9, "y": 1, "w": 3, "h": 2, "settings": { "title": "Sunlight takes", "accent": "sky", "icon": "sun", "data": { "minutes": 8.3 }, "value": "{minutes}", "unit": "min", "caption": "to reach Earth", "facts": [["To Mars", "12.7 min"], ["To Jupiter", "43 min"], ["To Neptune", "4.2 hours"]] } },
+    { "id": "hottest", "type": "show-figure", "x": 9, "y": 3, "w": 3, "h": 2, "settings": { "title": "The hottest", "accent": "red", "dress": "solid", "data": { "f": 867 }, "value": "{f}", "unit": "°F", "caption": "Venus, day and night" } },
+    { "id": "sun", "type": "show-parts", "x": 0, "y": 5, "w": 4, "h": 3, "settings": { "title": "The Sun is made of", "accent": "yellow", "dress": "wash", "value": "{share}", "article": "{name}",
+      "items": [{ "name": "Hydrogen", "share": 73 }, { "name": "Helium", "share": 25 }, { "name": "Heavier elements", "share": 2, "article": "Metallicity" }] } },
+    { "id": "visits", "type": "show-timeline", "x": 4, "y": 5, "w": 4, "h": 3, "settings": { "title": "First visits", "accent": "mauve", "time": "{on}", "when": "{on|year}", "history": true, "count": 3, "article": "{craft}",
+      "items": [
+        { "name": "Venus, by Mariner 2", "craft": "Mariner 2", "on": "1962-12-14", "icon": "rocket" },
+        { "name": "Mars, by Mariner 4", "craft": "Mariner 4", "on": "1965-07-15", "icon": "rocket" },
+        { "name": "Jupiter, by Pioneer 10", "craft": "Pioneer 10", "on": "1973-12-04", "icon": "satellite" },
+        { "name": "Neptune, by Voyager 2", "craft": "Voyager 2", "on": "1989-08-25", "icon": "satellite" }
+      ] } },
+    { "id": "quiz", "type": "show-quiz", "x": 8, "y": 5, "w": 4, "h": 3, "settings": { "title": "Quiz", "accent": "pink",
+      "items": [
+        { "question": "Which planet spins on its side?", "answer": "Uranus", "choices": ["Mars", "Venus", "Neptune"], "why": "Something very large may have struck it long ago." },
+        { "question": "Where is a day longer than a year?", "answer": "Venus", "choices": ["Mercury", "Mars", "Saturn"], "why": "It turns once in 243 days and rounds the Sun in 225." }
+      ] } }
+  ]
+}

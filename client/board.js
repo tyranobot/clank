@@ -28,6 +28,14 @@ const ACCENTS = [
   "rosewater", "flamingo", "pink", "mauve", "red", "maroon", "peach",
   "yellow", "green", "teal", "sky", "sapphire", "blue", "lavender",
 ];
+// How a widget's tile can be dressed (graphics.css), whatever its type.
+const DRESSES = [
+  ["", "The usual tile"],
+  ["wash", "A wash of its color"],
+  ["solid", "Filled with its color"],
+  ["edge", "Picture to the edges"],
+  ["bare", "No tile"],
+];
 const FLAVORS = [
   ["mocha", "Mocha (darkest)"],
   ["macchiato", "Macchiato"],
@@ -210,6 +218,8 @@ setInterval(() => isOnScreen() && followMoment(), FOLLOW_EVERY_MS);
 // Add a widget type. `definition` has:
 //   name, description         shown in the "Add widget" picker
 //   accent                    optional colour for the widget's highlights
+//   dress                     optional: how its tile is dressed unless its
+//                             settings say otherwise (see DRESSES)
 //   title                     default heading ("" for none)
 //   size                      default [columns, rows]
 //   settings                  list of { key, label, type, default, ... } fields the
@@ -275,7 +285,11 @@ setInterval(() => isOnScreen() && followMoment(), FOLLOW_EVERY_MS);
 //       map(key, options)     a real map, with lines and marks laid on it
 //       notice()              a brief glow round the widget: something happened
 //                             (those four are the kit: see client/kit.js, which
-//                             also gives every widget icon() and sparkline())
+//                             also gives every widget icon() and sparkline(),
+//                             and client/graphics.js, which gives gauge(),
+//                             ring(), partsRing(), rankBars(), columns(),
+//                             dayGrid(), timeline(), photo(), cards(), tag(),
+//                             badge() and celebrate())
 function registerWidget(type, definition) {
   widgetTypes.set(type, { title: "", size: [4, 3], settings: [], ...definition, type });
   if (definition.styles) document.head.append(element("style", "", definition.styles));
@@ -882,7 +896,13 @@ function mount(widget) {
   });
   const chosen = widget.settings?.accent;
   const accent = ACCENTS.includes(chosen) ? `var(--${chosen})` : definition?.accent;
-  if (accent) node.style.setProperty("--accent", accent);
+  if (accent) {
+    node.style.setProperty("--accent", accent);
+    // The same again for the tile's own dress, which may turn the accent round.
+    node.style.setProperty("--tile-accent", accent);
+  }
+  const dress = widget.settings?.dress ?? definition?.dress;
+  if (DRESSES.some(([name]) => name && name === dress)) node.dataset.dress = dress;
   node.style.setProperty("--index", shownWidgets().indexOf(widget));
   instances.set(widget.id, instance);
   place(instance);
@@ -1478,6 +1498,7 @@ async function openSettings(instance) {
       default: "",
       options: [["", "Default"], ...ACCENTS.map((name) => [name, name[0].toUpperCase() + name.slice(1)])],
     },
+    { key: "dress", label: "Tile", type: "select", default: definition.dress ?? "", options: DRESSES },
     ...definition.settings.filter((field) => field.type !== "hidden"),
   ];
   openSheet(`${definition.name} settings`, (content) => {
@@ -1992,6 +2013,48 @@ function standsOut(node) {
 // Below this, ink is as good as invisible on what is behind it.
 const UNSEEN_CONTRAST = 1.5;
 
+// What makes a dashboard dull or unfinished to look at, though nothing on it
+// is broken: said as advice, for whoever is building it to weigh.
+const FEW_WIDGETS = 4;
+const PICTURES = "canvas, img, video, .g-photo, .kit-map";
+const GRAPHICS = `${PICTURES}, .kit-chart, .sparkline, .g-dial, .g-bar-track, .g-columns, .g-days, .g-timeline, svg:not(.line-icon)`;
+
+function plainness() {
+  const shown = shownWidgets().filter((widget) => instances.has(widget.id));
+  if (maximizedId || shown.length < FEW_WIDGETS) return [];
+  const notes = [];
+  const named = (widgets) => widgets.slice(0, 5).map((widget) => `'${widget.id}'`).join(", ");
+  const bodyOf = (widget) => instances.get(widget.id).body;
+  const free = COLUMNS * ROWS - shown.reduce((sum, { w, h }) => sum + w * h, 0);
+  if (free > 0) notes.push(`${free} of the grid's 96 cells are empty: stretch a widget into the gap or add one`);
+  const wordy = shown.filter((widget) => !bodyOf(widget).querySelector(GRAPHICS) && widget.h > 1);
+  if (wordy.length * 2 > shown.length) notes.push(`${wordy.length} of its ${shown.length} widgets are only words (${named(wordy)}): show some of them as a dial, bars, a ring, a timeline or cards`);
+  if (!shown.some((widget) => bodyOf(widget).querySelector(PICTURES))) notes.push("there is no photograph, artwork or map anywhere on it");
+  const styleOf = (widget) => getComputedStyle(instances.get(widget.id).node);
+  const colours = new Set(shown.map((widget) => styleOf(widget).getPropertyValue("--tile-accent").trim() || "none"));
+  if (colours.size < 3) notes.push(`its widgets have ${colours.size === 1 ? "one color" : "two colors"} between them: give each its own accent`);
+  if (!shown.some((widget) => instances.get(widget.id).node.dataset.dress)) notes.push('every tile is the same plain box: dress one or two (dress: "wash", "solid" or "edge")');
+  const areas = shown.map(({ w, h }) => w * h).sort((one, other) => other - one);
+  if (areas[0] < 1.4 * areas[Math.floor(areas.length / 2)]) notes.push("nothing leads: no widget is clearly larger than the rest");
+  // A tile whose content takes up only a little of it.
+  const hollow = shown.filter((widget) => {
+    const body = bodyOf(widget);
+    const box = body.getBoundingClientRect();
+    if (box.height < 120 || body.querySelector(".message")) return false;
+    let [top, bottom] = [Infinity, -Infinity];
+    for (const node of [...body.querySelectorAll("*")].slice(0, INSPECTED_NODES)) {
+      if (node.childElementCount && !node.matches(GRAPHICS)) continue;
+      const at = node.getBoundingClientRect();
+      if (!at.height || (!node.textContent.trim() && !node.matches(GRAPHICS))) continue;
+      top = Math.min(top, at.top);
+      bottom = Math.max(bottom, at.bottom);
+    }
+    return bottom > top && (bottom - top) / box.height < 0.45;
+  });
+  if (hollow.length) notes.push(`more than half of ${named(hollow)} is empty: make it smaller, or give it more to show`);
+  return notes.map((note) => `Design: ${note}`);
+}
+
 async function inspect() {
   const findings = await misplaced();
   for (const widget of shownWidgets()) {
@@ -2044,6 +2107,7 @@ async function inspect() {
       if (!tappable(instance).length && !instance.details.length) findings.push(`${name}: nothing on it answers a tap`);
     }
   }
+  findings.push(...plainness());
   return fetch(`/api/checks/${encodeURIComponent(boardName)}`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },

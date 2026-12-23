@@ -13,6 +13,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
+from urllib.parse import quote
 
 import httpx
 
@@ -34,6 +35,8 @@ MAX_VALUE_SLOTS = 100
 # symbol or a plain name such as "usd-coin". Nothing that could change the
 # shape of an address.
 CLIENT_VALUE_PATTERN = re.compile(r"-?[A-Za-z0-9_.][A-Za-z0-9_.-]{0,31}")
+# How long the value of a client text may be: words to look something up by.
+MAX_CLIENT_TEXT = 100
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,8 @@ class Source:
     # Every other key from the source's config table, for the provider to read.
     # `client_variables` lists the [variables] a dashboard may override per
     # request (/api/data/<name>?latitude=...), e.g. to use a device's location.
+    # `client_texts` lists those that may be any words (the name of a place,
+    # something to search for), which are encoded before they reach an address.
     options: dict
 
 
@@ -278,6 +283,15 @@ class SourceCache:
         for name, value in values.items():
             if not CLIENT_VALUE_PATTERN.fullmatch(value):
                 raise SourceError(f"Bad value for {name}")
+        for name in source.options.get("client_texts", []):
+            text = str(params.get(name, ""))
+            if not text:
+                continue
+            if len(text) > MAX_CLIENT_TEXT or not text.isprintable() or not text.strip("."):
+                raise SourceError(f"Bad value for {name}")
+            # Every character that means something in an address is encoded,
+            # so whatever the words are they stay one value.
+            values[name] = quote(text, safe="")
         return values
 
     def note(self, name: str, entry: Entry) -> None:

@@ -44,6 +44,16 @@ A look has two parts. Its colours are a block in `client/palette.css` that gives
 
 It is picked under Theme in the overview (the groups button). The shell sends `PUT /api/theme`; the server saves it and tells every display in the `dashboards` message; each display changes its own page at once and loads its dashboards again, which arrive in the new look. A free-form page (`dashboards/*.html`) and the panel over a video app are not dressed by a look.
 
+### Whole dashboards: the ready-made widgets, and the advice
+
+Clank was good at correct widgets and poor at pages worth looking at, because color, pictures and shapes had to be written afresh each time. Three things now carry that.
+
+- **`client/graphics.js` and `graphics.css`**: dials, rings, ranked bars, columns, a grid of days, timelines, photographs and cards, as plain functions that return a node fitting its box. `dress` in any widget's settings (`wash`, `solid`, `edge`, `bare`) changes how its tile is filled.
+- **`client/widgets/show.js`**: the `show-*` widgets, which draw any source, or `items` written into the layout, with a small template language (`{path|format}`) for which field goes where. Each thing opens a page with its picture, facts and article. The picture and the article come from the `article` source (Wikipedia), asked for by name through `client_texts`.
+- **Advice in the drawing's checks**: `plainness()` in `board.js` adds lines that begin "Design:" to what `preview` reports for a whole dashboard of four widgets or more: empty cells, mostly words, no picture, few colors, no dressed tile, nothing larger than the rest, hollow tiles. They are advice and stop nothing.
+
+The method that uses them is `docs/dashboard-design.md`, which the system prompt sends Clank to first.
+
 ## Data sources
 
 `desk_display/sources.py` holds the cache; `desk_display/providers/` has one module per `type`.
@@ -79,7 +89,7 @@ It is picked under Theme in the overview (the groups button). The shell sends `P
 - **Tell the displays.** After each background fetch the server sends `{"type": "source", "name", "fetched_at", "changed"}` over `/ws`. The shell passes it to every dashboard frame; a board that holds that source fetches the new data and redraws the widgets that use it, or, if nothing changed, only moves their "Refreshed" time on.
 - A failed fetch is retried after a minute and the last good copy keeps being served.
 - Replies over 2 KB are sent compressed; a scoreboard shrinks from 236 KB to 21 KB.
-- `{placeholders}` in a URL are filled from `[variables]`, plus `{year}`, `{month}`, `{day}`. `client_variables` names the ones a widget may send per request (`load(source, {symbol: "AAPL"})`); each distinct set is cached apart.
+- `{placeholders}` in a URL are filled from `[variables]`, plus `{year}`, `{month}`, `{day}`. `client_variables` names the ones a widget may send per request (`load(source, {symbol: "AAPL"})`); each distinct set is cached apart. `client_texts` does the same for free words, up to 100 characters, encoded so that they stay one value.
 - `persist = true` keeps the last fetch on disk across restarts, for APIs that charge per request. `capture_headers` passes response headers along (quota counters).
 - A provider may offer actions at `POST /api/data/<name>/actions/<action>`: `refresh` on most, `fetch` on git sources.
 - **Reloading without a restart**: `POST /api/sources/reload` re-reads the config and takes up `[sources]` and `[variables]` only. If nothing else in the config changed, the Restart button stays hidden.

@@ -2,6 +2,8 @@
 
 Read this before you build or rework a widget, a source or a dashboard. It is the method, the house style, and a list of data you can get today without asking anyone for a key. `CLAUDE.md` has the rules and the map of the project, and `docs/architecture.md` how each part works underneath; this is how to build in it.
 
+**Making or reworking a whole dashboard? Read `docs/dashboard-design.md` first**: how to choose what goes on it and make it a pleasure to look at, and the ready-made `show-*` widgets that turn any source, or facts written in the layout, into dials, rings, bars, cards, timelines, maps, pictures and quizzes with no new code. Come back here for sources, for a widget of your own, and for tabs and alerts.
+
 ## The attitude
 
 - When someone asks for something the display cannot show yet, the answer is to go and get it. Search for an API or a feed, try it, and wire it in. Say it cannot be done only after you have looked and found nothing usable.
@@ -50,6 +52,7 @@ refresh_seconds = 900
 - Choose `refresh_seconds` to suit the data and the API's limits: 5 to 15 for things that should feel live (scores, positions, prices) when the API allows it, 300 to 900 for weather and news, hours for things that change daily. While a display is showing a source, the server fetches it that often and tells the display the moment the data changes, so this number, not a widget's own timer, is what makes something feel live. Check the API's limits before going below 30.
 - `persist = true` keeps the last reply on disk, for APIs that charge per request.
 - **Anything about a place should follow the tablet.** If a source's URL takes `{latitude}` and `{longitude}`, add `client_variables = ["latitude", "longitude"]` to it, put `PLACE_SETTING` in the widget's settings, and load with `load(source, await placeFor(settings))`. The widget then shows where the device is, and falls back to the place in the config when the device will not say. The weather, air quality, sun and planes widgets all work this way.
+- `client_texts = ["place"]` is the same for words of any kind (a name, something to search for: up to 100 characters, spaces and accents allowed). They are encoded, so use one only in the query or the path of a `url`, not in a `body`.
 - `client_variables = ["symbol"]` lets a widget pass a value per request (`load(source, { symbol: "AAPL" })`), filled into `{symbol}` in the URL. One source then serves many widgets.
 - **Serve only what the widget needs.** `select` is a JMESPath expression (jmespath.org) applied to the reply on the server: `select = "events[].{name: name, home: competitions[0].competitors[0].score}"`. A reply of two megabytes becomes a few kilobytes in the shape you want. Try the expression with `probe_url`'s `select` first. One function is added to JMESPath's own: `local_time(n)` turns a moment counted in seconds or milliseconds since 1970 into words by this computer's clock (`when: local_time(time)` gives "Friday, December 4, 2026, 5:15 PM"). Use it for any time you will read out, because working out a day of the week from such a number in your head goes wrong.
 - **An API that wants a POST, or GraphQL**: give the source a `body` and it is sent as JSON by POST. `{placeholders}` in the body are filled; other braces (a GraphQL query's) are left alone. `headers = { Authorization = "Bearer {some_token}" }` sends headers, filled the same way. Try it with `probe_url`'s `body`.
@@ -117,6 +120,8 @@ On a server like that you may call the tools the server marks as only reading, a
 ## Which widget
 
 Reuse before you write. These already exist, and most take a `source` or `sources` setting:
+
+- **Anything at all**: the `show-*` widgets (`docs/dashboard-design.md`). Give one a source and say which field goes where. Try these before writing a widget for data with its own shape.
 
 - **Any RSS or Atom feed**: `headlines`. A new feed is a source and a layout entry, nothing more. Give it `sources` (a list) instead of `source` and it shows several feeds as one list, a headline from each in turn, each saying where it is from: the way to put the trade press, the national press and what people are saying side by side (see the News dashboard).
 - **Scores**: `scores` reads any ESPN scoreboard address (kind `scoreboard`). A new league is one source.
@@ -260,7 +265,7 @@ And the shape every widget should have, so that a glance is enough:
 
 - **One purpose.** If a tile is trying to say two things, it is two widgets.
 - **Title, value, trend.** The heading says what it is; one figure or line dominates, big enough to read from across a room; the change or context sits under it, smaller.
-- **Colour means state.** Green and red for up and down, peach for a warning, the accent for what is selected or live. Never colour for decoration.
+- **Colour that means something keeps its meaning.** Where green and red say up and down, and peach a warning, nothing else in that widget is green, red or peach. Everywhere else colour tells things apart and gives the page life: every widget has an accent of its own, and things in a set may each have a colour (`turn(index)`).
 - **More when maximised.** The tile is the glance; filling the screen is the study: the chart with its scales, the whole list, the detail.
 
 ## Depth
@@ -381,6 +386,7 @@ A tracker should look alive without anyone waiting on it. That comes from how th
 - One clear subject per dashboard, and one focal widget: the biggest thing should be the thing looked at most. Fill the grid; a ragged gap looks broken.
 - Typical sizes: a headline figure 3 by 2 or 4 by 3; a list 4 by 5 or 6 by 4; a ticker 12 by 2 along the bottom.
 - **A dashboard may be seen in a narrow panel beside another app.** On the tablet a Clank button floats over the video streaming apps, and opens a dashboard in a panel at the right of the screen, about 540 by 750, where any dashboard can be chosen from a list. Nothing is drawn over the game Pokemon Champions. A panel that narrow is upright, so widgets stack as they do on a phone. Anything a person will want beside a match or a film (scores, a fantasy matchup, odds) should read well there: check it with `preview` at 540 by 750 as well as at the tablet's size, and put what matters most first in the stack with `portraitOrder`. Which apps the button shows over is fixed in the tablet's app and is not yours to change.
+- How the page looks as a whole (a hero, shapes, colors, dressed tiles, pictures) is `docs/dashboard-design.md`.
 - Upright, the tablet stacks widgets in one column. `portraitOrder` (a number, low first) and `portraitRows` (height in rows) on a widget tune that without touching the grid.
 - `"flavor"` on the layout picks the palette: `mocha`, `macchiato`, `frappe`, `latte`. `"accent"` in a widget's settings picks its highlight colour by palette name.
 - A new dashboard is a new file. Its name is lowercase letters, digits, `-` and `_`.
@@ -440,6 +446,13 @@ Games
 - Players in a Steam game right now: `https://api.steampowered.com/ISteamUserStats/GetNumberOfCurrentPlayers/v1/?appid=<id>`
 - World of Warcraft token price: `https://data.wowtoken.app/v2/current/retail.json`; this week's Mythic+ affixes: `https://raider.io/api/v1/mythic-plus/affixes?region=us&locale=en`
 - Pokemon Champions ranked battle data, collected daily (credit championsbattledata.com beside it): every Pokemon in order of use `https://championsbattledata.com/api/rankings?format=Doubles` (add `&season=M6` for an earlier season; the reply lists them), and what players run on one, with its usual teammates, `https://championsbattledata.com/api/battle/Doubles/<name>`. The `champions_*` sources and the Champions dashboard already use these; thinking up a team from them, and building it in the game, is `docs/champions-game.md`; the person's own team is the `team` setting of its "My team" widget, kept in `dashboards/champions.local.json` (not in the layout): names separated by commas, or each Pokemon written out in full with its item, ability, nature, stat points and moves (the layout is in the comment at the top of `client/widgets/champions.js`). You cannot look at the game or press in it, so put a team they tell you or paste there, in full when they give the sets, and read it from there when they ask about "my team". For advice on a team, read the ranking and each member's page first, and say that the data shows what is used, not what wins. What does win is in `champions_tiers` (each Pokemon's usage and win rate over two weeks of Pokemon Showdown's Champions format) and `champions_archetypes` (the common sixes, fives and fours with their win rates), both from showdowntier.com. The dashboard's Build tab (`champions-builder`) chooses the best six from the person's box with them: the box is its `box` setting in the companion file (names separated by commas; empty means every Pokemon on their teams), and the game plan written from research is its `plan` setting (paragraphs separated by a blank line) with `planned`, the day it was written. When asked to research the meta or rewrite the plan, read both sources, the ranking and each member's page, then write those two settings
+
+Things worth looking at
+- **The article about anything with a name**: the `article` source already in the config, `load("article", { page: "Yellowstone National Park" })`, gives `{ title, about, text, picture, link }` from Wikipedia. The `show-*` widgets use it by themselves
+- **Trivia questions**: the `trivia` source already in the config, by category number
+- Rocket launches with pictures: `https://ll.thespacedevs.com/2.3.0/launches/upcoming/?limit=10&mode=list` (15 calls an hour, so refresh no faster than every 15 minutes)
+- Recipes with pictures: `https://www.themealdb.com/api/json/v1/1/random.php`; cocktails: `https://www.thecocktaildb.com/api/json/v1/1/random.php`
+- Countries, flags and figures, animals, films: search first; most lists of facts are quicker written into the layout as `items` with an `article` each
 
 Small pleasures
 - Quote of the day: `https://zenquotes.io/api/today`

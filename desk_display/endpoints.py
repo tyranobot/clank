@@ -83,8 +83,9 @@ class Endpoint:
     # The model's reasoning comes first in its text, with only its end marked.
     thinks_first: bool = False
     # How much the model can hold, and the most it may write in one message.
-    # The second is sent only if set, or where the protocol demands one.
-    context_tokens: int = 128_000
+    # The first is asked of the server if not set (`holds`); the second is
+    # sent only if set, or where the protocol demands one.
+    context_tokens: int = 0
     max_output_tokens: int = 0
     # False for a server at home with a certificate of its own making.
     check_certificate: bool = True
@@ -851,6 +852,43 @@ def without(body: dict, said: str) -> bool:
         body["max_completion_tokens"] = body.pop("max_tokens")
         return True
     return False
+
+
+# What each model was found to hold, by address and name, until the next restart.
+FOUND_HOLDS: dict[tuple[str, str], int] = {}
+# Used where nobody says; and the most made use of, since all of it is sent
+# again at every step and even a model that can hold more is slow to read it.
+USUAL_HOLDS, MOST_HOLDS = 128_000, 400_000
+# The names servers give it in their list of models: vLLM, OpenRouter and
+# others, LM Studio, Anthropic.
+HOLDS_NAMES = ("max_model_len", "context_length", "max_context_length", "max_input_tokens")
+
+
+async def holds(client: httpx.AsyncClient, endpoint: Endpoint, model: str) -> int:
+    """How many tokens a model can hold: what the person set, or what its
+    server says in its list of models, or the usual."""
+    if endpoint.context_tokens:
+        return endpoint.context_tokens
+    at = (endpoint.url, model)
+    if at not in FOUND_HOLDS:
+        found = 0
+        if not endpoint.check_certificate:
+            client = unchecked_client()
+        parts = urlsplit(endpoint.address)
+        path = parts.path.removesuffix(PROTOCOLS[endpoint.protocol]) + "/models"
+        try:
+            reply = await client.get(
+                urlunsplit(parts._replace(path=path)),
+                headers={**endpoint.request_headers(), "Accept": "application/json"},
+                timeout=10,
+            )
+            listed = reply.json()["data"] if reply.status_code == 200 else []
+            entry = next((item for item in listed if item.get("id") == model), {})
+            found = next((int(entry[name]) for name in HOLDS_NAMES if entry.get(name)), 0)
+        except (httpx.HTTPError, ValueError, TypeError, KeyError, AttributeError):
+            pass  # Many servers have no such list; the usual is a fair guess.
+        FOUND_HOLDS[at] = min(found, MOST_HOLDS) or USUAL_HOLDS
+    return FOUND_HOLDS[at]
 
 
 @functools.cache

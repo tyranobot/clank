@@ -1042,7 +1042,10 @@ function widgetKit(tile) {
     held.fitted = true;
     const lats = points.map(([lat]) => lat);
     const lons = points.map(([, lon]) => lon);
-    made.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding: 48, maxZoom: 13, animate: false });
+    // The margin gives way on a short tile, where a full one would leave no map.
+    const box = made.getContainer();
+    const padding = Math.min(48, Math.min(box.clientWidth, box.clientHeight) * 0.22);
+    made.fitBounds([[Math.min(...lons), Math.min(...lats)], [Math.max(...lons), Math.max(...lats)]], { padding, maxZoom: 13, animate: false });
   }
 
   // A brief glow around the whole widget, for the moment something happened
