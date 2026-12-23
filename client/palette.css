@@ -471,44 +471,48 @@
   color-scheme: dark;
 }
 
-/* Porcelain: white glaze and cobalt. */
-:root[data-theme="porcelain"],
-[data-theme="porcelain"] {
-  --rosewater: #80483c;
-  --flamingo: #8c3f3f;
-  --pink: #93316c;
-  --mauve: #5b379e;
-  --red: #ab1f2e;
-  --maroon: #8f3039;
-  --peach: #8c460f;
-  --yellow: #6b5300;
-  --green: #1f6338;
-  --teal: #125f5c;
-  --sky: #125f80;
-  --sapphire: #19578c;
-  --blue: #1c3fae;
-  --lavender: #454ba3;
-  --text: #17254a;
-  --subtext0: #526083;
-  --overlay0: #7683a3;
-  --surface2: #a9b5ce;
-  --surface1: #d3dae8;
-  --surface0: #e6ecf6;
-  --base: #e9edf3;
-  --mantle: #eef1f7;
-  --crust: #ffffff;
+/* Tron: black glass, and one cold light. Warm colors are kept for what is off
+   or wrong, and for what a widget must tell apart. */
+:root[data-theme="tron"],
+[data-theme="tron"] {
+  --rosewater: #ffd8c4;
+  --flamingo: #ffb199;
+  --pink: #f58cc4;
+  --mauve: #ad98ff;
+  --red: #ff5f38;
+  --maroon: #ff8562;
+  --peach: #ffa04a;
+  --yellow: #ffd66e;
+  --green: #6fe39a;
+  --teal: #35d3bb;
+  --sky: #78e2f6;
+  --sapphire: #35b4e6;
+  --blue: #5a9dff;
+  --lavender: #b6c6ff;
+  --text: #e0f3f7;
+  --subtext0: #8aabb5;
+  --overlay0: #587681;
+  --surface2: #2c434c;
+  --surface1: #17272e;
+  --surface0: #081014;
+  --base: #020405;
+  --mantle: #04090b;
+  --crust: #000000;
   --bg: var(--base);
   --inset: var(--mantle);
   --surface: var(--surface0);
   --line: var(--surface1);
   --overlay: var(--surface2);
   --muted: var(--subtext0);
-  --map-water: #c5d3ee;
-  --accent: var(--blue);
+  /* The strip of light: its white-hot core, and what it throws around it. */
+  --core: #dcfaff;
+  --beam: #1ec8ee;
+  --accent: var(--sky);
   --on-accent: var(--crust);
   --good: var(--green);
   --bad: var(--red);
-  color-scheme: light;
+  --map-water: #04171e;
+  color-scheme: dark;
 }
 
 /* Deco: dark green lacquer and brass. */

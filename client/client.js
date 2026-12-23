@@ -518,7 +518,7 @@ const THEMES = [
   { name: "noir", title: "Noir", about: "Near-black and smoke, lit by one amber lamp" },
   { name: "broadsheet", title: "Broadsheet", about: "Newsprint, black serif type and one red" },
   { name: "blueprint", title: "Blueprint", about: "White line on squared blue paper" },
-  { name: "porcelain", title: "Porcelain", about: "White glaze with a cobalt rim" },
+  { name: "tron", title: "Tron", about: "Black glass edged with cold light" },
   { name: "deco", title: "Deco", about: "Dark green lacquer inlaid with brass" },
   { name: "blocks", title: "Blocks", about: "Flat color edge to edge, heavy black type" },
   { name: "departures", title: "Departures", about: "An airport board under yellow signs" },

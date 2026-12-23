@@ -62,10 +62,10 @@
   --label-font: var(--font);
 }
 
-:root[data-theme="porcelain"],
-[data-theme="porcelain"] {
-  --font: "Figtree", "Inter", system-ui, sans-serif;
-  --figure-font: "Fraunces Figures", "Figtree", serif;
+:root[data-theme="tron"],
+[data-theme="tron"] {
+  --font: "Exo 2", "Inter", system-ui, sans-serif;
+  --figure-font: var(--font);
   --label-font: var(--font);
 }
 
@@ -1321,123 +1321,154 @@
 }
 
 /* =====================================================================
-   Porcelain: glazed white, softly lit from above, each tile with the thin
-   cobalt line of a plate's rim; the clock is glazed in cobalt whole.
+   Tron: a dark floor and sheets of black glass, each let into a strip of
+   cold light. The light has one source: white where it enters, at the top
+   left, and nearly spent by the far corner. Nothing moves, and nothing else
+   on the page glows but the clock's digits.
    ===================================================================== */
 
-:root[data-theme="porcelain"] #grid {
-  gap: 0.9rem;
+:root[data-theme="tron"] {
+  --lit-edge: linear-gradient(135deg, var(--core), color-mix(in srgb, var(--beam) 45%, var(--core)) 24%, var(--beam) 52%, color-mix(in srgb, var(--beam) 50%, var(--bg)));
+  /* Black glass takes a little of the light along its top. */
+  --lit-glass: linear-gradient(180deg, color-mix(in srgb, var(--surface) 94%, var(--beam)), var(--surface) 38%, color-mix(in srgb, var(--surface) 55%, var(--bg)));
 }
 
-:root[data-theme="porcelain"] .widget {
-  padding: 1rem 1.25rem;
-  border: 0;
-  border-radius: 1.7rem;
-  background: linear-gradient(160deg, var(--crust), color-mix(in srgb, var(--crust) 96%, var(--blue)));
+:root[data-theme="tron"] .widget {
+  border: 1.5px solid transparent;
+  border-radius: 0.55rem;
+  background: var(--lit-glass) padding-box, var(--lit-edge) border-box;
   box-shadow:
-    inset 0 0 0 0.28rem var(--crust),
-    inset 0 0 0 calc(0.28rem + 1.5px) color-mix(in srgb, var(--blue) 34%, var(--crust)),
-    0 0.1rem 0.2rem color-mix(in srgb, var(--text) 14%, transparent),
-    0 0.7rem 1.4rem -0.7rem color-mix(in srgb, var(--text) 38%, transparent);
+    0 0 0.8rem -0.05rem color-mix(in srgb, var(--beam) 46%, transparent),
+    inset 0 0 1.1rem -0.35rem color-mix(in srgb, var(--beam) 30%, transparent);
 }
 
-:root[data-theme="porcelain"] .widget-title {
-  color: var(--blue);
-  font-size: 0.92rem;
-  letter-spacing: 0;
-  text-transform: none;
+:root[data-theme="tron"] .widget-title {
+  color: var(--sky);
+  font-size: 0.76rem;
+  font-weight: 500;
+  letter-spacing: 0.12em;
 }
 
-:root[data-theme="porcelain"] .widget[data-type="clock"]:not(.maximized) {
-  --text: var(--crust);
-  --muted: color-mix(in srgb, var(--crust) 80%, var(--blue));
-  --accent: var(--crust) !important;
-  --on-accent: var(--blue);
-  background: linear-gradient(160deg, color-mix(in srgb, var(--blue) 86%, var(--crust)), var(--blue) 40%, color-mix(in srgb, var(--blue) 84%, var(--scrim)));
-  box-shadow:
-    inset 0 0 0 0.28rem var(--blue),
-    inset 0 0 0 calc(0.28rem + 1.5px) color-mix(in srgb, var(--crust) 65%, var(--blue)),
-    0 0.7rem 1.4rem -0.7rem var(--blue);
-  color: var(--text);
+:root[data-theme="tron"] .label:not(.widget-title) {
+  font-weight: 500;
+  letter-spacing: 0.08em;
 }
 
-:root[data-theme="porcelain"] .clock-time {
-  letter-spacing: -0.02em;
+/* A tile washed with its widget's colour is lit by it from below. */
+:root[data-theme="tron"] .widget[data-dress="wash"]:not(.maximized) {
+  background: radial-gradient(120% 90% at 50% 115%, color-mix(in oklab, var(--tile-accent, var(--page-accent)) 30%, transparent), transparent) padding-box, var(--lit-glass) padding-box, var(--lit-edge) border-box;
 }
 
-:root[data-theme="porcelain"] .widget[data-dress="wash"]:not([data-type="clock"], .maximized) {
-  background: linear-gradient(160deg, var(--crust), color-mix(in oklab, var(--tile-accent, var(--page-accent)) 17%, var(--crust)));
+:root[data-theme="tron"] .widget[data-type="clock"] {
+  --tile-accent: var(--beam) !important;
 }
 
-:root[data-theme="porcelain"] .widget[data-dress="bare"]:not(.maximized) {
+:root[data-theme="tron"] .widget[data-dress="bare"]:not(.maximized) {
+  border-color: transparent;
   background: none;
   box-shadow: none;
 }
 
-:root[data-theme="porcelain"] .widget-detail {
-  background: var(--crust);
+/* Large figures are drawn in one thin line, as the light is. */
+:root[data-theme="tron"] :is(.clock-time, .weather-now, .timer-face, .countdown-big) {
+  font-weight: 250;
 }
 
-:root[data-theme="porcelain"] .widget .widget-stamp {
-  margin: 0.35rem 0.3rem -0.35rem;
+:root[data-theme="tron"] .clock-time {
+  color: var(--core);
+  letter-spacing: 0;
+  text-shadow: 0 0 0.3em color-mix(in srgb, var(--beam) 55%, transparent);
 }
 
-:root[data-theme="porcelain"] .widget.maximized {
-  background: var(--crust);
-  box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--blue) 34%, var(--crust)), 0 0 0 100vmax var(--bg);
+:root[data-theme="tron"] .clock-date {
+  color: var(--sky);
 }
 
-:root[data-theme="porcelain"] .sheet-panel {
-  border: 0;
-  background: var(--crust);
-  border-radius: 1.7rem;
+:root[data-theme="tron"] .widget.maximized {
+  background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--lit-edge) border-box;
+  /* The page's black, spread wide, puts out the tiles behind. */
+  box-shadow: 0 0 0.8rem -0.05rem color-mix(in srgb, var(--beam) 46%, transparent), 0 0 0 100vmax var(--bg);
 }
 
-:root[data-theme="porcelain"] :where(.button, .icon-button, .fam-round, .ticker-next, .fam-drop-button, .sp-kind) {
-  border-color: color-mix(in srgb, var(--blue) 26%, var(--crust));
-  background: var(--crust);
-  box-shadow: 0 0.12rem 0.3rem -0.05rem color-mix(in srgb, var(--text) 28%, transparent);
+:root[data-theme="tron"] .sheet-panel {
+  border: 1.5px solid transparent;
+  border-radius: 0.6rem;
+  background: linear-gradient(var(--surface), var(--surface)) padding-box, var(--lit-edge) border-box;
+  box-shadow: 0 0 2.5rem color-mix(in srgb, var(--beam) 28%, transparent);
 }
 
-:root[data-theme="porcelain"] .choice {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--blue) 9%, var(--base));
+:root[data-theme="tron"] :where(.button, .icon-button, .fam-round, .ticker-next, .fam-drop-button, .sp-kind) {
+  border-color: color-mix(in srgb, var(--beam) 42%, var(--surface));
+  border-radius: 0.35rem;
+  background: none;
 }
 
-:root[data-theme="porcelain"] .side-tab[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--on-accent);
+:root[data-theme="tron"] .choice {
+  border-color: color-mix(in srgb, var(--beam) 30%, var(--surface));
+  border-radius: 0.4rem;
 }
 
-:where(:root[data-theme="porcelain"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups, #clocks) {
-  border-color: color-mix(in srgb, var(--blue) 30%, var(--crust));
-  background: var(--crust);
-  box-shadow: 0 3px 8px -3px color-mix(in srgb, var(--text) 45%, transparent);
+:root[data-theme="tron"] .choice > .choice-option {
+  border-radius: 0.25rem;
+}
+
+:root[data-theme="tron"] .side-tab {
+  border-radius: 0.35rem;
+}
+
+/* The strip of buttons: dark, with Clank's own a disc that carries its light
+   in its rim, and a second, thinner line within. */
+:where(:root[data-theme="tron"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups, #clocks) {
+  border-color: color-mix(in srgb, var(--beam) 34%, var(--surface));
+  background: var(--surface);
   color: var(--text);
 }
 
-:where(:root[data-theme="porcelain"]) #talk {
-  border-color: var(--blue);
-  background: var(--blue);
-  color: var(--crust);
+:where(:root[data-theme="tron"]) #talk {
+  border: 2px solid var(--core);
+  background: var(--crust);
+  box-shadow:
+    0 0 12px color-mix(in srgb, var(--beam) 60%, transparent),
+    inset 0 0 0 2px var(--crust),
+    inset 0 0 0 3px color-mix(in srgb, var(--beam) 60%, var(--crust)),
+    inset 0 0 12px color-mix(in srgb, var(--beam) 35%, transparent);
+  color: var(--core);
 }
 
-:root[data-theme="porcelain"] :is(#voice, #ears, #over)[aria-pressed="false"] {
-  color: var(--red);
+:root[data-theme="tron"] :is(#voice, #ears, #over)[aria-pressed="false"] {
+  border-color: color-mix(in srgb, var(--peach) 45%, var(--surface));
+  color: var(--peach);
 }
 
-:root[data-theme="porcelain"] :is(.group-card, .theme-card) {
-  border-radius: 26px;
-  box-shadow: 0 10px 22px -12px color-mix(in srgb, var(--text) 45%, transparent);
+:root[data-theme="tron"] #dots button[aria-current="true"] {
+  background: var(--core);
+  box-shadow: 0 0 8px var(--beam);
 }
 
-:root[data-theme="porcelain"] .group-card-item {
-  background: color-mix(in srgb, var(--blue) 10%, var(--surface));
+:root[data-theme="tron"] :is(.group-card, .theme-card) {
+  border-color: color-mix(in srgb, var(--beam) 34%, var(--surface));
+  border-radius: 9px;
+  box-shadow: none;
 }
 
-:root[data-theme="porcelain"] #answer {
-  background: var(--surface);
-  box-shadow: 0 -12px 40px -10px color-mix(in srgb, var(--text) 45%, transparent);
+:root[data-theme="tron"] :is(.group-card, .theme-card)[aria-current="true"] {
+  border-color: var(--core);
+  box-shadow: 0 0 16px color-mix(in srgb, var(--beam) 50%, transparent);
+}
+
+:root[data-theme="tron"] :is(.group-arrange, .group-tick-done, .group-remove, #restart) {
+  border-radius: 6px;
+}
+
+:root[data-theme="tron"] .group-card-item {
+  border-radius: 4px;
+  background: var(--line);
+}
+
+:root[data-theme="tron"] #answer {
+  border-top: 1.5px solid var(--core);
+  border-radius: 0;
+  box-shadow: 0 -4px 26px color-mix(in srgb, var(--beam) 38%, transparent);
 }
 
 /* =====================================================================
@@ -1944,7 +1975,7 @@
 }
 
 /* A line of four scores that the wider of these faces ran past. */
-:is(:root[data-theme="blueprint"], :root[data-theme="porcelain"], :root[data-theme="deco"], :root[data-theme="blocks"]) .ttt-score {
+:is(:root[data-theme="blueprint"], :root[data-theme="tron"], :root[data-theme="deco"], :root[data-theme="blocks"]) .ttt-score {
   gap: 0.5em;
   font-size: 0.66rem;
 }

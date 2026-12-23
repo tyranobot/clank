@@ -46,7 +46,7 @@ THEMES = (
     "noir",
     "broadsheet",
     "blueprint",
-    "porcelain",
+    "tron",
     "deco",
     "blocks",
     "departures",

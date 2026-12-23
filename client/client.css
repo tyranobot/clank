@@ -976,21 +976,26 @@ textarea.memory-field {
   background: var(--text);
 }
 
-.theme-swatch[data-theme="porcelain"] .theme-tile {
-  border: 0;
-  border-radius: 16px;
+.theme-swatch[data-theme="tron"] .theme-tile {
+  border: 1.5px solid transparent;
+  border-radius: 6px;
+  background: linear-gradient(var(--surface), var(--bg)) padding-box, linear-gradient(135deg, var(--core), var(--beam) 45%, color-mix(in srgb, var(--beam) 35%, var(--bg))) border-box;
+  box-shadow: 0 0 10px color-mix(in srgb, var(--beam) 40%, transparent);
+}
+
+.theme-swatch[data-theme="tron"] .theme-number {
+  color: var(--core);
+  font-weight: 250;
+}
+
+.theme-swatch[data-theme="tron"] .theme-title {
+  background: var(--beam);
+}
+
+.theme-swatch[data-theme="tron"] .theme-talk {
+  border: 2px solid var(--core);
   background: var(--crust);
-  box-shadow: inset 0 0 0 3px var(--crust), inset 0 0 0 4px color-mix(in srgb, var(--blue) 40%, var(--crust)), 0 4px 8px -4px var(--subtext0);
-}
-
-.theme-swatch[data-theme="porcelain"] .theme-tile-tall {
-  background: var(--blue);
-  box-shadow: inset 0 0 0 3px var(--blue), inset 0 0 0 4px var(--crust), 0 4px 8px -4px var(--blue);
-  color: var(--crust);
-}
-
-.theme-swatch[data-theme="porcelain"] .theme-talk {
-  background: var(--blue);
+  box-shadow: 0 0 8px var(--beam);
 }
 
 .theme-swatch[data-theme="deco"] .theme-tile {

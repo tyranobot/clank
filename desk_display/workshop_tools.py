@@ -694,7 +694,7 @@ def create_server(workshop: Workshop) -> MCPServer:
         the layout is drawn with those in place of its own ({"team": "BUF"}).
 
         With theme (classic, tonal, hardware, glance, pixel, noir, broadsheet,
-        blueprint, porcelain, deco, blocks or departures) it is drawn in that
+        blueprint, tron, deco, blocks or departures) it is drawn in that
         look, whatever the displays are wearing; without, in the look they
         wear. The person may change the look at any time, so anything you
         build or rework is drawn in five of them before it is called done:
