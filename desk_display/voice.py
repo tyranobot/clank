@@ -36,6 +36,7 @@ import httpx
 import numpy
 
 from desk_display import reflexes
+from desk_display.aloud import aloud
 from desk_display.brain import Asked, Brain, BrainError, Thinker, is_own, new_session
 from desk_display.cards import card_from
 from desk_display.dashboards import is_valid_name
@@ -1174,7 +1175,7 @@ class VoiceAssistant:
         if not spoken:
             return None
         async with self.mouth:
-            audio = await asyncio.to_thread(self.speaker.speak, spoken)
+            audio = await asyncio.to_thread(self.speaker.speak, aloud(spoken))
         return {
             "type": "audio",
             "format": "wav",

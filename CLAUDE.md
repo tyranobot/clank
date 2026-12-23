@@ -96,6 +96,8 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `desk_display/wake.py` | Hands-free listening: the wake phrase, and where a request ends |
 | `desk_display/errands.py` | Typed and tapped requests that go on when the page that made them has gone |
 | `desk_display/reflexes.py` | The plainest requests (pause, a timer, the time, show a dashboard), read from the words and done with no model asked |
+| `desk_display/sums.py` | Sums, conversions, days until a date, coins and dice, answered from the words alone |
+| `desk_display/aloud.py` | Written figures put into words before they are spoken: prices, temperatures, times, dates |
 | `desk_display/speech.py` | Speech engines: Pocket TTS, Kokoro, Piper |
 | `desk_display/sources.py`, `providers/` | The source cache, and one module per source type |
 | `desk_display/dashboards.py` | Listing, validating, saving and trashing dashboards |
@@ -149,7 +151,7 @@ The playbook has the method and the detail. The shape of things:
 
 ## What Clank can do
 
-Built-in tools: `Read`, `Edit`, `Write`, `Glob`, `Grep`, `WebSearch`, `WebFetch`. No shell. A faster model takes each request first, with no `Edit` or `Write` and fewer of the tools below (`[voice.brain.quick]`), and hands what it may not do to the full one. While the full one is at a long piece of work, the faster one answers whatever else is asked. Before either, the server itself does the plainest requests (pause, next song, a timer, the time, show a dashboard) and tells him afterwards. His own tools:
+Built-in tools: `Read`, `Edit`, `Write`, `Glob`, `Grep`, `WebSearch`, `WebFetch`. No shell. A faster model takes each request first, with no `Edit` or `Write` and fewer of the tools below (`[voice.brain.quick]`), and hands what it may not do to the full one. While the full one is at a long piece of work, the faster one answers whatever else is asked. Before either, the server itself does the plainest requests (pause, next song, a timer, the time, a sum, a conversion, show a dashboard) and tells him afterwards. His own tools:
 
 | Tools | What for |
 |---|---|

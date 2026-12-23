@@ -580,6 +580,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         ]
         if kind == "nothing":
             return reflexes.NOTHING
+        if kind == "answer":
+            return given["text"]
         if kind == "seen" and not ringing:
             return None
         if kind in ("stop", "alarm_stop", "seen") and ringing:

@@ -1,9 +1,9 @@
 """Requests so plain that nothing needs thinking through.
 
 "Pause", "next song", "set a timer for ten minutes", "show the sports
-dashboard", "what time is it": each is recognised here from the words alone
-and done by the server at once, with no call to Claude, which takes seconds
-even for these. Only a request that is one of these and nothing more is
+dashboard", "what time is it", or a sum (sums.py): each is recognised here
+from the words alone and done by the server at once, with no call to Claude,
+which takes seconds even for these. Only a request that is one of these and nothing more is
 taken; anything with another word in it goes to Claude as before.
 
 This module only reads the words. What a reflex does is in server.py.
@@ -12,6 +12,8 @@ This module only reads the words. What a reflex does is in server.py.
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
+
+from desk_display import sums
 
 # His name at the start, as speech-to-text writes it ("Hey Clank", "Hey Clark,").
 NAME = re.compile(r"^(?:(?:h[ae]y|hi|ok|okay)[\s,.!]+[ckgqfpb]l\w+|clank)[\s,.!?]+", re.IGNORECASE)
@@ -229,6 +231,10 @@ def read(heard: str) -> Reflex | None:
     words = plain(heard)
     if not words or len(words) > 80:
         return None
+    if known := sums.answer(
+        POLITE_START.sub("", NAME.sub("", heard.strip()).lower()), datetime.now()
+    ):
+        return Reflex("answer", {"text": known})
     for kind, pattern in PATTERNS:
         found = pattern.fullmatch(words)
         if not found:
