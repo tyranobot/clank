@@ -38,7 +38,7 @@ OWN_TIME_PROVIDER = Provider(
     key=key_of,
     fetch=everything,
     actions={
-        "set": tap("set", "mode", "push"),
+        "set": tap("set", "mode"),
         "explore": tap("go", "what"),
         "seen": tap("seen", "dashboard"),
         "judge": tap("judge", "id", "verdict"),

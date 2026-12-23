@@ -262,7 +262,7 @@ class OwnTime:
         assistant: VoiceAssistant,
         config: dict,
         variables: dict[str, object],
-        changed: Callable[[dict | None], Awaitable[None]],
+        changed: Callable[[], Awaitable[None]],
         locked: Callable[[], set[str] | frozenset[str]] = frozenset,
     ) -> None:
         self.path = path
@@ -281,7 +281,6 @@ class OwnTime:
         self.changed = changed
         self.locked = locked
         self.mode = "off"
-        self.push = False
         self.next_at = 0.0
         self.last_dashboard_at = 0.0
         self.runs: list[float] = []
@@ -305,7 +304,6 @@ class OwnTime:
                 raise ValueError("too large")
             kept = json.loads(self.path.read_text(encoding="utf-8"))
             self.mode = kept["mode"] if kept["mode"] in MODES else "off"
-            self.push = kept.get("push") is True
             self.next_at = float(kept["next_at"])
             self.last_dashboard_at = float(kept["last_dashboard_at"])
             self.runs = [float(one) for one in kept["runs"]]
@@ -331,7 +329,7 @@ class OwnTime:
             kept = {
                 name: getattr(self, name)
                 for name in (
-                    "mode", "push", "next_at", "last_dashboard_at", "runs", "interest",
+                    "mode", "next_at", "last_dashboard_at", "runs", "interest",
                     "topics", "never", "entries", "read_up_to",
                 )
             }  # fmt: skip
@@ -344,10 +342,10 @@ class OwnTime:
         fresh.write_text(text, encoding="utf-8")
         fresh.replace(self.path)
 
-    async def tell(self, left: dict | None = None) -> None:
+    async def tell(self) -> None:
         self.revision += 1
         self.save()
-        await self.changed(left)
+        await self.changed()
 
     def find(self, entry_id: object) -> dict:
         for entry in self.entries:
@@ -381,7 +379,6 @@ class OwnTime:
         return {
             "type": "own-time",
             "mode": self.mode,
-            "push": self.push,
             "running": self.run_now["kind"] if self.run_now else None,
             "news": [name for name in self.news() if name not in closed],
         }
@@ -419,7 +416,7 @@ class OwnTime:
 
     # ---- What a person does with it ----
 
-    async def set(self, mode: object = None, push: object = None) -> None:
+    async def set(self, mode: object = None) -> None:
         if mode is not None:
             if mode not in MODES:
                 raise OwnTimeProblem(f"mode is one of {', '.join(MODES)}")
@@ -438,8 +435,6 @@ class OwnTime:
                 self.mode = mode
                 if mode == "off":
                     self.stop()
-        if push is not None:
-            self.push = push is True
         await self.tell()
 
     async def seen(self, dashboard: object) -> None:
@@ -853,7 +848,7 @@ class OwnTime:
         if interest and interest.lower() != self.interest.get("about", "").lower():
             self.interest = {"about": interest, "since": time.time()}
         self.entries.append(entry)
-        await self.tell(entry if kind != "nothing" else None)
+        await self.tell()
         return {"ok": True}
 
     async def links_from(self, given: object) -> list[dict]:

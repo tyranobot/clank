@@ -566,7 +566,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         settings.voice, http_client, settings.cache_dir / "voice-session.json"
     )
 
-    async def own_time_changed(left: dict | None) -> None:
+    async def own_time_changed() -> None:
         """He went off, came back or left something, or a person had their say
         on it: the displays mark what is new, and take or lose a dashboard."""
         await hub.broadcast_each(lambda display: free_time.message(locks.closed_to(display)))
@@ -575,9 +575,6 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             {"type": "source", "name": "own_time", "fetched_at": time.time(), "changed": True}
         )
         await tell_dashboards()
-        if left and free_time.push:
-            where = left.get("dashboard") or own_time.PAGE
-            notify("Clank", left["title"], f"own-time-{left['id']}", where)
 
     free_time = own_time.OwnTime(
         settings.cache_dir / own_time.FILE,

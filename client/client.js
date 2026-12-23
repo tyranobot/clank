@@ -748,7 +748,6 @@ function drawFreeing() {
     const out = Boolean(freeTime.running);
     button(out ? "He's out exploring" : "Go explore now", () => askFreeTime("explore", { what: "find" }), out);
     if (freeTime.mode === "lively") button("Make a dashboard now", () => askFreeTime("explore", { what: "dashboard" }), out);
-    button(freeTime.push ? "Phone notifications: on" : "Phone notifications: off", () => askFreeTime("set", { push: !freeTime.push }));
   }
   if (entries.has("clank")) {
     button("Go to his page", () => {
