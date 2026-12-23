@@ -104,6 +104,7 @@ ACTIVITIES = {
     "mcp__workshop__check_dashboard": "Checking the layout",
     "mcp__workshop__preview": "Drawing a preview",
     "mcp__workshop__show_dashboard": "Bringing it on screen",
+    "mcp__workshop__zoom_graph": "Looking closer",
     "mcp__workshop__delete_dashboard": "Removing a dashboard",
     "mcp__workshop__list_save_points": "Finding an earlier version",
     "mcp__workshop__restore_save_point": "Putting it back as it was",

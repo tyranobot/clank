@@ -622,7 +622,67 @@ window.addEventListener("message", (event) => {
     if (maximizedId !== null && maximizedId !== event.data.id) restoreWidget();
     if (event.data.id && maximizedId !== event.data.id) maximizeWidget(event.data.id);
   }
+  // Clank was asked for a closer look at a graph.
+  if (event.data?.type === "zoom") zoomAsked(event.data);
 });
+
+// ---- Looking closer at a graph, when asked ----
+//
+// A graph that fills the screen is zoomed by hand on the graph itself
+// (zoom.js). This is the same from Clank: the request finds the graph, and
+// what it then shows, in words, goes back to the server.
+
+const ZOOM_WAIT_MS = 4000;
+// One with nothing to zoom answers later than one that has, so that the
+// display the person is at is the one heard.
+const ZOOM_REFUSES_MS = 900;
+
+// The graphs on the page the person is looking at that can be zoomed.
+function graphsInView() {
+  const instance = instances.get(maximizedId);
+  if (!instance) return [];
+  const page = instance.details.at(-1)?.content ?? instance.body;
+  return [...page.querySelectorAll(".kit-chart, .graph-plot, .kit-map, .graph-sheet-picture")].filter((node) => node.zoomer && node.offsetParent && node.zoomer.can());
+}
+
+// Which one is meant: the one whose name has the most of the words given,
+// else the one with the most of itself on screen.
+function graphMeant(graphs, words) {
+  const wanted = String(words ?? "").toLowerCase().split(/\W+/).filter((word) => word.length > 2);
+  const score = (node) => {
+    const name = node.zoomer.name().toLowerCase();
+    const box = node.getBoundingClientRect();
+    const tall = Math.max(Math.min(box.bottom, innerHeight) - Math.max(box.top, 0), 0);
+    return wanted.filter((word) => name.includes(word)).length + Math.min((box.width * tall) / (innerWidth * innerHeight), 0.99);
+  };
+  return graphs.reduce((best, node) => (score(node) > score(best) ? node : best));
+}
+
+async function zoomAsked({ id, widget, graph, request }) {
+  const answer = (result) =>
+    fetch("/api/zoom/answer", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ id, result }) }).catch(() => {});
+  const pause = (milliseconds) => new Promise((done) => setTimeout(done, milliseconds));
+  try {
+    if (editing) throw new Error("The dashboard is being edited.");
+    if (widget && maximizedId !== widget) {
+      if (!layout.widgets.some((other) => other.id === widget)) throw new Error(`There is no widget "${widget}" on this dashboard.`);
+      if (maximizedId !== null) restoreWidget();
+      maximizeWidget(widget);
+    }
+    if (maximizedId === null) throw new Error("No graph fills the screen. Give the id of the widget whose graph is meant.");
+    // One just opened is a moment drawing.
+    const until = Date.now() + (widget ? ZOOM_WAIT_MS : 600);
+    while (!graphsInView().length && Date.now() < until) await pause(80);
+    const graphs = graphsInView();
+    if (!graphs.length) throw new Error("There is no graph to zoom in what fills the screen.");
+    const said = await graphMeant(graphs, graph).zoomer.act(request);
+    answer({ ok: true, said });
+    setTimeout(reportScreen, 700);
+  } catch (error) {
+    await pause(ZOOM_REFUSES_MS);
+    answer({ ok: false, said: error.message });
+  }
+}
 
 // ---- Mounting widgets ----
 
@@ -2157,6 +2217,9 @@ function describeScreen() {
     stacked: getComputedStyle(grid).display !== "grid",
     editing,
     maximized: maximizedId,
+    // The graphs that fill the screen: what each covers, and what part of it
+    // is in view where it has been zoomed.
+    ...(graphsInView().length ? { graphs: graphsInView().slice(0, 6).map(({ zoomer }) => ({ name: zoomer.name(), ...zoomer.state() })) } : {}),
     widgets: shownWidgets().map((widget) => {
       const instance = instances.get(widget.id);
       const { x, y, w, h } = widget;

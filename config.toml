@@ -435,7 +435,7 @@ alarms = ["*"]
 spotify = ["*"]
 workshop = [
     "list_sources", "read_source", "read_history", "brief", "weather", "show_card", "preview",
-    "show_dashboard",
+    "show_dashboard", "zoom_graph",
     "display_ready", "order_dashboards", "mcp_servers", "mcp_list_tools", "mcp_call_tool",
 ]
 tablet = ["list_apps", "open_app", "open_link", "link_apps", "search_app", "come_back"]

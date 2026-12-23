@@ -572,8 +572,11 @@ function widgetKit(tile) {
   // and more than one line gets a legend.
   // Wherever the chart has room (a widget filling the screen, a page of
   // detail) a finger dragged across it, or a mouse over it, shows a line at
-  // that moment with the time and each series' value there. On a tile it does
-  // not: there a touch scrolls the tile or opens the widget.
+  // that moment with the time and each series' value there. Two fingers
+  // spread on it look closer at a stretch of it (zoom.js), with the value
+  // scale following what is in view; charts of one widget that cover the same
+  // time go together. On a tile it does neither: there a touch scrolls the
+  // tile or opens the widget.
   function chart(key, { x, series, axes = false, format, unit, measure, window: asked, range, every, zero = false }) {
     let held = charts.get(key);
     if (!held) {
@@ -593,6 +596,8 @@ function widgetKit(tile) {
     held.data = [bars ? x.map((at) => at + every / 2) : x, ...series.map((line) => line.values)];
     Object.assign(held, { series, axes, format, measure, asked, range, every, zero, bars, unit: unit ?? series[0]?.unit });
     held.problem = unfit(held);
+    keepZoom(held);
+    held.node.zoomer ??= chartZoomer(held);
     if (held.shape !== shapeOf(held)) {
       held.plot?.destroy();
       held.plot = null;
@@ -657,7 +662,10 @@ function widgetKit(tile) {
     return [now.getTime() / 1000 - Number(count) * (unit === "h" ? 3600 : 86400), now.getTime() / 1000];
   }
 
-  function timeRange(held, from, to) {
+  const timeRange = (held, from, to) => held.zoom ?? wholeRange(held, from, to);
+
+  // All the time a chart covers, however little of it is in view.
+  function wholeRange(held, from = held.data[0][0], to = held.data[0].at(-1)) {
     const asked = windowOf(held);
     if (asked) return asked;
     if (from == null || to == null) return [Date.now() / 1000 - 3600, Date.now() / 1000];
@@ -765,7 +773,7 @@ function widgetKit(tile) {
       // Read with a finger wherever there is room, which a tile has not.
       const read = !held.node.closest(".widget:not(.maximized)");
       const colours = held.series.map((line) => paletteColour(line.colour ?? "accent"));
-      const hooks = { draw: [() => showEnds(held)] };
+      const hooks = { draw: [() => (showEnds(held), showZoom(held))] };
       if (read) hooks.setCursor = [() => showReading(held)];
       held.plot = new Plot(
         {
@@ -830,7 +838,7 @@ function widgetKit(tile) {
       moveTo(event);
     });
     over.addEventListener("pointermove", (event) => {
-      if (event.pointerType !== "mouse" && over.hasPointerCapture(event.pointerId)) moveTo(event);
+      if (event.pointerType !== "mouse" && over.hasPointerCapture(event.pointerId) && !hand.pinched()) moveTo(event);
     });
     // What was read stays a moment after the finger lifts.
     const lift = (event) => {
@@ -840,6 +848,164 @@ function widgetKit(tile) {
     };
     over.addEventListener("pointerup", lift);
     over.addEventListener("pointercancel", lift);
+    const hand = zoomGestures(over, {
+      change: ({ by, x, dx }) => {
+        if (!canZoom(held)) return;
+        const [from, to] = inView(held);
+        const width = over.clientWidth || 1;
+        const span = Math.max((to - from) / by, leastSpan(held));
+        const start = from + (x / width) * (to - from - span) - (dx / width) * span;
+        held.plot.setCursor({ left: -10, top: -10 });
+        zoomTo(held, [start, start + span], false);
+      },
+      nearer: ({ x }) => {
+        if (!canZoom(held)) return;
+        const [from, to] = inView(held);
+        zoomAbout(held, from + (x / (over.clientWidth || 1)) * (to - from), ZOOM_STEP);
+      },
+      slides: () => Boolean(held.zoom),
+    });
+  }
+
+  // ---- Looking closer at a chart ----
+  //
+  // `held.zoom` is the stretch in view, [from, to] in seconds, or null for
+  // the whole. Everything that moves it goes through zoomTo.
+
+  const inView = (held) => held.zoom ?? wholeRange(held);
+
+  // The shortest stretch worth looking at: a few of the values.
+  function leastSpan(held) {
+    const times = held.data[0];
+    return Math.max(held.bars ? held.every * 3 : ((times.at(-1) - times[0]) / (times.length - 1)) * 4, 60);
+  }
+
+  function canZoom(held) {
+    if (!held.plot || !held.reading || held.data[0].length < 7) return false;
+    const [from, to] = wholeRange(held);
+    return leastSpan(held) < (to - from) * 0.9;
+  }
+
+  const sameWhole = (one, other) => {
+    const [a, b] = [wholeRange(one), wholeRange(other)];
+    return Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) < (a[1] - a[0]) * 0.02;
+  };
+
+  // Show a stretch on a chart, and on those beside it of the same time.
+  function zoomTo(held, [from, to], gently = true) {
+    const whole = wholeRange(held);
+    const length = whole[1] - whole[0];
+    const span = between(to - from, leastSpan(held), length);
+    const start = between((from + to - span) / 2, whole[0], whole[1] - span);
+    const wanted = span > length * 0.985 ? null : [start, start + span];
+    for (const one of charts.values()) {
+      if (one !== held && !(one.plot && one.node.isConnected && canZoom(one) && sameWhole(one, held))) continue;
+      one.settle?.();
+      const put = (range) => {
+        one.zoom = range;
+        const [min, max] = range ?? wholeRange(one);
+        one.plot?.setScale("x", { min, max });
+      };
+      if (gently) one.settle = glide(inView(one), wanted ?? whole, (range) => put(range[0] === (wanted ?? whole)[0] && range[1] === (wanted ?? whole)[1] ? wanted : range));
+      else put(wanted);
+    }
+    return wanted;
+  }
+
+  function zoomAbout(held, at, by) {
+    const [from, to] = inView(held);
+    const span = Math.max((to - from) / by, leastSpan(held));
+    const share = between((at - from) / (to - from), 0, 1);
+    return zoomTo(held, [at - share * span, at + (1 - share) * span]);
+  }
+
+  // New data under a chart that is near: the same stretch stays in view, the
+  // latest stays the latest, and a chart of another stretch altogether (a
+  // month picked in place of a day) starts whole.
+  function keepZoom(held) {
+    const { whole: before, zoom } = held;
+    const whole = wholeRange(held);
+    held.whole = whole;
+    if (!zoom || !before) return;
+    const [was, length] = [before[1] - before[0], whole[1] - whole[0]];
+    if (Math.abs(length - was) > was * 0.1 || Math.abs(whole[0] - before[0]) > was * 0.25) {
+      held.settle?.();
+      held.zoom = null;
+      return;
+    }
+    const span = Math.min(zoom[1] - zoom[0], length);
+    const last = before[1] - zoom[1] < span * 0.02;
+    const start = last ? whole[1] - span : between(zoom[0], whole[0], whole[1] - span);
+    held.zoom = [start, start + span];
+  }
+
+  function showZoom(held) {
+    if (!held.reading) return;
+    if (!held.zoom) return held.controls?.hide();
+    held.controls ??= zoomControls(held.box, {
+      onWhole: () => zoomTo(held, wholeRange(held)),
+      onSlide: (share) => {
+        const [whole, [from, to]] = [wholeRange(held), inView(held)];
+        const start = whole[0] + share * (whole[1] - whole[0]);
+        zoomTo(held, [start, start + to - from], false);
+      },
+    });
+    const { over } = held.plot;
+    const [whole, [from, to]] = [wholeRange(held), held.zoom];
+    const length = whole[1] - whole[0];
+    held.controls.show({ left: over.offsetLeft, top: over.offsetTop + over.offsetHeight, width: over.offsetWidth, from: (from - whole[0]) / length, share: (to - from) / length });
+  }
+
+  // How Clank reaches a chart (see zoom.js).
+  function chartZoomer(held) {
+    const name = () => held.measure || held.series.map((line) => line.label).join(", ");
+    // What the lines come to over a stretch, for him to speak from.
+    const comesTo = ([from, to]) => {
+      const times = held.data[0];
+      const text = (value, line) => `${valueText(value, held.format)}${line.unit ?? held.unit ?? ""}`;
+      return held.series
+        .slice(0, 4)
+        .map((line) => {
+          const values = line.values.filter((value, at) => typeof value === "number" && times[at] >= from && times[at] <= to);
+          if (!values.length) return `${line.label}: nothing recorded`;
+          const [low, high] = [values.reduce((a, b) => Math.min(a, b)), values.reduce((a, b) => Math.max(a, b))];
+          return `${line.label}: first ${text(values[0], line)}, last ${text(values.at(-1), line)}, lowest ${text(low, line)}, highest ${text(high, line)}`;
+        })
+        .join("; ");
+    };
+    const says = (range) => `"${name()}" now shows ${stretchText(...(range ?? wholeRange(held)))}${range ? "" : ", all it covers"}. In view, ${comesTo(range ?? wholeRange(held))}.`;
+    return {
+      name,
+      can: () => canZoom(held),
+      state: () => ({ covers: stretchText(...wholeRange(held)), ...(held.zoom ? { shows: stretchText(...held.zoom) } : {}) }),
+      act({ move, start, end }) {
+        const whole = wholeRange(held);
+        const [from, to] = inView(held);
+        const span = to - from;
+        if (move === "whole") return says(zoomTo(held, whole));
+        if (move === "in") {
+          if (span < leastSpan(held) * 1.02) throw new Error("That is as close as this chart goes.");
+          // About the present, which a forecast begins with and a history
+          // ends with, else the middle.
+          const now = Date.now() / 1000;
+          const nowIn = !held.zoom && now > from - span * 0.02 && now < to + span * 0.02;
+          return says(zoomAbout(held, nowIn ? between(now, from, to) : (from + to) / 2, ZOOM_STEP));
+        }
+        if (!held.zoom && move !== "to") throw new Error("All of it is showing already.");
+        if (move === "out") return says(zoomTo(held, [from - (span * (ZOOM_STEP - 1)) / 2, to + (span * (ZOOM_STEP - 1)) / 2]));
+        if (move === "earlier" || move === "later") {
+          if (move === "earlier" ? from - whole[0] < span * 0.01 : whole[1] - to < span * 0.01) throw new Error(`That is as ${move === "earlier" ? "early" : "late"} as it goes.`);
+          const by = span * (move === "earlier" ? -0.7 : 0.7);
+          return says(zoomTo(held, [from + by, to + by]));
+        }
+        // A day, month or year by itself is all of it; a time by itself is
+        // from then on.
+        const wanted = [zoomMoment(start) ?? whole[0], (end ? zoomMoment(end, true) : /:/.test(start) ? null : zoomMoment(start, true)) ?? whole[1]];
+        if (zoomMoment(start) === null && zoomMoment(end) === null) throw new Error("This chart is over time: say which stretch of it, as dates.");
+        if (wanted[0] >= whole[1] || wanted[1] <= whole[0] || wanted[1] <= wanted[0]) throw new Error(`This chart only covers ${stretchText(...whole)}.`);
+        return says(zoomTo(held, [Math.max(wanted[0], whole[0]), Math.min(wanted[1], whole[1])]));
+      },
+    };
   }
 
   // The time under the line and each series' value there, beside the line.
@@ -909,6 +1075,7 @@ function widgetKit(tile) {
       held.watcher.observe(held.node);
       maps.set(key, held);
       liveMaps.add(held);
+      held.node.zoomer = mapZoomer(held);
     }
     held.wanted = options;
     if (held.map) fillMap(held);
@@ -974,6 +1141,30 @@ function widgetKit(tile) {
     } finally {
       held.building = false;
     }
+  }
+
+  // How Clank reaches a map (see zoom.js): nearer, further, and back to its
+  // own view.
+  function mapZoomer(held) {
+    return {
+      name: () => "map",
+      can: () => Boolean(held.ready && held.wanted.moves === true),
+      state: () => ({ covers: "a map" }),
+      act({ move }) {
+        if (move === "whole") {
+          held.touched = false;
+          held.view = null;
+          held.fitted = false;
+          fillMap(held);
+          return "The map is back at its own view.";
+        }
+        if (move !== "in" && move !== "out") throw new Error("This map can only be taken nearer, further or back to its own view.");
+        if (held.map.getZoom() >= held.map.getMaxZoom() - 0.1 && move === "in") throw new Error("That is as close as the map goes.");
+        held.touched = true;
+        held.map.easeTo({ zoom: held.map.getZoom() + (move === "in" ? 1.3 : -1.3), duration: ZOOM_GLIDE_MS });
+        return `The map is ${move === "in" ? "nearer" : "further out"}.`;
+      },
+    };
   }
 
   function startingView({ bounds, center, zoom }) {
@@ -1059,6 +1250,7 @@ function widgetKit(tile) {
   function discard() {
     for (const held of charts.values()) {
       held.watcher.disconnect();
+      held.settle?.();
       held.plot?.destroy();
     }
     for (const held of maps.values()) {

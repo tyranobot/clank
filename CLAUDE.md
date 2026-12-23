@@ -125,6 +125,7 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `client/widgets/*.js` | Widget types, loaded automatically; `show.js` holds the ready-made ones that show any source |
 | `client/talk.css` | How Clank's button moves in each look while it is pressed and while he listens, and the foot of the screen with it |
 | `client/dashboard.js`, `dashboard.css`, `palette.css`, `type.css`, `themes.css` | Shared helpers, base styles, every colour, the typefaces, and the looks a display can wear |
+| `client/zoom.js` | Looking closer at a graph: the gestures, the controls, and how Clank reaches one |
 | `client/graphics.js`, `client/graphics.css` | The kit's pictures: dials, rings, ranked bars, columns, timelines, photographs, cards, and how a tile is dressed |
 | `client/kit.js`, `client/vendor/` | The kit every widget builds from, and the libraries and typefaces behind it (NumberFlow, uPlot, MapLibre, Lucide, Inter, and a face or two for each look) |
 | `dashboards/*.json`, `*.html` | Layouts on a 12 x 8 grid, and free-form pages |
@@ -151,11 +152,11 @@ The playbook has the method and the detail. The shape of things:
 
 ## What Clank can do
 
-Built-in tools: `Read`, `Edit`, `Write`, `Glob`, `Grep`, `WebSearch`, `WebFetch`. No shell. A faster model takes each request first, with no `Edit` or `Write` and fewer of the tools below (`[voice.brain.quick]`), and hands what it may not do to the full one. While the full one is at a long piece of work, the faster one answers whatever else is asked. Before either, the server itself does the plainest requests (pause, next song, a timer, the time, a sum, a conversion, show a dashboard) and tells him afterwards. His own tools:
+Built-in tools: `Read`, `Edit`, `Write`, `Glob`, `Grep`, `WebSearch`, `WebFetch`. No shell. A faster model takes each request first, with no `Edit` or `Write` and fewer of the tools below (`[voice.brain.quick]`), and hands what it may not do to the full one. While the full one is at a long piece of work, the faster one answers whatever else is asked. Before either, the server itself does the plainest requests (pause, next song, a timer, the time, a sum, a conversion, show a dashboard, zoom in) and tells him afterwards. His own tools:
 
 | Tools | What for |
 |---|---|
-| `workshop` | Try an address or a web page, reload sources, read a source's live data, tell the weather for any day and place, gather the day in brief (weather, calendar, when to leave, the drive to work, alarms, email) for "good morning" and "good night", show a card beside an answer (a photograph, facts, steps, bars), check a layout, draw any dashboard, bring one into view or fill the screen with one widget, put the dashboards in order, try an alert, delete a dashboard, undo from save points, and ask remote MCP servers known by name (documentation for any library, how a GitHub repository works, AI models, prediction markets, web search) or look over a new one |
+| `workshop` | Try an address or a web page, reload sources, read a source's live data, tell the weather for any day and place, gather the day in brief (weather, calendar, when to leave, the drive to work, alarms, email) for "good morning" and "good night", show a card beside an answer (a photograph, facts, steps, bars), check a layout, draw any dashboard, bring one into view or fill the screen with one widget, look closer at a graph (a stretch of time, a country, in and out), put the dashboards in order, try an alert, delete a dashboard, undo from save points, and ask remote MCP servers known by name (documentation for any library, how a GitHub repository works, AI models, prediction markets, web search) or look over a new one |
 | `calendar` | List, add, change and delete Google Calendar events. Changing or deleting needs a spoken yes first |
 | `drive` | Find and read the files the person owns in Google Drive, make new Docs and Sheets, and add to or change existing ones after a spoken yes. It cannot share, rename, move or delete |
 | `memory` | What he remembers from one conversation to the next: keep a fact, recall, change or forget one |

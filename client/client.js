@@ -3642,6 +3642,14 @@ function connect() {
       frame?.postMessage({ type: "maximize", id: message.widget ?? null }, location.origin);
       return;
     }
+    // Clank was asked for a closer look at a graph: the dashboard it is on
+    // answers (zoomAsked in board.js).
+    if (message.type === "zoom") {
+      if (!entries.has(message.name)) return;
+      if (message.widget) show(message.name, true);
+      entries.get(message.name).frame.contentWindow?.postMessage(message, location.origin);
+      return;
+    }
     if (message.type === "alarms") {
       Clocks.show(message);
       return showAlarms(message.alarms);

@@ -20,6 +20,7 @@ import socket
 import subprocess
 import time
 from pathlib import Path
+from typing import Literal
 from urllib.parse import quote, urljoin, urlsplit
 
 import httpx
@@ -719,6 +720,60 @@ def create_server(workshop: Workshop) -> MCPServer:
                 "values": values or {},
             },
         )
+
+    @server.tool()
+    def zoom_graph(
+        move: Literal["to", "in", "out", "whole", "earlier", "later"] = "to",
+        start: str = "",
+        end: str = "",
+        place: str = "",
+        widget: str = "",
+        dashboard: str = "",
+        graph: str = "",
+    ) -> str:
+        """Look closer at a graph on the display, as two fingers spread on it
+        would, and hear what is then in view. Use it whenever someone asks to
+        zoom, to see a stretch of time on a graph ("zoom in on last week", "just
+        the nineties", "show me from two o'clock"), to look at one country or part
+        of the world on one, or to go back or on along it.
+
+        move "to" (the default) goes to a stretch of time or a place:
+          start, end  a year ("1990"), a month ("2026-11"), a day
+                      ("2026-12-20") or a time ("2026-12-20 14:00"); the end is
+                      included. Only start: that whole year, month or day, or
+                      from that time on. Only end: everything up to it.
+          place       on a graph of the world: a country, a continent or a
+                      region ("Europe", "Southeast Asia"). It goes there on a
+                      map, and picks the country out on any other shape.
+        The others move from what is in view: "in", "out", "whole" (all of it
+        again), "earlier" and "later".
+
+        A graph must fill the screen to be zoomed. If one does already
+        (`maximized` in screen-state.json, with its `graphs` and what they
+        cover), leave widget and dashboard out. If not, find the widget meant in
+        screen-state.json and give its id, and it is opened first. Never ask the
+        person what a graph covers or which day they mean: call this with the
+        widget and move "whole", which opens it and says, then go to the stretch
+        ("the first half hour" is the first half hour of what it covers). graph
+        is a word from the name of the one meant, where there are several.
+
+        What comes back is what the display then shows, with the numbers in
+        view: tell the person what is worth noticing in it, in a sentence.
+        screen.png does not show the zoom."""
+        asked = {"start": start, "end": end, "place": place}
+        if move == "to" and not any(asked.values()):
+            raise WorkshopError("Say where to: a start or an end, or a place.")
+        found = workshop.ask_server(
+            "POST",
+            "/api/zoom",
+            json={
+                "dashboard": dashboard or None,
+                "widget": widget or None,
+                "graph": graph,
+                "request": {"move": move, **asked},
+            },
+        )
+        return found["said"]
 
     @server.tool()
     def display_ready() -> str:

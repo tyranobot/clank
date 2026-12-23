@@ -156,6 +156,12 @@ BRAIN_RETRY_SECONDS = 20
 BRAIN_CHANGE_SECONDS = 45
 # How much a request to show a dashboard may say about what to pick there.
 SHOW_TEXT = 200
+# How long a display has to open a graph and look closer, what it may be asked
+# for, how much it may say of it, and how it begins when there is no further to go.
+ZOOM_SECONDS = 7
+ZOOM_MOVES = ("to", "in", "out", "whole", "earlier", "later")
+ZOOM_TEXT = 1500
+ZOOM_LIMITS = ("That is as", "All of it")
 SHOW_VALUES = 20
 COURIER_WAIT_SECONDS = 25
 COURIER_ALIVE_SECONDS = 45
@@ -463,6 +469,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
 
     # Questions put to displays that are waiting for an answer, by id.
     shell_answers: dict[str, asyncio.Future] = {}
+    # The same for graphs being looked at closer.
+    zoom_answers: dict[str, asyncio.Future] = {}
     # The tablet app's service: when it last asked for work, and what is waiting for it.
     courier: dict = {"seen": 0.0, "asks": asyncio.Queue()}
 
@@ -676,6 +684,18 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                 if left
                 else "It is about to ring."
             )
+        if kind == "zoom":
+            # Only what fills the screen; which graph is meant otherwise is a
+            # question for Claude.
+            if not dashboard or not clank_may_see(dashboard):
+                return None
+            found = await zoom(dashboard, None, "", {"move": given["do"]})
+            if found is None:
+                return None
+            if found["ok"]:
+                return reflexes.DONE
+            # "That is as close as it goes" is an answer; no graph there is not.
+            return found["said"] if found["said"].startswith(ZOOM_LIMITS) else None
         if kind == "time":
             return f"It's {reflexes.say_time(datetime.now())}."
         if kind == "date":
@@ -1572,6 +1592,72 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         await hub.broadcast_each(
             lambda display: None if name in locks.closed_to(display) else message
         )
+        return JSONResponse({"ok": True}, headers=NO_CACHE)
+
+    async def zoom(name: str, widget: str | None, graph: str, asked: dict) -> dict | None:
+        """Have the displays look closer at a graph on a dashboard, and hear
+        what is then shown: {"ok", "said"}. Only displays that may show the
+        dashboard are asked. None when no display answers."""
+        ask_id = secrets.token_hex(6)
+        answer = asyncio.get_running_loop().create_future()
+        zoom_answers[ask_id] = answer
+        request = {
+            key: str(asked.get(key) or "")[:SHOW_TEXT] for key in ("move", "start", "end", "place")
+        }
+        message = {
+            "type": "zoom",
+            "id": ask_id,
+            "name": name,
+            "widget": widget,
+            "graph": graph[:SHOW_TEXT],
+            "request": request,
+        }
+        try:
+            await hub.broadcast_each(
+                lambda display: None if name in locks.closed_to(display) else message
+            )
+            return await asyncio.wait_for(answer, ZOOM_SECONDS)
+        except TimeoutError:
+            return None
+        finally:
+            zoom_answers.pop(ask_id, None)
+
+    async def zoom_api(request: Request) -> JSONResponse:
+        """Look closer at a graph that fills the screen, or at a widget's once
+        it does. Without a dashboard it is the one in view."""
+        body = await read_json_body(request)
+        name = body.get("dashboard") or (screen.view.dashboard if screen.view else "")
+        known = {
+            item.name for item in list_dashboards(settings.dashboards_dir, settings.first_dashboard)
+        }
+        if name not in known:
+            return json_error("No such dashboard", 404)
+        if shut(request, name):
+            return json_error(LOCKED, 403)
+        asked = body.get("request")
+        if not isinstance(asked, dict) or asked.get("move") not in ZOOM_MOVES:
+            return json_error(f"move is one of: {', '.join(ZOOM_MOVES)}", 400)
+        widget = body.get("widget")
+        found = await zoom(
+            name,
+            widget if isinstance(widget, str) else None,
+            str(body.get("graph") or ""),
+            asked,
+        )
+        if found is None:
+            return json_error("No display answered: it may be asleep.", 503)
+        if not found["ok"]:
+            return json_error(found["said"], 409)
+        return JSONResponse(found, headers=NO_CACHE)
+
+    async def zoom_answer(request: Request) -> JSONResponse:
+        body = await read_json_body(request)
+        waiting = zoom_answers.get(str(body.get("id")))
+        result = body.get("result")
+        if waiting is not None and not waiting.done() and isinstance(result, dict):
+            waiting.set_result(
+                {"ok": result.get("ok") is True, "said": str(result.get("said", ""))[:ZOOM_TEXT]}
+            )
         return JSONResponse({"ok": True}, headers=NO_CACHE)
 
     async def alarms_api(request: Request) -> JSONResponse:
@@ -2929,6 +3015,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             Route("/api/sources", sources_api),
             Route("/api/sources/reload", reload_sources, methods=["POST"]),
             Route("/api/show", show_dashboard, methods=["POST"]),
+            Route("/api/zoom", zoom_api, methods=["POST"]),
+            Route("/api/zoom/answer", zoom_answer, methods=["POST"]),
             Route("/api/data/{name}", source_data),
             Route("/api/storage", storage_api),
             Route("/api/history", history_api),

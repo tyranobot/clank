@@ -1081,6 +1081,66 @@ button.list-row:active,
   border-radius: 50%;
 }
 
+/* A graph being looked at closer (zoom.js): the way back to all of it, and a
+   strip along its foot, taller to a finger than it looks, that slides it. */
+.kit-zoom-whole {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 2;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  min-height: 36px;
+  /* Over a graph it has to be solid, in the looks whose buttons are not. */
+  background: var(--surface) !important;
+}
+
+/* A chart may be short: there it is in the corner under the time scale,
+   smaller than a finger wants, so it answers from a little outside itself. */
+.kit-chart .kit-zoom-whole {
+  top: auto;
+  bottom: 0;
+  height: 30px;
+  min-height: 0;
+  padding-block: 0;
+}
+
+.kit-chart .kit-zoom-whole::after {
+  position: absolute;
+  inset: -8px 0 0 -8px;
+  content: "";
+}
+
+.kit-zoom-strip {
+  position: absolute;
+  z-index: 1;
+  height: 32px;
+  margin-top: -5px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.kit-zoom-strip::before,
+.kit-zoom-strip i {
+  position: absolute;
+  top: 3px;
+  height: 4px;
+  border-radius: 2px;
+  content: "";
+}
+
+.kit-zoom-strip::before {
+  right: 0;
+  left: 0;
+  background: var(--line);
+}
+
+.kit-zoom-strip i {
+  min-width: 14px;
+  background: var(--accent);
+}
+
 /* Before a widget has drawn anything: a soft shimmer where its content will
    be, rather than an empty tile. It goes the moment anything is drawn. */
 .widget-body:empty::before {

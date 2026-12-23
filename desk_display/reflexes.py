@@ -178,6 +178,8 @@ def plain(heard: str) -> str:
     return words
 
 
+# "Zoom in", "zoom in a bit more on the graph": whatever is on screen.
+ON_GRAPH = r"(?: (?:a (?:bit|little)(?: more)?|more|again|further|some more|closer|on (?:it|that|this|(?:the|this|that) (?:graph|chart|map|picture))))*"
 MUSIC = r"(?: the| my)?(?: music| song| track| spotify| playback)"
 PATTERNS: list[tuple[str, re.Pattern]] = [
     (kind, re.compile(pattern))
@@ -217,6 +219,9 @@ PATTERNS: list[tuple[str, re.Pattern]] = [
         ("time", r"what time is it(?: now| right now)?|what is the time|what is the time now|tell me the time|do you have the time"),
         ("date", r"what is (?:the|today is) date(?: today)?|what day is it(?: today)?|what is today|what day is today"),
         ("repeat", r"(?:say|repeat) (?:that|it)(?: again)?(?: one more time)?|say again|come again|repeat yourself|what did you (?:just )?say|what was that|one more time|i did(?: not|n't) (?:hear|catch) (?:that|you)"),
+        ("zoom_whole", r"zoom (?:all the way |back |right )?out(?: all the way| fully| completely)|zoom (?:all the way|right) out|(?:reset|undo|cancel|clear)(?: the| that)? zoom|un ?zoom|show(?: me)? (?:the |all of the )?(?:whole|full|entire) (?:graph|chart|thing)|show(?: me)? all of (?:it|the graph|the chart)"),
+        ("zoom_in", rf"zoom(?: back)? in{ON_GRAPH}|(?:get |go |move |zoom )?(?:in )?closer{ON_GRAPH}|zoom"),
+        ("zoom_out", rf"zoom(?: back)? out{ON_GRAPH}"),
         ("home", r"go home|go back home|home screen|show (?:me )?the home (?:screen|dashboard)"),
         ("next_dashboard", r"(?:go to the |show (?:me )?the )?next (?:dashboard|page|screen|one)"),
         ("previous_dashboard", r"(?:go to the |show (?:me )?the |go back to the )?(?:previous|last) (?:dashboard|page|screen)|go back a (?:dashboard|page|screen)"),
@@ -240,6 +245,8 @@ def read(heard: str) -> Reflex | None:
         if not found:
             continue
         given = {name: value for name, value in found.groupdict().items() if value}
+        if kind.startswith("zoom_"):
+            return Reflex("zoom", {"do": kind.removeprefix("zoom_")})
         if kind.startswith("stopwatch_"):
             return Reflex("stopwatch", {"do": kind.removeprefix("stopwatch_")})
         if kind in ("timer", "snooze", "reminder", "timer_add") and "length" in given:
