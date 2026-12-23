@@ -42,7 +42,16 @@ from starlette.types import ASGIApp, Receive, Scope, Send
 from starlette.websockets import WebSocket, WebSocketDisconnect
 from watchfiles import awatch
 
-from desk_display import history, housekeeping, photos, reflexes, savepoints, spotify, state
+from desk_display import (
+    history,
+    housekeeping,
+    own_time,
+    photos,
+    reflexes,
+    savepoints,
+    spotify,
+    state,
+)
 from desk_display.alarms import AlarmClock, AlarmError
 from desk_display.alerts import LEVELS, Alerts
 from desk_display.brief import calendar_at_hand, weather_at_hand
@@ -557,6 +566,45 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         settings.voice, http_client, settings.cache_dir / "voice-session.json"
     )
 
+    async def own_time_changed(left: dict | None) -> None:
+        """He went off, came back or left something, or a person had their say
+        on it: the displays mark what is new, and take or lose a dashboard."""
+        await hub.broadcast_each(lambda display: free_time.message(locks.closed_to(display)))
+        # A tap is answered by what it changed, on every display at once.
+        await hub.broadcast(
+            {"type": "source", "name": "own_time", "fetched_at": time.time(), "changed": True}
+        )
+        await tell_dashboards()
+        if left and free_time.push:
+            where = left.get("dashboard") or own_time.PAGE
+            notify("Clank", left["title"], f"own-time-{left['id']}", where)
+
+    free_time = own_time.OwnTime(
+        settings.cache_dir / own_time.FILE,
+        settings.dashboards_dir,
+        assistant,
+        settings.own_time,
+        settings.variables,
+        own_time_changed,
+        locks.locked_names,
+    )
+    own_time.KEEPER = free_time
+
+    async def own_time_leave(request: Request) -> JSONResponse:
+        """What he brings back from an outing. Taken only from the run under
+        way, which shows its token (see own_time_tools.py)."""
+        body = await read_json_body(request)
+        given = body.get("given")
+        try:
+            made = await free_time.leave(
+                request.headers.get("x-clank-own-time", ""),
+                str(body.get("kind", "")),
+                given if isinstance(given, dict) else {},
+            )
+        except own_time.OwnTimeProblem as error:
+            return json_error(str(error), 400)
+        return JSONResponse(made, headers=NO_CACHE)
+
     async def music(action: str, **given: object) -> bool:
         """Do one thing to the music; whether it could be done."""
         try:
@@ -817,7 +865,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                     said := words(held["data"])
                 ):
                     told.append(said)
-        return " ".join(told)
+        told.append(free_time.in_words())
+        return " ".join(one for one in told if one)
 
     assistant.at_hand = at_hand
     assistant.passphrase = passphrase_pattern(settings.lock_passphrase)
@@ -1095,11 +1144,11 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         return name in locks.closed_to(display_of(connection)) and not passed(connection)
 
     def dashboards_message(display: str | None = None) -> dict:
-        closed = locks.closed_to(display)
+        closed, hidden = locks.closed_to(display), free_time.hidden()
         dashboards = [
             item
             for item in list_dashboards(settings.dashboards_dir, settings.first_dashboard)
-            if item.name not in closed
+            if item.name not in closed and item.name not in hidden
         ]
         return {
             "type": "dashboards",
@@ -1143,6 +1192,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         write_status()
         await tell_dashboards()
         await hub.broadcast_each(lambda display: alerts_message(None, display))
+        await hub.broadcast_each(lambda display: free_time.message(locks.closed_to(display)))
 
     def theme_for(request: Request) -> str:
         """The look a page is drawn in: the one the displays wear, or one
@@ -2337,6 +2387,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             await websocket.send_json(dashboards_message(display))
             await websocket.send_json({"type": "alarms", **alarm_clock.told()})
             await websocket.send_json(alerts_message(None, display))
+            await websocket.send_json(free_time.message(locks.closed_to(display)))
             await websocket.send_json(voice_message())
             while True:
                 await websocket.receive_text()
@@ -2956,6 +3007,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         listener = asyncio.create_task(spotify.ACCOUNT.listen())
         standing = asyncio.create_task(source_cache.start_standing())
         keeper = asyncio.create_task(keep_state())
+        wanderer = asyncio.create_task(free_time.run())
         # Told to stop, the server first waits for its connections to close,
         # and a display's never does by itself; whoever is restarting it has
         # usually started the next one by then. So what is held is written
@@ -2986,6 +3038,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         listener.cancel()
         standing.cancel()
         keeper.cancel()
+        wanderer.cancel()
+        free_time.stop()
         state.finish()
         history.STORE.close()
         with contextlib.suppress(asyncio.CancelledError):
@@ -3012,6 +3066,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             Route("/api/alerts/seen", alerts_seen, methods=["POST"]),
             Route("/api/alerts/{name}/{alert}", alert_api, methods=["PUT", "DELETE"]),
             Route("/api/alerts/{name}/{alert}/try", alert_try, methods=["POST"]),
+            Route("/api/own-time/leave", own_time_leave, methods=["POST"]),
             Route("/api/sources", sources_api),
             Route("/api/sources/reload", reload_sources, methods=["POST"]),
             Route("/api/show", show_dashboard, methods=["POST"]),

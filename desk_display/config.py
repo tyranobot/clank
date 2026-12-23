@@ -43,6 +43,8 @@ class Settings:
     variables: dict[str, object]
     # Remote MCP servers known by name: {url, about, headers, tools, by_hand}.
     mcp_servers: dict[str, dict]
+    # What Clank may use in his free time: {sources, suggest_for} (own_time.py).
+    own_time: dict[str, list[str]]
     sources: dict[str, Source]
     voice: VoiceSettings
     wake: WakeSettings
@@ -287,6 +289,7 @@ def load_settings(config_path: Path) -> Settings:
         http_timeout_seconds=http["timeout_seconds"],
         variables=raw.get("variables", {}),
         mcp_servers=servers,
+        own_time=raw.get("own_time", {}),
         sources={name: parse_source(name, table) for name, table in raw.get("sources", {}).items()},
         voice=parse_voice(
             raw["voice"],

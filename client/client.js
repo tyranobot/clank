@@ -57,6 +57,7 @@ function setCurrent(name) {
   nameHeld();
   markDots();
   alertsLookedAt();
+  newsLookedAt();
   earSend({ type: "view", ...currentView() });
   try {
     localStorage.setItem(CURRENT_KEY, name);
@@ -662,6 +663,103 @@ function drawMinding() {
   groupSheet.replaceChildren(bar, ...cards);
 }
 
+// ---- Clank's free time ----
+//
+// Whether he goes off by himself now and then, and how often; kept by the
+// server, for every display (desk_display/own_time.py). What he left and
+// nobody has looked at marks his button and the dashboard's dot, quietly:
+// nothing is said, and nothing opens.
+let freeing = false;
+let freeTime = null;
+const FREE_TIMES = [
+  { mode: "off", title: "Off", about: "He does nothing unless you ask him." },
+  { mode: "quiet", title: "Quiet", about: "Every few days he looks into something and leaves what he finds on his own page." },
+  { mode: "lively", title: "Lively", about: "Something most days, and about once a week a whole dashboard, yours to keep or bin." },
+];
+// A look this long at a dashboard counts as having seen what is new on it.
+const NEWS_LOOK_MS = 4000;
+let newsTimer = null;
+
+async function askFreeTime(action, params) {
+  try {
+    const reply = await fetch(`/api/data/own_time/actions/${action}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(params) });
+    const said = await reply.json().catch(() => ({}));
+    if (!reply.ok) throw new Error(said.error ?? "That did not work.");
+    takeFreeTime(said);
+  } catch (error) {
+    if (action !== "seen") showNotice(error instanceof TypeError ? "That did not work." : error.message);
+  }
+}
+
+function takeFreeTime(said) {
+  freeTime = said;
+  document.body.toggleAttribute("data-news", said.news.length > 0);
+  markDots();
+  newsLookedAt();
+  if (freeing && !groupSheet.hidden) drawGroupSheet();
+}
+
+const hasNews = (name) => Boolean(freeTime?.news.includes(name));
+
+// Somebody has the dashboard with the new thing in front of them: after a
+// moment it is not new any more, on any display.
+function newsLookedAt() {
+  clearTimeout(newsTimer);
+  newsTimer = null;
+  if (!hasNews(current)) return;
+  newsTimer = setTimeout(() => {
+    newsTimer = null;
+    const looking = document.visibilityState === "visible" && Date.now() - lastTouch < IDLE_AFTER_MS;
+    if (looking && hasNews(current)) askFreeTime("seen", { dashboard: current });
+  }, NEWS_LOOK_MS);
+}
+document.addEventListener("visibilitychange", newsLookedAt);
+
+function setFreeing(on) {
+  freeing = on;
+  groupSheet.classList.remove("dense", "denser");
+  groupSheet.classList.toggle("minding", on);
+  drawGroupSheet();
+}
+
+function drawFreeing() {
+  const bar = shellElement("div", "group-bar");
+  const done = shellElement("button", "group-arrange on", "Done");
+  done.type = "button";
+  done.addEventListener("click", () => setFreeing(false));
+  bar.append(shellElement("span", "group-arrange-title", "Free time"), shellElement("span", "group-hint", "What Clank gets up to when nobody needs him. He never speaks up about it: his button glows."), done);
+  const cards = FREE_TIMES.map(({ mode, title, about }) => {
+    const card = shellElement("button", "theme-card brain-card");
+    card.type = "button";
+    card.setAttribute("aria-current", String(freeTime?.mode === mode));
+    card.append(shellElement("span", "theme-name", title), shellElement("span", "group-hint", about), shellElement("span", "brain-state", freeTime?.mode === mode ? "In use" : "Tap to use"));
+    card.addEventListener("click", () => askFreeTime("set", { mode }));
+    return card;
+  });
+  const foot = shellElement("div", "free-foot");
+  const button = (words, does, off = false) => {
+    const made = shellElement("button", "group-arrange", words);
+    made.type = "button";
+    made.disabled = off;
+    made.addEventListener("click", does);
+    foot.append(made);
+  };
+  if (freeTime && freeTime.mode !== "off") {
+    const out = Boolean(freeTime.running);
+    button(out ? "He's out exploring" : "Go explore now", () => askFreeTime("explore", { what: "find" }), out);
+    if (freeTime.mode === "lively") button("Make a dashboard now", () => askFreeTime("explore", { what: "dashboard" }), out);
+    button(freeTime.push ? "Phone notifications: on" : "Phone notifications: off", () => askFreeTime("set", { push: !freeTime.push }));
+  }
+  if (entries.has("clank")) {
+    button("Go to his page", () => {
+      closeGroupSheet();
+      show("clank", true);
+    });
+  }
+  foot.append(shellElement("p", "group-hint", "He uses only the public web and the subjects you two have talked about, which his page lists for you to strike out. He cannot reach your files, email, calendar or other apps then. Each outing uses some of the model you picked under Model."));
+  groupSheet.replaceChildren(bar, ...cards, foot);
+}
+
 function setArranging(on) {
   arranging = on;
   groupSheet.classList.remove("dense", "denser");
@@ -852,6 +950,7 @@ function drawGroupSheet() {
   if (arranging) return drawArranging();
   if (theming) return drawTheming();
   if (minding) return drawMinding();
+  if (freeing) return drawFreeing();
   const bar = shellElement("div", "group-bar");
   const toggle = shellElement("button", "group-arrange", "Arrange groups");
   toggle.type = "button";
@@ -865,7 +964,10 @@ function drawGroupSheet() {
   const memory = shellElement("button", "group-arrange", "Memory");
   memory.type = "button";
   memory.addEventListener("click", () => setRecalling(true));
-  bar.append(shellElement("span", "group-hint", "Tap a group to go to it"), memory, models, looks, toggle);
+  const free = shellElement("button", "group-arrange", "Free time");
+  free.type = "button";
+  free.addEventListener("click", () => setFreeing(true));
+  bar.append(shellElement("span", "group-hint", "Tap a group to go to it"), memory, free, models, looks, toggle);
   const cards = [];
   for (const name of [...groups.map((entry) => entry.name), ALL]) {
     const locked = isLocked(name);
@@ -878,6 +980,7 @@ function drawGroupSheet() {
     card.type = "button";
     card.setAttribute("aria-current", String(name === group));
     if (openAlerts.some((alert) => members.includes(alert.dashboard))) card.dataset.alert = "";
+    if (members.some(hasNews)) card.dataset.news = "";
     const head = shellElement("span", "group-card-head");
     head.append(shellElement("span", "group-card-name", name), shellElement("span", "group-card-count", locked ? "Locked" : String(members.length)));
     const list = shellElement("span", "group-card-list");
@@ -899,7 +1002,7 @@ function drawGroupSheet() {
 const SHEET_FITS = ["", "dense", "denser"];
 function fitGroupSheet() {
   groupSheet.classList.remove("dense", "denser");
-  if (arranging || theming || minding || recalling || groupSheet.hidden) return;
+  if (arranging || theming || minding || recalling || freeing || groupSheet.hidden) return;
   for (const fit of SHEET_FITS) {
     groupSheet.classList.remove("dense", "denser");
     if (fit) groupSheet.classList.add(fit);
@@ -913,6 +1016,7 @@ function openGroupSheet() {
   theming = false;
   minding = false;
   recalling = false;
+  freeing = false;
   groupSheet.classList.remove("arranging", "theming", "minding", "recalling");
   drawGroupSheet();
   groupSheet.hidden = false;
@@ -3449,9 +3553,11 @@ function markDots() {
     const marked = name !== current && openAlerts.some((alert) => alert.dashboard === name);
     if (marked) entry.dot.dataset.alert = "";
     else delete entry.dot.dataset.alert;
+    entry.dot.toggleAttribute("data-news", name !== current && hasNews(name));
   }
   // Something to see in a dashboard of another group marks the groups button.
   groupButton.toggleAttribute("data-alert", openAlerts.some((alert) => !order.includes(alert.dashboard)));
+  groupButton.toggleAttribute("data-news", Boolean(freeTime?.news.some((name) => !order.includes(name))));
 }
 
 // Somebody looking at a dashboard has seen what it had to say. The display
@@ -3474,6 +3580,7 @@ function touched() {
   clearTimeout(returnTimer);
   cameFrom = null;
   alertsLookedAt();
+  if (hasNews(current) && !newsTimer) newsLookedAt();
 }
 
 function goToAlert(alert) {
@@ -3655,6 +3762,7 @@ function connect() {
       return showAlarms(message.alarms);
     }
     if (message.type === "alerts") return takeAlerts(message);
+    if (message.type === "own-time") return takeFreeTime(message);
     if (message.type === "voice") return takeVoiceReady(message);
     // A source has new data: every dashboard that shows it should hear at once.
     if (message.type === "source") {

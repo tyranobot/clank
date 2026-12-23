@@ -1,0 +1,9 @@
+{
+  "title": "Clank",
+  "flavor": "mocha",
+  "widgets": [
+    { "id": "find", "type": "own-find", "x": 0, "y": 0, "w": 8, "h": 5, "portraitRows": 6, "settings": {} },
+    { "id": "mind", "type": "own-mind", "x": 0, "y": 5, "w": 8, "h": 3, "portraitRows": 3, "settings": {} },
+    { "id": "journal", "type": "own-journal", "x": 8, "y": 0, "w": 4, "h": 8, "portraitRows": 5, "settings": {} }
+  ]
+}

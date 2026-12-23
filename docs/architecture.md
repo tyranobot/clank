@@ -316,6 +316,18 @@ Names of songs, playlists and devices are text from outside, shown and said only
 
 `desk_display/housekeeping.py` runs when the server starts and once a day: it trims overgrown logs, empties the dashboard trash of anything older than 30 days, clears the headless browser's profiles when they grow large, and deletes old wake-phrase recordings. It also keeps routine requests (source data, client files, screen reports) out of the access log, which is what used to fill it. `docs/storage.md` lists everything written to disk and its limit.
 
+## His free time
+
+Off until a person picks Quiet or Lively under Free time in the overview (`desk_display/own_time.py`). Then, at times that are never the same twice (every two to four days in Quiet; most days in Lively, with a dashboard about once a week), and only when nobody has spoken to him for twenty minutes, he goes off by himself and leaves one thing: a **find** (a story, a picture, facts, where to read on), a **dashboard**, or nothing. With a find he may leave an **idea** for a dashboard named in `suggest_for`, which is carried out only if a person taps it. "Go explore now" sends him at once; six outings a day is the most.
+
+**What he takes.** Each outing is a fresh Claude Code in an empty temporary folder, with its own short system prompt, no settings, no memory and no session kept, or the same through `brain.py` for a model at an endpoint. Its only built-in tool is `WebSearch`. The rest is the `own_time` MCP server (`own_time_tools.py`): `read_page` (the public internet only, and no address with an @ in it), `guide`, `read_source` for the sources named under `[own_time]`, `draft_dashboard`, which draws the draft and shows it to him, and the tools that leave something. Claude Code itself always tells a model the account's email address; his instructions say it is never to be used.
+
+**What he knows of the person** is a list of subjects. When a conversation has been over for half an hour, a separate look at it, by a model with no tools, picks out at most three public subjects, or none. What was said while he was let in to locked dashboards, or to a display showing one, is left out (`apart` in `voice.py`), and so is anything a second check in code finds private (`PRIVATE`, and the values under `[variables]`). Nothing said while his free time was off is looked at. The list is on his page; one tapped away never comes back.
+
+**What he brings back** goes to `POST /api/own-time/leave` with the outing's token, and is checked there: text is cut to size and shown as text, links must be public https addresses, and a dashboard may have only `show-*` widgets with the named sources, with no `ask`, action or alert in it, since those would put words from a stranger's page in Clank's mouth. A draft is a file no display is told of (`hidden()`), removed if the outing ends without it.
+
+**How it is seen.** The source `own_time` holds all of it, for his page (`dashboards/clank.json`, `client/widgets/own-time.js`) and for him, who is told in a line as a conversation begins and reads the source when asked what is new. Each display is sent `own-time` with the dashboards that have something nobody has looked at: his button breathes, their dots are lit, the thing itself is lit at its edge, and four seconds of somebody looking puts all of it out, everywhere. A dashboard he made has a line across its top with Keep it and Bin it; unkept for two weeks it goes to the trash, unless a person has changed it, which counts as keeping it.
+
 ## Routes
 
 | Route | For |
@@ -332,6 +344,7 @@ Names of songs, playlists and devices are text from outside, shown and said only
 | `PUT`, `DELETE /api/locks/<group>`; `POST /api/locks/<group>/open`; `POST /api/locks/close`, `/api/locks/keep` | Lock a group, given the PIN (`{pin}`), or take the lock off one that is open; open it on the display that asks (`{pin}`); lock again what that display has open; say the display is still in use |
 | `GET`, `PUT /api/alerts`; `PUT`, `DELETE /api/alerts/<dashboard>/<id>`; `POST .../try`; `POST /api/alerts/seen` | Every alert with what is open and what was raised lately, and pausing them all; one alert's loudness, or removing it; how it stands now, or a sample on the displays; a dashboard was looked at |
 | `POST /api/show` | Bring a dashboard into view, optionally with one widget filling the screen |
+| `POST /api/own-time/leave` | What Clank brings back from an outing in his free time; taken only with the token of the outing under way |
 | `POST /api/zoom`, `POST /api/zoom/answer` | Look closer at a graph that fills the screen (or a widget's, opened first), and the display's account of what it then shows |
 | `GET`, `POST /api/alarms`; `POST /api/alarms/stop`; `DELETE`, `PATCH /api/alarms/<id>` | Alarms, timers and reminders; `PATCH` gives a timer more time |
 | `POST /api/stopwatch` | Start, stop, lap or reset the stopwatch |

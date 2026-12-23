@@ -23,7 +23,7 @@ KEPT_LOG_BYTES = 1024 * 1024
 TRASH_DAYS = 30
 # The headless browser's own folders are caches; past this size they are emptied.
 MAX_BROWSER_BYTES = 200 * 1024 * 1024
-BROWSER_FOLDERS = ("screen-browser", "preview-browser", "page-browser")
+BROWSER_FOLDERS = ("screen-browser", "preview-browser", "page-browser", "own-browser")
 # Sound saved for tuning the wake phrase is someone's room; it does not linger.
 WAKE_RECORDING_DAYS = 2
 # Routine requests are left out of the log: a display asks for these many

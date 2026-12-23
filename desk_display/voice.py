@@ -1299,7 +1299,20 @@ class VoiceAssistant:
             self.asides = [*self.asides, (heard[:200], said)][-MAX_ASIDES:]
         yield {"type": "done", "steps": 0, "model": "none"}
 
-    def keep_exchange(self, heard: str, reply: str, typed: bool, card: dict | None = None) -> None:
+    def apart(self, dashboard: str | None) -> dict:
+        """A mark on what was said to a display showing something locked: it
+        is no part of what he may look into in his free time (own_time.py)."""
+        locked = dashboard and is_valid_name(dashboard) and not self.may_see(dashboard)
+        return {"apart": True} if locked or self.let_in else {}
+
+    def keep_exchange(
+        self,
+        heard: str,
+        reply: str,
+        typed: bool,
+        card: dict | None = None,
+        apart: bool = False,
+    ) -> None:
         self.last_turn_at = time.time()
         self.exchanges.append(
             {
@@ -1308,6 +1321,7 @@ class VoiceAssistant:
                 "at": self.last_turn_at,
                 "typed": typed,
                 **({"card": card} if card else {}),
+                **({"apart": True} if apart else {}),
             }
         )
         del self.exchanges[:-MAX_EXCHANGES]
@@ -1320,7 +1334,9 @@ class VoiceAssistant:
         last = side.exchanges[-1] if side.exchanges else None
         if last is None or last["at"] < began:
             return
-        self.keep_exchange(last["heard"], last["reply"], last["typed"], last.get("card"))
+        self.keep_exchange(
+            last["heard"], last["reply"], last["typed"], last.get("card"), "apart" in last
+        )
         self.asides = [*self.asides, (last["heard"][:200], last["reply"][:300])][-MAX_ASIDES:]
 
     async def exchange(
@@ -1441,6 +1457,7 @@ class VoiceAssistant:
                             "reply": said,
                             "at": self.last_turn_at,
                             "typed": typed is not None,
+                            **self.apart(dashboard),
                         }
                     )
                     del self.exchanges[:-MAX_EXCHANGES]
@@ -1588,6 +1605,7 @@ class VoiceAssistant:
                         "at": self.last_turn_at,
                         "typed": typed is not None,
                         **({"card": card} if card else {}),
+                        **self.apart(dashboard),
                     }
                 )
                 del self.exchanges[:-MAX_EXCHANGES]

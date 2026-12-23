@@ -5,6 +5,7 @@ config.local.toml
 dashboards/.trash/
 photos/
 dashboards/*.local.json
+dashboards/clanks-*.json
 dashboards/.order.json
 dashboards/.groups.json
 dashboards/.theme.json

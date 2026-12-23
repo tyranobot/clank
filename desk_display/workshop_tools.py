@@ -383,6 +383,8 @@ class Workshop:
         tab: str = "",
         values: dict[str, str] | None = None,
         theme: str = "",
+        output: Path | None = None,
+        profile: str = "preview-browser",
     ) -> str:
         screen = self.settings.screen
         if theme and theme not in THEMES:
@@ -416,7 +418,7 @@ class Workshop:
         if self.passed:
             url += ("&" if "?" in url else "?") + f"pass={self.passed}"
         began = time.time()
-        output = self.folder / PREVIEW_FILE
+        output = output or self.folder / PREVIEW_FILE
         output.unlink(missing_ok=True)
         values = {
             "url": url,
@@ -424,7 +426,7 @@ class Workshop:
             "width": min(max(width, 240), 4000),
             "height": min(max(height, 240), 4000),
             # Not the server's own browser folder: two browsers cannot share one.
-            "profile": str(self.settings.cache_dir / "preview-browser"),
+            "profile": str(self.settings.cache_dir / profile),
         }
         try:
             subprocess.run(
@@ -439,7 +441,9 @@ class Workshop:
             pass
         if not output.exists():
             raise WorkshopError("The picture could not be drawn.")
-        said = f"Saved as {PREVIEW_FILE} in the project folder; read that file to see it."
+        said = "Drawn."
+        if output.name == PREVIEW_FILE:
+            said = f"Saved as {PREVIEW_FILE} in the project folder; read that file to see it."
         return f"{said}\n{self.findings(dashboard, began)}"
 
     def findings(self, dashboard: str, since: float) -> str:

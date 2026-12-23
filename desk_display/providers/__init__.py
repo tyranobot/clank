@@ -17,6 +17,7 @@ from desk_display.providers.lock_queue import LOCK_QUEUE_PROVIDER
 from desk_display.providers.mail_bridge import MAIL_BRIDGE_PROVIDER
 from desk_display.providers.mcp_tool import MCP_PROVIDER
 from desk_display.providers.news_feed import FEED_PROVIDER
+from desk_display.providers.own_time import OWN_TIME_PROVIDER
 from desk_display.providers.page import PAGE_PROVIDER
 from desk_display.providers.parcels import PARCELS_PROVIDER
 from desk_display.providers.spotify import SPOTIFY_PROVIDER
@@ -46,4 +47,5 @@ PROVIDERS = {
     "parcels": PARCELS_PROVIDER,
     "kiwi_receivers": KIWI_PROVIDER,
     "broadcasts": BROADCASTS_PROVIDER,
+    "own_time": OWN_TIME_PROVIDER,
 }

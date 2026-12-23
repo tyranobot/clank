@@ -894,3 +894,45 @@ body[data-clank="listening"] #hearing {
     --rest: 0.2;
   }
 }
+
+/* ---- Something he left in his free time ----
+
+   A light left on: his button's own color, coming and going as slowly as
+   breath, until somebody has looked. Only while he is doing nothing else. */
+
+.glow {
+  position: absolute;
+  z-index: -2;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* The light is the button's own, which in these is not the look's accent; on
+   a light ground it takes more of it to be seen. */
+:root { --news: var(--accent); }
+:root[data-theme="pixel"] { --news: var(--green); }
+:root[data-theme="hardware"] { --news: var(--key-hot); }
+:root[data-theme="blocks"] { --news: var(--yellow); }
+
+:root:is([data-theme="hardware"], [data-theme="blocks"]) body[data-news] #talk[data-state="idle"] .glow {
+  box-shadow: 0 0 20px 11px var(--news);
+}
+
+body[data-news] #talk[data-state="idle"] .glow {
+  box-shadow: 0 0 16px 5px color-mix(in srgb, var(--news) 65%, transparent);
+  animation: talk-news 5.5s ease-in-out infinite;
+}
+
+@keyframes talk-news {
+  0%, 100% { opacity: 0.15; }
+  50% { opacity: 1; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  body[data-news] #talk[data-state="idle"] .glow {
+    opacity: 0.7;
+    animation: none;
+  }
+}

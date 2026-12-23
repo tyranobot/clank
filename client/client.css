@@ -271,6 +271,21 @@ body {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--peach) 30%, transparent);
 }
 
+/* One where Clank left something in his free time: lit, not warned of. */
+#dots button[data-news]:not([data-alert]) {
+  background: var(--news);
+  box-shadow: 0 0 9px 2px color-mix(in srgb, var(--news) 60%, transparent);
+}
+
+#groups[data-news]:not([data-alert]) {
+  border-color: color-mix(in srgb, var(--news) 60%, transparent);
+  box-shadow: 0 0 12px color-mix(in srgb, var(--news) 35%, transparent);
+}
+
+.group-card[data-news]:not([data-alert]) {
+  box-shadow: 0 0 18px color-mix(in srgb, var(--news) 40%, transparent);
+}
+
 /* A dashboard outside the group in view: kept loaded, not drawn, no dot. */
 #track iframe.out,
 #dots button.out {
@@ -571,6 +586,28 @@ body {
 
 .brain-card[aria-current="true"] .brain-state {
   color: var(--accent);
+}
+
+/* What else there is to do about his free time, under its cards. */
+.free-foot {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  gap: 10px;
+  align-items: center;
+  padding: 16px 18px;
+  border-radius: 22px;
+  background: var(--surface);
+}
+
+.free-foot .group-hint {
+  flex-basis: 100%;
+  max-width: 70ch;
+  margin: 4px 0 0;
+}
+
+.free-foot button:disabled {
+  opacity: 0.5;
 }
 
 /* What he remembers: lines to read, one of them open for changing. */

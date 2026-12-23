@@ -1332,6 +1332,28 @@ kind = "graphs"
 label = "Graphs: the day's choice, new every morning, with what each one says"
 refresh_seconds = 21600
 
+# What Clank did in his free time: his own page shows it, and he reads it when
+# asked what he has been up to (desk_display/own_time.py).
+[sources.own_time]
+type = "own_time"
+kind = "own_time"
+label = "What Clank found or made in his free time, and what interests him"
+refresh_seconds = 300
+
+# Clank's free time, which a person switches on under "Free time" in the
+# display's overview: he goes off now and then, looks into something, and
+# leaves what he found, or a dashboard. He has no file and no account with him
+# then, only a web search, and these: the public sources a dashboard he makes
+# may show, and the dashboards he may leave an idea for. Name nothing here
+# that holds or gives away anything personal: whatever he sees then, he sees
+# while reading strangers' pages with nobody watching.
+[own_time]
+sources = [
+    "launches", "people_in_space", "iss", "quakes_significant", "quakes_week",
+    "top_songs", "crypto_trending",
+]
+suggest_for = ["graphs", "earthquakes", "planes", "outside", "news", "games"]
+
 # Sites that make good charts and maps, for the gallery there. Any other feed
 # whose stories are pictures can be added by copying a block.
 [sources.charts_owid]
