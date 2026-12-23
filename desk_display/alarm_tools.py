@@ -19,7 +19,7 @@ from desk_display.config import load_settings
 
 TIMEOUT_SECONDS = 15
 INSTRUCTIONS = """\
-Alarms and timers that ring on the display. Times are local, written as ISO
+Alarms, timers and reminders that ring on the display, and a stopwatch. Times are local, written as ISO
 8601 without an offset, e.g. 2026-11-21T07:00:00. An alarm for a time of day
 that has already passed today is meant for tomorrow. Say back what you set,
 with the day and time. When someone says stop, quiet or snooze while one is
@@ -63,9 +63,33 @@ def create_server(base_url: str) -> MCPServer:
         return ask("POST", "/api/alarms", in_seconds=minutes * 60, label=label, kind="timer")
 
     @server.tool()
+    def set_reminder(time: str, about: str, repeat: str = "") -> dict:
+        """Remind the person of something at a local date and time: a soft
+        chime, and the words on the screen until they have seen them. `about`
+        is what to do, in a few words, as said to them ("Call your mom").
+        For something to wake them, or that must be heard, set an alarm.
+        `repeat` as for an alarm."""
+        try:
+            at = datetime.fromisoformat(time).astimezone().timestamp()
+        except ValueError:
+            raise AlarmToolError("Give the time as, for example, 2026-11-21T07:00:00.") from None
+        return ask("POST", "/api/alarms", at=at, label=about, repeat=repeat, kind="reminder")
+
+    @server.tool()
+    def add_time(timer_id: str, minutes: float) -> dict:
+        """Give a running timer more minutes, or with a negative number fewer."""
+        return ask("PATCH", f"/api/alarms/{timer_id}", add_seconds=minutes * 60)
+
+    @server.tool()
+    def stopwatch(do: str) -> dict:
+        """The stopwatch every display shows: "start" (or go on), "stop",
+        "lap" or "reset". Gives the seconds on it."""
+        return ask("POST", "/api/stopwatch", do=do)
+
+    @server.tool()
     def list_alarms() -> dict:
-        """Every alarm and timer that is set, soonest first, each with the id
-        cancel_alarm needs, and whether it is ringing now."""
+        """Every alarm, timer and reminder that is set, soonest first, each with the id
+        cancel_alarm needs, whether it is ringing now, and the stopwatch."""
         return ask("GET", "/api/alarms")
 
     @server.tool()

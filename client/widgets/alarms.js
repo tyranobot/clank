@@ -12,6 +12,8 @@
     return hours ? `${hours}:${String(minutes).padStart(2, "0")}:${rest}` : `${minutes}:${rest}`;
   }
 
+  // What each kind is called on its page and in a request to Clank.
+  const KIND = { alarm: "Alarm", timer: "Timer", reminder: "Reminder" };
   const REPEATS = { daily: "Every day", weekdays: "Weekdays", weekends: "Weekends" };
 
   registerWidget("alarms", {
@@ -77,13 +79,13 @@
         const day = alarm.kind === "timer" ? "Timer" : REPEATS[alarm.repeat] || alarm.when.split(" ")[0];
         return alarm.label ? `${alarm.label} · ${day}` : day;
       };
-      const iconFor = (alarm) => (alarm.ringing ? "bell-ring" : alarm.kind === "timer" ? "timer" : "alarm-clock");
+      const iconFor = (alarm) => (alarm.ringing ? "bell-ring" : alarm.kind === "timer" ? "timer" : alarm.kind === "reminder" ? "bell" : "alarm-clock");
       // An alarm in the words to ask Clank about it with. Its label was said
       // by a person, but keep it to plain words all the same.
       const spoken = (alarm) => {
         const label = alarm.label.replace(/[^\p{L}\p{N} '-]/gu, " ").trim();
         if (alarm.kind === "timer") return label ? `${label} timer` : `timer with ${remaining(alarm.at - now())} left`;
-        return `${alarm.when.replace(/^\S+ /, "")} ${label ? `${label} ` : ""}alarm`;
+        return `${alarm.when.replace(/^\S+ /, "")} ${label ? `${label} ` : ""}${alarm.kind}`;
       };
       const long = (seconds) => {
         const minutes = Math.round(seconds / 60);
@@ -122,7 +124,7 @@
         }
         content.append(
           facts([
-            ["What", timer ? "Timer" : "Alarm"],
+            ["What", KIND[alarm.kind]],
             ["For", alarm.label],
             [timer ? "Goes off at" : "Rings", at.toLocaleString([], { weekday: "long", hour: "numeric", minute: "2-digit" })],
             ["Which is in", alarm.ringing || timer ? undefined : long(alarm.at - now())],
@@ -141,7 +143,7 @@
         } else {
           if (timer) buttons.append(actionButton("Add five minutes", () => ask(`Add five minutes to my ${spoken(alarm)}.`)));
           else buttons.append(actionButton("Change it", () => ask(`I want to change my ${spoken(alarm)}. Ask me what to change it to.`)));
-          buttons.append(actionButton(timer ? "Cancel this timer" : "Cancel this alarm", after(() => cancel(alarm)), "button danger"));
+          buttons.append(actionButton(`Cancel this ${alarm.kind}`, after(() => cancel(alarm)), "button danger"));
         }
         content.append(buttons);
         tick();

@@ -33,13 +33,14 @@ The short version: **nothing Clank writes may grow without a limit that is writt
 | Trashed dashboards | `dashboards/.trash/` | A few KB | Deleted for good after 30 days |
 | What a person picked for Clank to think with | `.cache/thinks-with.json` | One name | Written over each time (`voice.py`) |
 | Conversations with a model at an endpoint | `.cache/brain/` | Up to a few MB each, pictures included; none with Claude Code | The newest 10, and 100 MB in all; tidied each time one is written. At most 40 pictures in one, and no longer than the model holds (`brain.py`) |
-| The conversation in progress | `.cache/voice-session.json` | A few KB | At most 40 exchanges of 4,000 characters; emptied when the conversation ends, half an hour after its last exchange |
+| The conversation in progress | `.cache/voice-session.json` | A few KB | At most 40 exchanges of 4,000 characters, each with one card at most (12 facts, 24 steps, 14 bars, each cut short); emptied when the conversation ends, half an hour after its last exchange |
 | The Spotify sign-in | `.cache/spotify-account.json` | Under 1 KB | One file, overwritten when the token is renewed |
 | The day-long token Garmin gives for the person's key | `.cache/garmin-token.json` | About 1 KB | One file, overwritten when the token is renewed (once a day), readable only by this user; a token over 20 KB is not written (`MAX_TOKEN_BYTES` in `providers/garmin.py`) |
 | Parcels the person marked as arrived, for the `parcels` source | `.cache/parcels-marks.json` | Under 10 KB | The newest 200 marks, each a parcel's id, when, and whether the person said it came or had not (`MAX_MARKS` in `providers/parcels.py`); a file over 40 KB is not read (`MAX_MARK_BYTES`). What the emails said is held in memory only, for at most 400 conversations (`MAX_REMEMBERED`), and the source serves at most 80 parcels (`MAX_PARCELS`) |
 | What was found playing on Spotify, to fill the gaps in its own list of what was played lately | `.cache/spotify-heard.json` | Under 30 KB | The newest 50, each once (`HEARD_KEPT` in `spotify.py`); removed on signing out |
 | Groups locked with a PIN | `.cache/locks.json` | Under 2 KB | At most 12 groups (`MAX_LOCKED_GROUPS` in `locks.py`) of at most 200 names each; one file, overwritten. The PIN is in `config.local.toml`; which displays have a group open is in memory only |
-| Alarms | `.cache/alarms.json` | A few KB | At most 50; finished ones are removed |
+| Alarms, timers and reminders | `.cache/alarms.json` | A few KB | At most 50; finished ones are removed |
+| The stopwatch | `.cache/stopwatch.json` | Under 1 KB | One, with its last 50 laps |
 | The headless browser's profiles | `.cache/screen-browser/`, `preview-browser/` | 12 MB | Emptied when either passes 200 MB |
 | The profile of the browser that reads a shop's order page, for the `parcels` source | `.cache/page-browser/` | 6 MB, for a few seconds | A new one for each page, removed when the page has been read; whatever a stop left behind is removed before the next (`tidy_profiles` in `browsing.py`), and one page is read at a time. The links to the pages and what they said are in memory only, for at most 12 orders (`MAX_FOLLOWED` in `providers/order_pages.py`) |
 | Screen picture, screen report, server status, preview | Beside the config | 2 MB | One file each, overwritten |

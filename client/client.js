@@ -1169,6 +1169,7 @@ const MAX_LISTEN_MS = 30000;
 // one that was heard.
 const PANEL_LINGER_MS = 20000;
 const PANEL_HEARD_LINGER_MS = 4000;
+const PANEL_CARD_LINGER_MS = 25000;
 const PANEL_FADE_MS = 400;
 const LISTENING_TEXT = "Listening…";
 const talkButton = document.getElementById("talk");
@@ -1313,10 +1314,20 @@ let following = true;
 
 function scrollPanelToEnd(anyway = false) {
   if (anyway) following = true;
+  if (live.card?.isConnected && !anyway) {
+    // A card is read from its top: what was asked is put at the top of the
+    // panel, as far as there is enough below it.
+    if (following) panelLog.scrollTop = (heardLine?.isConnected ? heardLine : (replyLine ?? live.card)).offsetTop - panelLog.offsetTop - 6;
+    return;
+  }
   if (following) panelLog.scrollTop = panelLog.scrollHeight;
 }
 
+// A picture has come, or something in a card was opened.
+panelLog.addEventListener("grown", () => scrollPanelToEnd());
+
 panelLog.addEventListener("scroll", () => {
+  if (live.card?.isConnected) return;
   following = panelLog.scrollHeight - panelLog.scrollTop - panelLog.clientHeight < 48;
 });
 
@@ -1346,13 +1357,16 @@ function closePanel() {
 function lingerThenClose(over = false) {
   clearTimeout(hideTimer);
   const waitingForAnswer = !over && earOpen() && replyLine?.textContent.trim().endsWith("?");
-  if (panelHeld || waitingForAnswer || panel.hidden) return;
+  // Steps are followed for as long as they take.
+  const following = live.card?.isConnected && live.card.querySelector(".card-steps");
+  if (panelHeld || waitingForAnswer || following || panel.hidden) return;
   hideTimer = setTimeout(
     () => {
       panel.classList.add("leaving");
       hideTimer = setTimeout(closePanel, PANEL_FADE_MS);
     },
-    quiet ? PANEL_LINGER_MS : PANEL_HEARD_LINGER_MS,
+    // A card is there to be looked at after he has stopped talking.
+    live.card?.isConnected ? PANEL_CARD_LINGER_MS : quiet ? PANEL_LINGER_MS : PANEL_HEARD_LINGER_MS,
   );
 }
 
@@ -1364,7 +1378,7 @@ let lastTyped = false;
 function settlePast() {
   if (heardLine?.classList.contains("status")) heardLine.remove();
   panelLog.querySelectorAll(".choices, .tools, .notice").forEach((node) => node.remove());
-  panelLog.querySelectorAll(".heard:not(.queued), .reply").forEach((node) => node.classList.add("past"));
+  panelLog.querySelectorAll(".heard:not(.queued), .reply, .card").forEach((node) => node.classList.add("past"));
   heardLine = null;
   replyLine = null;
 }
@@ -1396,6 +1410,8 @@ function showReply(more) {
   if (!replyLine?.isConnected) {
     openPanel();
     replyLine = line("reply", "", "div");
+    // A card stands under what he says of it.
+    if (live.card?.isConnected) live.card.before(replyLine);
   }
   writeReply(replyLine, live.reply, more);
   scrollPanelToEnd();
@@ -1434,7 +1450,7 @@ function buttons(className, several) {
 function offerAnswers() {
   const answers = replyLine?.isConnected ? answersTo(live.reply) : [];
   if (!answers.length) return;
-  replyLine.after(buttons("choices", answers.map((answer) => [answer, () => sendAnswer(answer)])));
+  (live.card?.isConnected ? live.card : replyLine).after(buttons("choices", answers.map((answer) => [answer, () => sendAnswer(answer)])));
   scrollPanelToEnd();
 }
 
@@ -1461,9 +1477,10 @@ function showTools(reply, asked) {
   }
   offered.push(["Read aloud", () => sayAgain(said)]);
   if (asked) offered.push(["Edit request", () => putInBox(asked)]);
-  if (!reply.nextElementSibling || !reply.classList.contains("past")) offered.push(["New chat", newConversation]);
+  if (reply === [...panelLog.querySelectorAll(".reply")].at(-1) || !reply.classList.contains("past")) offered.push(["New chat", newConversation]);
   const row = buttons("tools", offered);
-  const after = reply.nextElementSibling?.classList.contains("choices") ? reply.nextElementSibling : reply;
+  let after = reply;
+  while (after.nextElementSibling?.matches(".choices, .card")) after = after.nextElementSibling;
   after.after(row);
   scrollPanelToEnd();
 }
@@ -1747,6 +1764,14 @@ function handleVoiceEvent(event) {
     }
   }
   if (event.type === "activity") showActivity(event.text);
+  if (event.type === "card") {
+    openPanel();
+    live.card?.remove();
+    live.card = cardOf(event.card);
+    panelLog.append(live.card);
+    if (activityLine?.isConnected) panelLog.append(activityLine);
+    scrollPanelToEnd();
+  }
   if (event.type === "audio") queueSpeech(event.data, event.risky !== false);
   if (event.type === "error") showNotice(event.message, live.heard);
   if (event.type === "done") {
@@ -2290,11 +2315,13 @@ async function openConversation(focus = true) {
     replyLine = line("reply past", "", "div");
     replyLine.dataset.said = exchange.reply;
     writeReply(replyLine, exchange.reply);
+    if (exchange.card) panelLog.append(cardOf(exchange.card));
   }
   if (!turnComplete) {
     // A request he is still working on is not in the server's record yet.
     replyLine = null;
     if (live.heard) heardLine = line("heard", live.heard);
+    if (live.card) panelLog.append(live.card);
     showReply(true);
     showActivity(lastActivity);
   } else if (!past.length) {
@@ -3280,9 +3307,67 @@ function alarmClip() {
 
 alarmSound.src = alarmClip();
 
+// A reminder asks for less: two soft notes of a bell, a few times over, then
+// again every few minutes for as long as nobody has seen it.
+const CHIMES_AT_ONCE = 3;
+const CHIME_REST_MS = 5 * 60 * 1000;
+const chimeSound = new Audio();
+let chimeTimer = 0;
+let chimed = 0;
+
+function chimeClip() {
+  const sampleRate = 22050;
+  const samples = Math.round(sampleRate * 2.6);
+  const view = new DataView(new ArrayBuffer(44 + samples * 2));
+  const text = (offset, value) => [...value].forEach((character, index) => view.setUint8(offset + index, character.charCodeAt(0)));
+  text(0, "RIFF");
+  view.setUint32(4, 36 + samples * 2, true);
+  text(8, "WAVEfmt ");
+  view.setUint32(16, 16, true);
+  view.setUint16(20, 1, true);
+  view.setUint16(22, 1, true);
+  view.setUint32(24, sampleRate, true);
+  view.setUint32(28, sampleRate * 2, true);
+  view.setUint16(32, 2, true);
+  view.setUint16(34, 16, true);
+  text(36, "data");
+  view.setUint32(40, samples * 2, true);
+  // A struck bar: the note, and two overtones that die away sooner.
+  const struck = (seconds, note) =>
+    seconds < 0 ? 0 : Math.min(1, seconds / 0.004) * [[1, 1, 2.2], [2.76, 0.35, 5], [5.4, 0.12, 9]].reduce((sum, [times, loud, fade]) => sum + loud * Math.exp(-fade * seconds) * Math.sin(2 * Math.PI * note * times * seconds), 0);
+  for (let index = 0; index < samples; index++) {
+    const seconds = index / sampleRate;
+    const wave = struck(seconds, 784) + struck(seconds - 0.32, 1047);
+    view.setInt16(44 + index * 2, Math.max(-1, Math.min(1, wave * 0.45)) * 32767, true);
+  }
+  return URL.createObjectURL(new Blob([view], { type: "audio/wav" }));
+}
+
+chimeSound.src = chimeClip();
+
+function chime(wanted) {
+  if (!wanted) {
+    clearTimeout(chimeTimer);
+    chimeTimer = 0;
+    chimed = 0;
+    return;
+  }
+  if (chimeTimer) return;
+  const strike = () => {
+    if (!["listening", "thinking", "speaking"].includes(talkButton.dataset.state)) {
+      chimeSound.play().catch((error) => reportProblem(`chime refused: ${error.name}: ${error.message}`));
+      chimed += 1;
+    }
+    chimeTimer = setTimeout(strike, chimed % CHIMES_AT_ONCE ? 3600 : CHIME_REST_MS);
+  };
+  strike();
+}
+
 function soundAlarm() {
   const quietFor = ["listening", "thinking", "speaking"].includes(talkButton.dataset.state);
-  if (ringing.length && !quietFor) {
+  const loud = ringing.some((alarm) => alarm.kind !== "reminder");
+  chime(ringing.length > 0 && !loud);
+  if (loud && !quietFor) {
     if (alarmSound.paused) alarmSound.play().catch((error) => reportProblem(`alarm sound refused: ${error.name}: ${error.message}`));
   } else {
     alarmSound.pause();
@@ -3294,9 +3379,13 @@ function showAlarms(alarms) {
   alarmPanel.hidden = !ringing.length;
   showDim();
   if (ringing.length) {
-    const first = ringing[0];
-    document.getElementById("alarm-kind").textContent = first.kind === "timer" ? "Timer" : `Alarm · ${first.when}`;
-    document.getElementById("alarm-label").textContent = first.label || (first.kind === "timer" ? "Time is up" : "Wake up");
+    const first = ringing.find((alarm) => alarm.kind !== "reminder") ?? ringing[0];
+    const asks = first.kind === "reminder";
+    alarmPanel.dataset.kind = first.kind;
+    document.getElementById("alarm-snooze").textContent = asks ? "In 10 minutes" : "Snooze 9 minutes";
+    document.getElementById("alarm-stop").textContent = asks ? "Done" : "Stop";
+    document.getElementById("alarm-kind").textContent = first.kind === "timer" ? "Timer" : `${asks ? "Reminder" : "Alarm"} · ${first.when}`;
+    document.getElementById("alarm-label").textContent = first.label || (asks ? "Something to do" : first.kind === "timer" ? "Time is up" : "Wake up");
   }
   soundAlarm();
 }
@@ -3312,7 +3401,7 @@ function stopAlarms(snoozeMinutes) {
 }
 
 document.getElementById("alarm-stop").addEventListener("click", () => stopAlarms(0));
-document.getElementById("alarm-snooze").addEventListener("click", () => stopAlarms(9));
+document.getElementById("alarm-snooze").addEventListener("click", () => stopAlarms(alarmPanel.dataset.kind === "reminder" ? 10 : 9));
 // The talk button's colour is the sign that Clank is listening or talking.
 new MutationObserver(() => {
   soundAlarm();
@@ -3553,7 +3642,10 @@ function connect() {
       frame?.postMessage({ type: "maximize", id: message.widget ?? null }, location.origin);
       return;
     }
-    if (message.type === "alarms") return showAlarms(message.alarms);
+    if (message.type === "alarms") {
+      Clocks.show(message);
+      return showAlarms(message.alarms);
+    }
     if (message.type === "alerts") return takeAlerts(message);
     if (message.type === "voice") return takeVoiceReady(message);
     // A source has new data: every dashboard that shows it should hear at once.

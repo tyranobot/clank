@@ -37,6 +37,7 @@ import numpy
 
 from desk_display import reflexes
 from desk_display.brain import Asked, Brain, BrainError, Thinker, is_own, new_session
+from desk_display.cards import card_from
 from desk_display.dashboards import is_valid_name
 from desk_display.memory import shown
 from desk_display.speech import create_speaker
@@ -97,6 +98,7 @@ ACTIVITIES = {
     "mcp__workshop__read_history": "Looking back through the history",
     "mcp__workshop__brief": "Gathering the day",
     "mcp__workshop__weather": "Checking the forecast",
+    "mcp__workshop__show_card": "Putting a card together",
     "mcp__workshop__reload_sources": "Loading the new source",
     "mcp__workshop__check_dashboard": "Checking the layout",
     "mcp__workshop__preview": "Drawing a preview",
@@ -131,6 +133,9 @@ ACTIVITIES = {
     "mcp__memory__change": "Making a note of it",
     "mcp__memory__forget": "Forgetting it",
     "mcp__alarms__set_alarm": "Setting an alarm",
+    "mcp__alarms__set_reminder": "Setting a reminder",
+    "mcp__alarms__add_time": "Changing the timer",
+    "mcp__alarms__stopwatch": "Using the stopwatch",
     "mcp__alarms__set_timer": "Starting a timer",
     "mcp__alarms__list_alarms": "Checking your alarms",
     "mcp__alarms__cancel_alarm": "Cancelling an alarm",
@@ -168,6 +173,10 @@ FILE_NAMES = {
     "config.toml": "the settings",
     "CLAUDE.md": "the project notes",
 }
+
+
+# The tool whose call is itself what the display is sent (see cards.py).
+SHOW_CARD = "mcp__workshop__show_card"
 
 
 def describe_activity(tool: str, given: dict) -> str:
@@ -969,6 +978,8 @@ class VoiceAssistant:
                                 "activity",
                                 describe_activity(block.get("name", ""), block.get("input") or {}),
                             )
+                            if block.get("name") == SHOW_CARD:
+                                yield "card", block.get("input") or {}
                 elif kind == "result":
                     finished = True
                     if message.get("is_error"):
@@ -1153,6 +1164,8 @@ class VoiceAssistant:
                 if kind == "tool":
                     self.looking = LOOKING.get(value[0], "")
                 yield ("activity", describe_activity(*value)) if kind == "tool" else (kind, value)
+                if kind == "tool" and value[0] == SHOW_CARD:
+                    yield "card", value[1]
         except BrainError as error:
             raise self.lost(VoiceError(str(error))) from None
 
@@ -1284,7 +1297,7 @@ class VoiceAssistant:
             self.asides = [*self.asides, (heard[:200], said)][-MAX_ASIDES:]
         yield {"type": "done", "steps": 0, "model": "none"}
 
-    def keep_exchange(self, heard: str, reply: str, typed: bool) -> None:
+    def keep_exchange(self, heard: str, reply: str, typed: bool, card: dict | None = None) -> None:
         self.last_turn_at = time.time()
         self.exchanges.append(
             {
@@ -1292,6 +1305,7 @@ class VoiceAssistant:
                 "reply": reply.strip()[:MAX_EXCHANGE_CHARS],
                 "at": self.last_turn_at,
                 "typed": typed,
+                **({"card": card} if card else {}),
             }
         )
         del self.exchanges[:-MAX_EXCHANGES]
@@ -1304,7 +1318,7 @@ class VoiceAssistant:
         last = side.exchanges[-1] if side.exchanges else None
         if last is None or last["at"] < began:
             return
-        self.keep_exchange(last["heard"], last["reply"], last["typed"])
+        self.keep_exchange(last["heard"], last["reply"], last["typed"], last.get("card"))
         self.asides = [*self.asides, (last["heard"][:200], last["reply"][:300])][-MAX_ASIDES:]
 
     async def exchange(
@@ -1456,6 +1470,8 @@ class VoiceAssistant:
                 pending = ""
                 reply = ""
                 steps = 0
+                # What he shows beside his reply (cards.py).
+                card: dict | None = None
                 silent = typed is not None or quiet
                 self.in_hand = {"heard": heard, "typed": typed is not None}
                 note = (WOKEN_NOTE if is_named else doubt) if unsure else ""
@@ -1483,6 +1499,11 @@ class VoiceAssistant:
                     async for kind, delta in self.ask(
                         heard, dashboard, typed is not None, quiet, note + extra, quick
                     ):
+                        if kind == "card":
+                            card = card_from(delta if isinstance(delta, dict) else {})
+                            if card and self.device.get("shell") != AWAY:
+                                yield {"type": "card", "card": card}
+                            continue
                         if kind == "text":
                             reply += delta
                         said = reply.strip().lower()
@@ -1564,6 +1585,7 @@ class VoiceAssistant:
                         "reply": reply.strip()[:MAX_EXCHANGE_CHARS],
                         "at": self.last_turn_at,
                         "typed": typed is not None,
+                        **({"card": card} if card else {}),
                     }
                 )
                 del self.exchanges[:-MAX_EXCHANGES]

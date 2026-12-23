@@ -212,7 +212,7 @@
 }
 
 /* The strip of buttons: pills with no outline, and Clank's own in lime. */
-:root[data-theme="tonal"] :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+:root[data-theme="tonal"] :is(#talk, #type, #voice, #ears, #over, #bell, #groups, #clocks) {
   border-color: transparent;
   background: var(--surface);
   color: var(--text);
@@ -412,14 +412,14 @@
 }
 
 /* The strip of buttons: round keys, raised, and Clank's own in orange. */
-:root[data-theme="hardware"] :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+:root[data-theme="hardware"] :is(#talk, #type, #voice, #ears, #over, #bell, #groups, #clocks) {
   border: 0;
   background: var(--key);
   box-shadow: 0 3px 0 var(--key-edge), 0 6px 10px rgb(0 0 0 / 0.16);
   color: var(--text);
 }
 
-:root[data-theme="hardware"] :is(#talk, #type, #voice, #ears, #over, #bell, #groups):active {
+:root[data-theme="hardware"] :is(#talk, #type, #voice, #ears, #over, #bell, #groups, #clocks):active {
   box-shadow: 0 1px 0 var(--key-edge);
   transform: translateY(2px);
 }
@@ -591,7 +591,7 @@
 }
 
 /* The strip of buttons all but disappears: marks with no rings round them. */
-:root[data-theme="glance"] :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+:root[data-theme="glance"] :is(#talk, #type, #voice, #ears, #over, #bell, #groups, #clocks) {
   border-color: transparent;
   background: none;
   color: var(--muted);
@@ -786,7 +786,7 @@
 
 /* The strip of buttons: square, outlined, each with its hard shadow, and
    Clank's own in mint. */
-:root[data-theme="pixel"] :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+:root[data-theme="pixel"] :is(#talk, #type, #voice, #ears, #over, #bell, #groups, #clocks) {
   border: 3px solid var(--crust);
   background: var(--surface);
   box-shadow: 3px 3px 0 var(--crust);
@@ -931,7 +931,7 @@
 /* The strip of buttons: unlit, with Clank's own edged by the lamp. Said with
    little weight, so that what his button shows while he listens, thinks or
    speaks still outranks it. */
-:where(:root[data-theme="noir"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+:where(:root[data-theme="noir"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups, #clocks) {
   border-color: var(--line);
   border-radius: 5px;
   background: var(--surface);
@@ -1093,7 +1093,7 @@
   box-shadow: inset 0.2rem 0 0 var(--accent);
 }
 
-:where(:root[data-theme="broadsheet"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+:where(:root[data-theme="broadsheet"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups, #clocks) {
   border-color: transparent;
   border-radius: 0;
   background: none;
@@ -1262,7 +1262,7 @@
   color: var(--on-accent);
 }
 
-:where(:root[data-theme="blueprint"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+:where(:root[data-theme="blueprint"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups, #clocks) {
   border-color: color-mix(in srgb, var(--text) 60%, var(--bg));
   border-radius: 0;
   background: none;
@@ -1409,7 +1409,7 @@
   color: var(--on-accent);
 }
 
-:where(:root[data-theme="porcelain"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+:where(:root[data-theme="porcelain"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups, #clocks) {
   border-color: color-mix(in srgb, var(--blue) 30%, var(--crust));
   background: var(--crust);
   box-shadow: 0 3px 8px -3px color-mix(in srgb, var(--text) 45%, transparent);
@@ -1570,7 +1570,7 @@
   color: var(--on-accent);
 }
 
-:where(:root[data-theme="deco"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+:where(:root[data-theme="deco"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups, #clocks) {
   border-color: color-mix(in srgb, var(--brass) 60%, var(--base));
   background: var(--surface);
   color: var(--text);
@@ -1582,7 +1582,7 @@
   color: var(--crust);
 }
 
-:root[data-theme="deco"] :is(#groups, .group-arrange, .group-tick-done, .group-remove, #restart) {
+:root[data-theme="deco"] :is(#groups, #clocks, .group-arrange, .group-tick-done, .group-remove, #restart) {
   border-radius: 8px;
   corner-shape: scoop;
 }
@@ -1740,7 +1740,7 @@
 
 /* On the white strip under the wall: black marks, Clank's own in the
    first of the colours. */
-:where(:root[data-theme="blocks"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+:where(:root[data-theme="blocks"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups, #clocks) {
   border-color: transparent;
   background: var(--mantle);
   color: var(--text);
@@ -1903,7 +1903,7 @@
   color: var(--on-accent);
 }
 
-:where(:root[data-theme="departures"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+:where(:root[data-theme="departures"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups, #clocks) {
   border-color: transparent;
   border-radius: 6px;
   background: var(--surface);

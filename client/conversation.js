@@ -148,3 +148,118 @@ function suggestions(title) {
   if (title) some.splice(1, 0, { send: `What's worth knowing on the ${title} dashboard right now?`, label: `What's new on ${title}?` });
   return some;
 }
+
+// ---- A card beside a reply ----
+//
+// What is better seen than heard: a photograph and the opening lines of an
+// article, facts, steps to tick off, a few numbers compared
+// (desk_display/cards.py). All of it is words, whoever wrote them, and is
+// only ever set as text; the picture comes from Wikipedia's own article.
+
+const CARD_PICTURES = /^https:\/\/(?:upload|thumb)\.wikimedia\.org\//;
+
+function piece(tag, className, text) {
+  const node = document.createElement(tag);
+  node.className = className;
+  if (text) node.textContent = text;
+  return node;
+}
+
+// The picture and opening lines of an article, put in once they have come.
+async function fillFromArticle(card, name, title) {
+  let page;
+  try {
+    const reply = await fetch(`/api/data/article?${new URLSearchParams({ page: name })}`);
+    page = (await reply.json()).data?.pages?.[0];
+  } catch {
+    return;
+  }
+  if (!page) return;
+  if (CARD_PICTURES.test(page.picture ?? "")) {
+    const picture = piece("img", "card-picture");
+    picture.alt = page.title ?? "";
+    picture.referrerPolicy = "no-referrer";
+    picture.addEventListener("load", () => {
+      // A tall picture stands at the side of the words, a wide one above them.
+      card.dataset.shape = picture.naturalWidth > picture.naturalHeight * 1.15 ? "wide" : "tall";
+      const frame = piece("div", "card-frame");
+      frame.append(picture);
+      card.prepend(frame);
+      card.dispatchEvent(new CustomEvent("grown", { bubbles: true }));
+    });
+    // A tap shows it whole, and another puts it back.
+    picture.addEventListener("click", (event) => {
+      event.stopPropagation();
+      card.classList.toggle("open");
+      card.dispatchEvent(new CustomEvent("grown", { bubbles: true }));
+    });
+    picture.src = page.picture;
+  }
+  const about = title.querySelector(".card-about");
+  if (page.about && !about.textContent) about.textContent = page.about;
+  if (page.text) {
+    const text = piece("p", "card-text", page.text);
+    text.addEventListener("click", () => {
+      text.classList.toggle("whole");
+      card.dispatchEvent(new CustomEvent("grown", { bubbles: true }));
+    });
+    // Where he compares things or lists facts, those come first.
+    const first = card.querySelector(".card-bars");
+    if (first) text.dataset.brief = "";
+    (first ?? title).after(text);
+  }
+  if (/^https:\/\/en\.wikipedia\.org\//.test(page.link ?? "")) {
+    const source = piece("p", "card-source");
+    source.append(linkTo(page.link, "Wikipedia"));
+    card.querySelector(".card-words").append(source);
+  }
+  card.dispatchEvent(new CustomEvent("grown", { bubbles: true }));
+}
+
+function cardOf(given) {
+  const card = piece("div", "card");
+  const inside = piece("div", "card-words");
+  const title = piece("div", "card-head");
+  title.append(piece("p", "card-title", given.title ?? given.article), piece("p", "card-about", given.about));
+  inside.append(title);
+  card.append(inside);
+  if (given.facts?.length) {
+    const facts = piece("dl", "card-facts");
+    for (const [name, value] of given.facts) {
+      const fact = piece("div", "card-fact");
+      fact.append(piece("dt", "", name), piece("dd", "", value));
+      facts.append(fact);
+    }
+    inside.append(facts);
+  }
+  if (given.bars?.length) {
+    const most = Math.max(...given.bars.map(([, value]) => Math.abs(value))) || 1;
+    const bars = piece("div", "card-bars");
+    const written = new Intl.NumberFormat("en-US", { maximumFractionDigits: most < 10 ? 2 : 1 });
+    for (const [name, value] of given.bars) {
+      const bar = piece("div", "card-bar");
+      const track = piece("span", "card-track");
+      const fill = piece("span", "card-fill");
+      fill.style.width = `${(100 * Math.abs(value)) / most}%`;
+      track.append(fill);
+      bar.append(piece("span", "card-bar-name", name), track, piece("span", "card-bar-value", `${written.format(value)}${given.unit ? ` ${given.unit}` : ""}`));
+      bars.append(bar);
+    }
+    inside.append(bars);
+  }
+  if (given.steps?.length) {
+    const steps = piece("ol", "card-steps");
+    for (const text of given.steps) {
+      const step = piece("li", "card-step");
+      const button = piece("button", "", text);
+      button.type = "button";
+      button.setAttribute("aria-pressed", "false");
+      button.addEventListener("click", () => button.setAttribute("aria-pressed", String(button.getAttribute("aria-pressed") !== "true")));
+      step.append(button);
+      steps.append(step);
+    }
+    inside.append(steps);
+  }
+  if (given.article) fillFromArticle(card, given.article, title);
+  return card;
+}

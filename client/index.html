@@ -79,6 +79,9 @@
   <!-- The groups of dashboards to choose from, above the groups button. -->
   <div id="group-sheet" role="menu" aria-label="Groups of dashboards" hidden></div>
 
+  <!-- Everything that is running, above its button in the strip (clocks.js). -->
+  <section id="clocks-card" aria-label="Timers and stopwatch" hidden></section>
+
   <!-- The name of the dashboard in view, shown while a finger is on the dots. -->
   <div id="dots-label" hidden></div>
 
@@ -97,6 +100,10 @@
         <path d="M4 4h6v6H4z M14 4h6v6h-6z M4 14h6v6H4z M14 14h6v6h-6z"/>
       </svg>
       <span id="groups-name"></span>
+    </button>
+    <!-- The timer or stopwatch that is running, or a reminder nearly due. -->
+    <button type="button" id="clocks" aria-label="Timers and stopwatch" aria-expanded="false" hidden>
+      <span class="clocks-name"></span><span class="clocks-time"></span><span class="clocks-more"></span>
     </button>
     <!-- Shown when the server's code or config has changed and it needs restarting. -->
     <button type="button" id="restart" hidden>Restart to apply changes</button>
@@ -183,6 +190,7 @@
   </footer>
 
   <script src="/client/conversation.js"></script>
+  <script src="/client/clocks.js"></script>
   <script src="/client/client.js"></script>
 </body>
 </html>

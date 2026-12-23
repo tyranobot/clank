@@ -68,7 +68,7 @@ Development sessions also have project skills in `.claude/skills/`: `clank-servi
 |---|---|
 | A dashboard file, its alerts included | At once, on every open display |
 | A widget, the board, the kit or a stylesheet in `client/` | At once: each display loads its dashboards again within a second or two, even while Clank is speaking |
-| The shell's own files (`client/index.html`, `client.js`, `conversation.js`, `client.css`, `talk.css`) | The whole display loads again, once Clank has finished speaking |
+| The shell's own files (`client/index.html`, `client.js`, `conversation.js`, `clocks.js`, `client.css`, `talk.css`) | The whole display loads again, once Clank has finished speaking |
 | `[sources]` or `[variables]` in the config | When sources are reloaded: Clank's `reload_sources` tool, or `POST /api/sources/reload` |
 | A Python file, or anything else in the config | After a restart. A "Restart to apply changes" button appears on every display; the server tries the new version first and refuses one that would not start |
 | Clank's system prompt | At the next conversation, not the next request: a conversation in progress keeps the prompt it began with (see `docs/operations.md`) |
@@ -104,7 +104,8 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `desk_display/browsing.py` | A web page read as a browser shows it, for a shop's order page the parcels source follows: a headless browser that can reach the public internet only and keeps nothing |
 | `desk_display/radio.py` | The radio: a display listens to shortwave through a public receiver, this server in between (`/ws/radio`). It only listens |
 | `desk_display/photos.py` | The photographs a display shows as its screensaver: read from one folder, never written |
-| `desk_display/alarms.py` | Alarms and timers |
+| `desk_display/alarms.py` | Alarms, timers, reminders and the stopwatch |
+| `desk_display/cards.py` | The card he may show beside an answer: facts, steps, bars, an article's picture |
 | `desk_display/alerts.py` | Alerts: watching what the layouts ask to be told about, by a source or by the clock, and raising it on the displays |
 | `desk_display/push.py` | Alerts and ringing alarms sent as notifications to a phone or browser that asked for them |
 | `desk_display/brief.py` | The day in brief, gathered in one call for "good morning" |
@@ -117,7 +118,7 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `desk_display/spotify.py` | The Spotify account: its sign-in, what is playing, and control of it |
 | `desk_display/tv.py` | A Samsung television on the home network: its state, the keys that may be sent to it, its apps |
 | `desk_display/*_tools.py` | Clank's tools, each an MCP server started per request: `workshop` (building), `calendar`, `drive`, `alarms`, `tablet` (other apps), `spotify`, `tv`, `tasks` (lists), `memory` |
-| `client/index.html`, `client.js`, `conversation.js`, `client.css` | The shell: frames, dock, talk button, voice and hearing on and off, hands-free, conversation panel, alarm screen |
+| `client/index.html`, `client.js`, `conversation.js`, `clocks.js`, `client.css` | The shell: frames, dock, talk button, voice and hearing on and off, hands-free, conversation panel, alarm screen |
 | `client/board.html`, `board.js`, `board.css` | The widget board: grid, edit mode, settings forms |
 | `client/widgets/*.js` | Widget types, loaded automatically; `show.js` holds the ready-made ones that show any source |
 | `client/talk.css` | How Clank's button moves in each look while it is pressed and while he listens, and the foot of the screen with it |
@@ -152,11 +153,11 @@ Built-in tools: `Read`, `Edit`, `Write`, `Glob`, `Grep`, `WebSearch`, `WebFetch`
 
 | Tools | What for |
 |---|---|
-| `workshop` | Try an address or a web page, reload sources, read a source's live data, tell the weather for any day and place, gather the day in brief (weather, calendar, when to leave, the drive to work, alarms, email) for "good morning" and "good night", check a layout, draw any dashboard, bring one into view or fill the screen with one widget, put the dashboards in order, try an alert, delete a dashboard, undo from save points, and ask remote MCP servers known by name (documentation for any library, how a GitHub repository works, AI models, prediction markets, web search) or look over a new one |
+| `workshop` | Try an address or a web page, reload sources, read a source's live data, tell the weather for any day and place, gather the day in brief (weather, calendar, when to leave, the drive to work, alarms, email) for "good morning" and "good night", show a card beside an answer (a photograph, facts, steps, bars), check a layout, draw any dashboard, bring one into view or fill the screen with one widget, put the dashboards in order, try an alert, delete a dashboard, undo from save points, and ask remote MCP servers known by name (documentation for any library, how a GitHub repository works, AI models, prediction markets, web search) or look over a new one |
 | `calendar` | List, add, change and delete Google Calendar events. Changing or deleting needs a spoken yes first |
 | `drive` | Find and read the files the person owns in Google Drive, make new Docs and Sheets, and add to or change existing ones after a spoken yes. It cannot share, rename, move or delete |
 | `memory` | What he remembers from one conversation to the next: keep a fact, recall, change or forget one |
-| `alarms` | Set, list, cancel and silence his own alarms and timers, which ring on the displays |
+| `alarms` | Set, list, cancel and silence his own alarms, timers and reminders, which ring on the displays, and work the stopwatch |
 | `tablet` | On whichever device the person is talking through. On an iPhone, in its browser page: open one of a short list of apps, or a link or a search in one, with a button to tap where the phone will not open it by itself, and nothing more. On the tablet: list the tablet's apps and open one, or a link in one; inside video streaming apps and a few everyday apps (Maps, clock, calculator, news, music, photos), look at the screen and press it, to put on a show or a live game or read out what only the app knows, then bring the display back; in the game Pokémon Champions, by pictures, read the person's teams and build one they agreed to. Only where the display runs inside the Android app |
 | `lists` | The person's to-do and shopping lists in Google Tasks, once they have deployed `tools/google-tasks-bridge.gs`: read them, add to them, check things off. What he adds shows in the Google Tasks app on their phone |
 | `tv` | A Samsung television on the home network, once a person has paired it (`tools/tv_pair.py`): whether it is on, on and off, volume, a few keys of its remote (mute, play, pause, home, back, inputs) and opening one of its apps. No arrows and no OK: he cannot see its screen, so nothing that moves around inside an app |

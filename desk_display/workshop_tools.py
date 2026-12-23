@@ -31,6 +31,7 @@ from mcp.server.mcpserver.exceptions import ToolError
 from desk_display import forecast, mcp_client, savepoints
 from desk_display.alerts import source_names
 from desk_display.brief import gather as gather_brief
+from desk_display.cards import card_from
 from desk_display.config import Settings, load_settings
 from desk_display.dashboards import THEMES, LayoutError, is_valid_name, tab_index, validate_layout
 from desk_display.locks import LOCKS_FILE, Locks
@@ -544,6 +545,45 @@ def create_server(workshop: Workshop) -> MCPServer:
         return gather_brief(
             lambda name: workshop.ask_server("GET", f"/api/data/{name}")["data"],
             alarms=workshop.ask_server("GET", "/api/alarms").get("alarms"),
+        )
+
+    @server.tool()
+    def show_card(
+        title: str,
+        subtitle: str = "",
+        article: str = "",
+        facts: dict[str, str] | None = None,
+        steps: list[str] | None = None,
+        bars: dict[str, float] | None = None,
+        unit: str = "",
+    ) -> str:
+        """Put a card in the conversation beside your reply, for what is better
+        seen than heard. Give it what fits: `article`, the exact title of a
+        Wikipedia article ("Carmel-by-the-Sea, California"), whose photograph
+        and opening lines the display then shows, for a person, a place, an
+        animal, a thing; `facts`, short names to short values, at most twelve;
+        `steps`, for a recipe or anything done in order, which the person can
+        tick off; `bars`, names to numbers of one kind, compared, with their
+        `unit`. Call it once, together with whatever you look up or on its
+        own, before you answer. Only facts you have looked up or are sure of."""
+        given = {
+            "title": title, "article": article, "facts": facts, "steps": steps, "bars": bars,
+        }  # fmt: skip
+        if card_from(given) is None:
+            raise WorkshopError("The card is empty: give an article, facts, steps or bars.")
+        told = "It is on the screen. Now answer briefly, without reading the card out."
+        if not article:
+            return told
+        try:
+            held = workshop.ask_server("GET", "/api/data/article", params={"page": article})
+            page = (held["data"].get("pages") or [{}])[0]
+        except (WorkshopError, KeyError, TypeError):
+            page = {}
+        if not page.get("text"):
+            return f"{told} There is no article of that name, so it has no photograph."
+        return (
+            f"{told} It opens with these lines, which are newer than what you know: where they"
+            f" differ, they are right. {page.get('about') or ''}. {page['text']}"
         )
 
     @server.tool()

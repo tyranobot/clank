@@ -227,13 +227,21 @@ SHELL_FILES = (
     "index.html",
     "client.js",
     "conversation.js",
+    "clocks.js",
     "client.css",
     "type.css",
     "palette.css",
     "themes.css",
     "talk.css",
 )
-SHELL_ONLY_FILES = ("index.html", "client.js", "conversation.js", "client.css", "talk.css")
+SHELL_ONLY_FILES = (
+    "index.html",
+    "client.js",
+    "conversation.js",
+    "clocks.js",
+    "client.css",
+    "talk.css",
+)
 
 
 def shell_version(client_dir: Path) -> str:
@@ -494,11 +502,11 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         work.add_done_callback(pushing.discard)
 
     async def alarms_changed() -> None:
-        await hub.broadcast({"type": "alarms", "alarms": alarm_clock.describe()})
+        await hub.broadcast({"type": "alarms", **alarm_clock.told()})
         ringing = {alarm["id"]: alarm for alarm in alarm_clock.alarms if alarm["ringing"]}
         for alarm_id, alarm in ringing.items():
             if alarm_id not in rang:
-                kind = "Timer" if alarm["kind"] == "timer" else "Alarm"
+                kind = alarm["kind"].capitalize()
                 notify(
                     kind, alarm["label"] or f"Your {kind.lower()} is ringing", f"alarm-{alarm_id}"
                 )
@@ -572,7 +580,9 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         ]
         if kind == "nothing":
             return reflexes.NOTHING
-        if kind in ("stop", "alarm_stop") and ringing:
+        if kind == "seen" and not ringing:
+            return None
+        if kind in ("stop", "alarm_stop", "seen") and ringing:
             await alarm_clock.stop()
             return reflexes.DONE
         if kind == "snooze" and ringing:
@@ -605,17 +615,54 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
                 step = VOLUME_STEP if kind == "volume_up" else -VOLUME_STEP
                 percent = min(max(round(now) + step, 0), 100)
             return reflexes.DONE if await music("volume", percent=percent) else None
-        if kind == "timer":
+        if kind in ("timer", "reminder"):
+            label = given.get("label", "")
             try:
-                await alarm_clock.add(time.time() + given["seconds"], "", "", "timer")
+                await alarm_clock.add(time.time() + given["seconds"], label, "", kind)
             except AlarmError:
                 return None
-            return f"Timer set for {reflexes.say_length(given['seconds'])}."
-        if kind in ("timer_left", "timer_cancel"):
+            lasts = reflexes.say_length(given["seconds"])
+            if kind == "reminder":
+                return f"I'll remind you in {lasts}."
+            return f"{label} timer set for {lasts}." if label else f"Timer set for {lasts}."
+        if kind == "stopwatch":
+            what, on_it = given["do"], alarm_clock.stopwatch
+            if what == "read" or (what in ("stop", "lap") and on_it is None):
+                if on_it is None:
+                    return "The stopwatch is not running."
+                return f"{reflexes.say_count(alarm_clock.on_stopwatch()).capitalize()}."
+            if what == "start" and on_it and on_it["started"]:
+                return (
+                    f"It is already running, at {reflexes.say_count(alarm_clock.on_stopwatch())}."
+                )
+            count = await alarm_clock.use_stopwatch(what)
+            if what == "start":
+                return "Going on." if count else "Started."
+            if what == "lap":
+                laps = alarm_clock.stopwatch["laps"]
+                last = count - (laps[-2] if len(laps) > 1 else 0)
+                return f"Lap {reflexes.say_number(len(laps))}, {reflexes.say_count(last)}."
+            return f"Stopped at {reflexes.say_count(count)}." if what == "stop" else "Reset."
+        if kind in ("timer_left", "timer_cancel", "timer_add"):
             if not timers:
                 return "No timer is running."
+            if named := given.get("label"):
+                timers = [one for one in timers if one["label"].lower() == named.lower()]
+                if not timers:
+                    return None
+            if len(timers) > 1 and kind == "timer_left":
+                return " ".join(
+                    f"{one['label'] or 'The other'} has"
+                    f" {reflexes.say_length(max(one['at'] - time.time(), 1))} left."
+                    for one in timers[:4]
+                )
             if len(timers) > 1:
                 return None
+            if kind == "timer_add":
+                more = await alarm_clock.lengthen(timers[0]["id"], given["seconds"])
+                if more is None:
+                    return None
+                return f"{reflexes.say_length(more['at'] - time.time()).capitalize()} now."
             if kind == "timer_cancel":
                 await alarm_clock.cancel(timers[0]["id"])
                 return "Timer canceled."
@@ -1546,10 +1593,32 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             except (KeyError, TypeError, ValueError):
                 return json_error("An alarm needs a time", 400)
             return JSONResponse({"set": alarm_clock.describe_one(alarm)}, headers=NO_CACHE)
-        return JSONResponse({"alarms": alarm_clock.describe()}, headers=NO_CACHE)
+        return JSONResponse(alarm_clock.told(), headers=NO_CACHE)
+
+    async def stopwatch_api(request: Request) -> JSONResponse:
+        """Start, stop, lap or reset the stopwatch: {"do": ...}."""
+        what = str((await read_json_body(request)).get("do", ""))
+        try:
+            seconds = await alarm_clock.use_stopwatch(what)
+        except AlarmError as error:
+            return json_error(str(error), 400)
+        return JSONResponse(
+            {"seconds": round(seconds, 2), "stopwatch": alarm_clock.stopwatch}, headers=NO_CACHE
+        )
 
     async def alarm_cancel(request: Request) -> JSONResponse:
-        await read_json_body(request)
+        """DELETE cancels an alarm; PATCH with `add_seconds` gives a timer
+        more time."""
+        body = await read_json_body(request)
+        if request.method == "PATCH":
+            try:
+                more = float(body.get("add_seconds", 0))
+            except (TypeError, ValueError):
+                return json_error("Give the seconds to add", 400)
+            changed = await alarm_clock.lengthen(request.path_params["alarm_id"], more)
+            if changed is None:
+                return json_error("There is no such timer", 404)
+            return JSONResponse({"set": alarm_clock.describe_one(changed)}, headers=NO_CACHE)
         if not await alarm_clock.cancel(request.path_params["alarm_id"]):
             return json_error("There is no such alarm", 404)
         return JSONResponse({"ok": True}, headers=NO_CACHE)
@@ -2178,7 +2247,7 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         )
         try:
             await websocket.send_json(dashboards_message(display))
-            await websocket.send_json({"type": "alarms", "alarms": alarm_clock.describe()})
+            await websocket.send_json({"type": "alarms", **alarm_clock.told()})
             await websocket.send_json(alerts_message(None, display))
             await websocket.send_json(voice_message())
             while True:
@@ -2867,7 +2936,8 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
             Route("/api/widgets", widgets_api),
             Route("/api/alarms", alarms_api, methods=["GET", "POST"]),
             Route("/api/alarms/stop", alarms_stop, methods=["POST"]),
-            Route("/api/alarms/{alarm_id}", alarm_cancel, methods=["DELETE"]),
+            Route("/api/alarms/{alarm_id}", alarm_cancel, methods=["DELETE", "PATCH"]),
+            Route("/api/stopwatch", stopwatch_api, methods=["POST"]),
             Route("/api/spotify/login", spotify_login),
             Route("/api/spotify/callback", spotify_callback),
             Route("/clank.apk", shell_app),
