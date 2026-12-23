@@ -55,6 +55,20 @@ TOOL_SECONDS = 300
 # How often a model that says nothing is asked to go on.
 MAX_NUDGES = 2
 START_SECONDS = 30
+# Some models look things up for as long as they are let. After this many
+# steps with nothing written they are told so, and again after as many more;
+# and after so many steps in all, that it is time to finish.
+LOOKING_STEPS, LONG_STEPS = 12, 90
+WRITE_SOMETHING = (
+    "[A note from Clank's own program, not from the person: {steps} steps have gone by with"
+    " nothing written. If this request is to build or change something, write the first whole"
+    " version now with what you know, then draw it and put right what you see. If it is a"
+    " question, answer it.]"
+)
+FINISH_SOON = (
+    "[A note from Clank's own program, not from the person: this has taken {steps} steps. Put"
+    " right only what is plainly wrong, see that it works, and finish.]"
+)
 # Tokens are only guessed at, from letters, on the careful side.
 CHARS_PER_TOKEN = 3.5
 IMAGE_TOKENS = 1600
@@ -464,6 +478,7 @@ class Brain:
         )
         number = 0
         nudged = 0
+        written = 0  # the step at which something was last written
         too_long = 0
         bare = False
         try:
@@ -523,6 +538,18 @@ class Brain:
                         await self.use_all(message["calls"], names, own, extra, cut, asked, events)(
                             messages
                         )
+                        if {"Edit", "Write"} & {call["name"] for call in message["calls"]}:
+                            written = number
+                        note = ""
+                        if number and number % LONG_STEPS == 0:
+                            note = FINISH_SOON
+                        elif number > written and (number - written) % LOOKING_STEPS == 0:
+                            # Once something stands, looking it over is part of the work.
+                            note = "" if written else WRITE_SOMETHING
+                        if note and "Write" in names:
+                            messages[-1]["results"][-1]["content"].append(
+                                {"type": "text", "text": note.format(steps=number)}
+                            )
                         continue
                     if not message["text"] and nudged < MAX_NUDGES:
                         # Some models, their work done, say nothing at all.

@@ -153,31 +153,80 @@
   // where to read on. Null when there is none, which is no failure.
   const ARTICLES = "article";
 
-  async function articleOf(name, load) {
-    if (!name) return null;
-    try {
-      const page = await load(ARTICLES, { page: name.slice(0, 100) });
-      if (!page?.text) return null;
-      // How a name is said, in marks few can read, is left out.
-      return { ...page, text: page.text.replace(/\s*\((?=[^()]*[[ˈˌː])[^()]*\)/g, "") };
-    } catch {
-      return null;
+  // Articles found so far, by the name asked for, so that a picture on a tile
+  // and the page behind it are one question. Kept while the page is open.
+  const articles = new Map();
+  const KEPT_ARTICLES = 300;
+  const AT_ONCE = 20;
+
+  // How a name is said, in marks few can read, is left out.
+  const readable = (text) => text.replace(/\s*\((?=[^()]*[[ˈˌː])[^()]*\)/g, "");
+
+  async function askArticles(names, load) {
+    const found = await load(ARTICLES, { page: names.join("|") });
+    const renamed = new Map((found?.renamed ?? []).map(({ from, to }) => [from, to]));
+    const pages = new Map((found?.pages ?? []).map((page) => [page.title, page]));
+    for (const name of names) {
+      // A name may be put right and then lead on to another article.
+      let title = name;
+      for (let step = 0; step < 3 && renamed.has(title); step += 1) title = renamed.get(title);
+      const page = pages.get(title);
+      articles.set(name, page?.text ? { ...page, text: readable(page.text) } : null);
+    }
+    while (articles.size > KEPT_ARTICLES) articles.delete(articles.keys().next().value);
+  }
+
+  let missed = 0;
+  const [AGAIN_MS, MOST_AGAIN] = [75_000, 3];
+
+  // refresh() for a widget with pictures. Wikipedia turns people away for a
+  // minute when asked too often, so one drawn without its pictures is drawn
+  // again soon, and not at its next refresh, which may be hours off.
+  function lookingAgain({ refresh, body }) {
+    return (seconds, task) => {
+      let tries = 0;
+      const draw = async () => {
+        const before = missed;
+        await task();
+        if (missed === before) tries = 0;
+        else if (tries < MOST_AGAIN) {
+          tries += 1;
+          setTimeout(() => body.isConnected && draw().catch(() => {}), AGAIN_MS);
+        }
+      };
+      refresh(seconds, draw);
+    };
+  }
+
+  async function findArticles(names, load) {
+    const wanted = [...new Set(names)].filter((name) => name && !articles.has(name));
+    for (let at = 0; at < wanted.length; at += AT_ONCE) {
+      try {
+        await askArticles(wanted.slice(at, at + AT_ONCE), load);
+      } catch {
+        missed += 1; // Not reached just now: see lookingAgain.
+        return;
+      }
     }
   }
 
-  // A thing's own picture, or the one at the head of its article.
-  async function pictureOf(settings, thing, load) {
-    const own = words(settings.picture, thing);
-    if (own) return own;
-    return (await articleOf(words(settings.article, thing), load))?.picture ?? null;
+  // What an article is asked for by. "|" would divide it into two.
+  const articleName = (settings, thing) => words(settings.article, thing).replaceAll("|", " ").trim().slice(0, 70);
+
+  async function articleOf(name, load) {
+    await findArticles([name], load);
+    return articles.get(name) ?? null;
   }
 
   const PICTURED = 24;
 
+  // Each thing's own picture, or the one at the head of its article.
   async function withPictures(settings, things, load) {
     const wanted = things.slice(0, PICTURED);
-    const found = await Promise.all(wanted.map((thing) => pictureOf(settings, thing, load)));
-    return new Map(wanted.map((thing, index) => [thing, found[index]]));
+    const own = (thing) => words(settings.picture, thing);
+    const nameOf = (thing) => articleName(settings, thing);
+    await findArticles(wanted.filter((thing) => !own(thing)).map(nameOf), load);
+    return new Map(wanted.map((thing) => [thing, own(thing) || articles.get(nameOf(thing))?.picture || null]));
   }
 
   // ---- The page a tap on a thing opens ----
@@ -189,7 +238,7 @@
   function thingPage(context, thing, title) {
     const { settings, load, detail, open, ask } = context;
     detail(title || "More", async (content) => {
-      const article = await articleOf(words(settings.article, thing), load);
+      const article = await articleOf(articleName(settings, thing), load);
       const url = words(settings.largePicture, thing) || words(settings.picture, thing) || article?.picture;
       const page = element("div", "show-page");
       if (url) page.append(photo(url, { width: 1100, className: "show-page-picture", icon: words(settings.icon, thing) || "image" }));
@@ -235,7 +284,7 @@
       ...definition,
       settings: [SOURCE, ...(definition.settings ?? [])],
       render(given) {
-        const context = { ...given, settings: withDefaults(given.settings) };
+        const context = { ...given, settings: withDefaults(given.settings), refresh: lookingAgain(given) };
         const { body, settings, refresh, maximized, load } = context;
         refresh(settings.seconds ?? EVERY, async () => {
           const all = await thingsOf(settings, load);
@@ -595,7 +644,7 @@
       @keyframes show-in { from { opacity: 0; } }
     `,
     render(given) {
-      const context = { ...given, settings: withDefaults(given.settings) };
+      const context = { ...given, settings: withDefaults(given.settings), refresh: lookingAgain(given) };
       const { body, settings, refresh, every, load, maximized } = context;
       let things = [];
       let pictures = new Map();
@@ -722,7 +771,7 @@
     styles: `
       .show-quiz { display: flex; flex-direction: column; gap: min(0.6rem, 3cqh); height: 100%; }
       .show-quiz-question { flex: none; font-size: clamp(1rem, min(8cqh, 5.4cqw), 1.6rem); font-weight: 600; line-height: 1.25; }
-      .show-quiz-choices { display: grid; flex: none; grid-template-columns: repeat(auto-fit, minmax(max(5.5rem, 42%), 1fr)); gap: 0.5rem; }
+      .show-quiz-choices { display: grid; flex: 0 1 9.5rem; align-content: stretch; min-height: fit-content; grid-template-columns: repeat(auto-fit, minmax(max(5.5rem, 42%), 1fr)); gap: 0.5rem; }
       .show-quiz .show-quiz-choice.button { min-height: min(2.6rem, 21cqh); padding: 0.25rem 0.5rem; font-size: clamp(0.78rem, 5.5cqw, 0.95rem); overflow-wrap: anywhere; line-height: 1.2; white-space: normal; }
       .show-quiz .show-quiz-choice.right { background: var(--green); color: var(--bg); }
       .show-quiz .show-quiz-choice.wrong { background: var(--red); color: var(--bg); }

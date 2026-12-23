@@ -142,7 +142,7 @@
 }
 
 /* A narrow one has each value under its name, so that names are read whole. */
-@container (max-width: 19rem) and (min-aspect-ratio: 1.15) {
+@container (max-width: 15.5rem) and (min-aspect-ratio: 1.15) {
   .g-parts { gap: 0.7rem; }
   .g-parts > .g-dial { flex-basis: 42%; }
   .g-key { flex-wrap: wrap; row-gap: 0; padding: 0.15rem 0; font-size: 0.85rem; line-height: 1.2; }

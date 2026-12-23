@@ -2017,12 +2017,16 @@ refresh_seconds = 21600
 # The article about anything that has a name: a picture, a few sentences and
 # where to read on. The ready-made widgets (client/widgets/show.js) ask it for
 # the picture and the page behind each thing they are given an `article` for.
+# Up to twenty names in one request, with | between them: Wikipedia turns away
+# whoever asks for many one by one. `renamed` says what it calls the ones it
+# knows by another name.
 [sources.article]
 label = "Wikipedia article"
 kind = "article"
 client_texts = ["page"]
-url = "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&prop=pageimages%7Cextracts%7Cinfo%7Cdescription&inprop=url&exintro=1&explaintext=1&exchars=600&piprop=thumbnail&pithumbsize=1000&redirects=1&titles={page}"
-select = "query.pages[0].{title: title, about: description, text: extract, picture: thumbnail.source, link: fullurl}"
+client_text_length = 1500
+url = "https://en.wikipedia.org/w/api.php?action=query&format=json&formatversion=2&prop=pageimages%7Cextracts%7Cinfo%7Cdescription&inprop=url&exintro=1&explaintext=1&exchars=600&exlimit=20&piprop=thumbnail&pithumbsize=1000&pilimit=20&redirects=1&titles={page}"
+select = "query.{pages: pages[].{title: title, about: description, text: extract, picture: thumbnail.source, link: fullurl}, renamed: [normalized, redirects][][].{from: from, to: to}}"
 refresh_seconds = 604800
 
 # Questions for the quiz widget, from the Open Trivia Database (opentdb.com,

@@ -54,6 +54,8 @@ Clank was good at correct widgets and poor at pages worth looking at, because co
 
 The method that uses them is `docs/dashboard-design.md`, which the system prompt sends Clank to first.
 
+A model at an endpoint may read for as long as it is let, so `brain.py` tells it, after `LOOKING_STEPS` with nothing written, to put down a first version, and after `LONG_STEPS` to finish. Timed on 22 December 2026: DeepSeek's first draft came after 5 minutes and not 20.
+
 ## Data sources
 
 `desk_display/sources.py` holds the cache; `desk_display/providers/` has one module per `type`.
@@ -89,7 +91,7 @@ The method that uses them is `docs/dashboard-design.md`, which the system prompt
 - **Tell the displays.** After each background fetch the server sends `{"type": "source", "name", "fetched_at", "changed"}` over `/ws`. The shell passes it to every dashboard frame; a board that holds that source fetches the new data and redraws the widgets that use it, or, if nothing changed, only moves their "Refreshed" time on.
 - A failed fetch is retried after a minute and the last good copy keeps being served.
 - Replies over 2 KB are sent compressed; a scoreboard shrinks from 236 KB to 21 KB.
-- `{placeholders}` in a URL are filled from `[variables]`, plus `{year}`, `{month}`, `{day}`. `client_variables` names the ones a widget may send per request (`load(source, {symbol: "AAPL"})`); each distinct set is cached apart. `client_texts` does the same for free words, up to 100 characters, encoded so that they stay one value.
+- `{placeholders}` in a URL are filled from `[variables]`, plus `{year}`, `{month}`, `{day}`. `client_variables` names the ones a widget may send per request (`load(source, {symbol: "AAPL"})`); each distinct set is cached apart. `client_texts` does the same for free words, up to 100 characters (or `client_text_length`, at most 2000), encoded so that they stay one value.
 - `persist = true` keeps the last fetch on disk across restarts, for APIs that charge per request. `capture_headers` passes response headers along (quota counters).
 - A provider may offer actions at `POST /api/data/<name>/actions/<action>`: `refresh` on most, `fetch` on git sources.
 - **Reloading without a restart**: `POST /api/sources/reload` re-reads the config and takes up `[sources]` and `[variables]` only. If nothing else in the config changed, the Restart button stays hidden.

@@ -36,7 +36,8 @@ MAX_VALUE_SLOTS = 100
 # shape of an address.
 CLIENT_VALUE_PATTERN = re.compile(r"-?[A-Za-z0-9_.][A-Za-z0-9_.-]{0,31}")
 # How long the value of a client text may be: words to look something up by.
-MAX_CLIENT_TEXT = 100
+# A source may allow more with `client_text_length`, up to the second.
+MAX_CLIENT_TEXT, MOST_CLIENT_TEXT = 100, 2000
 
 
 @dataclass(frozen=True)
@@ -283,11 +284,13 @@ class SourceCache:
         for name, value in values.items():
             if not CLIENT_VALUE_PATTERN.fullmatch(value):
                 raise SourceError(f"Bad value for {name}")
+        longest = source.options.get("client_text_length", MAX_CLIENT_TEXT)
+        longest = min(int(longest), MOST_CLIENT_TEXT)
         for name in source.options.get("client_texts", []):
             text = str(params.get(name, ""))
             if not text:
                 continue
-            if len(text) > MAX_CLIENT_TEXT or not text.isprintable() or not text.strip("."):
+            if len(text) > longest or not text.isprintable() or not text.strip("."):
                 raise SourceError(f"Bad value for {name}")
             # Every character that means something in an address is encoded,
             # so whatever the words are they stay one value.
