@@ -2875,6 +2875,7 @@ function connect() {
       reloadBoards(message.board_version);
     }
     if (!changed && message.theme) wearTheme(message.theme);
+    takeBrain(message);
     shellVersion = message.shell_version;
     boardVersion = message.board_version;
     serverStarted = message.server_started;
@@ -2883,7 +2884,6 @@ function connect() {
   });
   socket.addEventListener("close", () => {
     // One already given up on has had its place taken.
-    takeBrain(message);
     if (socket !== liveSocket) return;
     status.hidden = false;
     connected = false;
