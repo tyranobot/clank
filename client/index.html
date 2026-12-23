@@ -15,6 +15,7 @@
   <link rel="stylesheet" href="/client/palette.css">
   <link rel="stylesheet" href="/client/client.css">
   <link rel="stylesheet" href="/client/themes.css">
+  <link rel="stylesheet" href="/client/face.css">
   <link rel="stylesheet" href="/client/talk.css">
 </head>
 <body>
@@ -177,19 +178,12 @@
       <!-- What moves round the button while he listens and when it is
            pressed: each look its own way (client/talk.css). -->
       <span class="aura" aria-hidden="true"><i></i><i></i></span>
-      <!-- Clank's face, as on the app's icon (client/icon.svg), with lids to
-           blink with. -->
-      <svg viewBox="0 0 24 24" aria-hidden="true">
-        <path fill-rule="evenodd" d="M4 9.2h16a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2z M8 13.2a2 2 0 1 0 0 4a2 2 0 0 0 0-4z M16 13.2a2 2 0 1 0 0 4a2 2 0 0 0 0-4z"/>
-        <rect x="11.3" y="5.2" width="1.4" height="4.2"/>
-        <circle class="antenna" cx="12" cy="4.5" r="1.7"/>
-        <rect class="lid" x="5.8" y="13" width="4.4" height="4.4"/>
-        <rect class="lid" x="13.8" y="13" width="4.4" height="4.4"/>
-      </svg>
+      <!-- Clank's head is put here by client.js (client/face.js). -->
     </button>
     </div>
   </footer>
 
+  <script src="/client/face.js"></script>
   <script src="/client/conversation.js"></script>
   <script src="/client/clocks.js"></script>
   <script src="/client/client.js"></script>

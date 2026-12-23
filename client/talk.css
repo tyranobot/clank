@@ -97,29 +97,10 @@ body[data-clank="listening"] #hearing {
   opacity: 0;
 }
 
-/* His face: a blink as he is pressed, and the light on his antenna swells
-   with what he hears. */
-#talk .lid {
-  transform: scaleY(0);
-  transform-box: fill-box;
-  transform-origin: top;
-}
-
-#talk[data-tapped] .lid {
-  animation: talk-blink 0.34s ease-in-out;
-}
-
-#talk .antenna {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
+/* The light on his antenna swells with what he hears. What his eyes and mouth
+   do is in face.css. */
 #talk[data-state="listening"] .antenna {
   transform: scale(calc(1 + var(--h0) * 0.55));
-}
-
-@keyframes talk-blink {
-  35%, 60% { transform: scaleY(1); }
 }
 
 /* Pressed, whatever the look, unless it says otherwise below. */
@@ -889,8 +870,7 @@ body[data-clank="listening"] #hearing {
   #talk[data-state="listening"],
   body[data-clank="listening"] #hearing,
   :root #talk[data-tapped],
-  :root #talk .aura i,
-  #talk[data-tapped] .lid {
+  :root #talk .aura i {
     animation: none !important;
   }
 

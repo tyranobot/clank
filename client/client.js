@@ -1301,6 +1301,8 @@ const speaker = new Audio();
 let speakerUnlocked = false;
 let speakerUnlocking = false;
 let speechQueue = [];
+// How often, in seconds of speech, its loudness is read for his mouth.
+const SPEECH_STEP = 0.05;
 let speechPlaying = false;
 // The browser refused to play without a touch; the next touch starts it.
 let speechBlocked = false;
@@ -1321,8 +1323,50 @@ function reportProblem(text) {
   }).catch(() => {});
 }
 
+// His face on the button (face.js) says what he is doing: the state he is in,
+// a smile for a moment once he has answered, and eyes shut while he
+// is not ready yet or the display is dimmed for the night. A stopped or failed
+// request gets no smile.
+const head = clankHead();
+talkButton.append(head.node);
+const PLEASED_MS = 2200;
+const BLINK_EVERY_MS = [3500, 9000];
+let answered = false;
+let pleasedTimer = null;
+let nightDimmed = false;
+
+function showFace() {
+  const state = talkButton.dataset.state;
+  if (state !== "idle") {
+    clearTimeout(pleasedTimer);
+    pleasedTimer = null;
+    return head.wear(state);
+  }
+  if (pleasedTimer) return head.wear("pleased");
+  head.wear(nightDimmed || talkButton.dataset.ready === "false" ? "asleep" : "waiting");
+}
+
+function smile() {
+  clearTimeout(pleasedTimer);
+  pleasedTimer = setTimeout(() => {
+    pleasedTimer = null;
+    showFace();
+  }, PLEASED_MS);
+  showFace();
+}
+
+function blinkSoon() {
+  const [least, most] = BLINK_EVERY_MS;
+  setTimeout(() => {
+    if (!document.hidden && !matchMedia("(prefers-reduced-motion: reduce)").matches) head.blink();
+    blinkSoon();
+  }, least + Math.random() * (most - least));
+}
+blinkSoon();
+
 function setVoiceState(state) {
   talkButton.dataset.state = state;
+  showFace();
   document.body.dataset.clank = state;
   if (state !== "listening") takeLevel(0, true);
   stopButton.hidden = state !== "thinking" && state !== "speaking";
@@ -1335,6 +1379,7 @@ function setVoiceState(state) {
 // server. What he has already changed stays changed. A typed or tapped
 // request outlives its connection there, so it is told to stop.
 function stopClank() {
+  answered = false;
   stopSpeaking();
   saying?.abort();
   saying = null;
@@ -1750,7 +1795,11 @@ function speechFinished() {
   if (behind && !asksBack && bringBack()) return;
   // Something typed while he was at work: it is next.
   if (sendWaiting()) return;
-  if (talkButton.dataset.state !== "listening") setVoiceState("idle");
+  if (talkButton.dataset.state !== "listening") {
+    setVoiceState("idle");
+    if (answered) smile();
+  }
+  answered = false;
   lingerThenClose();
   afterReply();
   // A new version of the client arrived mid-conversation; take it now.
@@ -1767,6 +1816,7 @@ function playNextSpeech() {
   speechPlaying = true;
   setVoiceState("speaking");
   speaker.src = piece.url;
+  moveMouth(piece.levels);
   speaker.play().catch((error) => {
     reportProblem(`speech refused: ${error.name}: ${error.message}`);
     if (error.name === "NotAllowedError") {
@@ -1784,6 +1834,24 @@ function playNextSpeech() {
   });
 }
 
+// His mouth opens with the sentence being heard. How loud it is at each moment
+// was read from the sound itself when it came, so the player is left alone:
+// listening in on it would take the sound away from the device's own choice of
+// speaker.
+const MOUTH_MS = 70;
+let mouthTimer = null;
+
+function moveMouth(levels) {
+  clearInterval(mouthTimer);
+  if (!levels) return head.say(null);
+  const show = () => {
+    if (!speechPlaying) return clearInterval(mouthTimer);
+    head.say(levels[Math.floor(speaker.currentTime / SPEECH_STEP)] ?? 0);
+  };
+  show();
+  mouthTimer = setInterval(show, MOUTH_MS);
+}
+
 speaker.addEventListener("ended", () => {
   if (!speechPlaying) return;
   URL.revokeObjectURL(speechQueue.shift().url);
@@ -1796,7 +1864,7 @@ function queueSpeech(base64, risky = true, asked = false) {
   // reply that was asked to be read out is.
   if ((quiet || takenUp) && !asked) return;
   const bytes = Uint8Array.from(atob(base64), (character) => character.charCodeAt(0));
-  speechQueue.push({ url: URL.createObjectURL(new Blob([bytes], { type: "audio/wav" })), risky });
+  speechQueue.push({ url: URL.createObjectURL(new Blob([bytes], { type: "audio/wav" })), risky, levels: speechLevels(bytes, SPEECH_STEP) });
   if (!speechPlaying && !speechBlocked) playNextSpeech();
 }
 
@@ -1882,6 +1950,8 @@ function handleVoiceEvent(event) {
   if (event.type === "audio") queueSpeech(event.data, event.risky !== false);
   if (event.type === "error") showNotice(event.message, live.heard);
   if (event.type === "done") {
+    // A question back is not something finished.
+    answered = !live.reply.trim().endsWith("?");
     showReply(false);
     if (replyLine) replyLine.dataset.said = live.reply.trim();
     offerAnswers();
@@ -2005,6 +2075,7 @@ function showActivity(text) {
 
 function beginTurn() {
   turnComplete = false;
+  answered = false;
   turnStartedAt = Date.now();
   live = { heard: "", reply: "" };
   lastActivity = "Thinking";
@@ -2274,6 +2345,7 @@ talkButton.addEventListener("pointerdown", () => {
   // Read, so that a second press starts its movement from the beginning.
   void talkButton.offsetWidth;
   talkButton.dataset.pressed = talkButton.dataset.tapped = "";
+  head.blink();
   tappedTimer = setTimeout(() => delete talkButton.dataset.tapped, TAPPED_MS);
 });
 for (const type of ["pointerup", "pointercancel", "pointerleave"]) {
@@ -2800,6 +2872,7 @@ function notReady(toTalk = true) {
 
 function showReady() {
   talkButton.dataset.ready = String(!notReady());
+  showFace();
   typeButton.dataset.ready = String(!notReady(false));
 }
 
@@ -3348,6 +3421,8 @@ function showDim() {
   const dimmed = dimTo > 0 && !busy && Date.now() >= liftedUntil;
   veil.hidden = !dimmed;
   veil.style.opacity = dimmed ? String(dimTo) : "";
+  nightDimmed = dimmed;
+  showFace();
 }
 
 // Any touch, on the shell or inside a dashboard, brings the brightness back.

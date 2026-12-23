@@ -256,6 +256,8 @@ SHELL_FILES = (
     "palette.css",
     "themes.css",
     "talk.css",
+    "face.js",
+    "face.css",
 )
 SHELL_ONLY_FILES = (
     "index.html",

@@ -1,14 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A small robot's face: two eyes and an antenna on a dark tile. -->
+<!-- Clank's head: a frame, a visor and two eyes, and an antenna on a dark tile.
+     The same drawing as client/icon.svg; change both together. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path android:fillColor="#1E1E2E" android:pathData="M0,0h108v108h-108z" />
-    <path android:fillColor="#CBA6F7" android:pathData="M30,42h48a6,6 0,0 1,6 6v24a6,6 0,0 1,-6 6h-48a6,6 0,0 1,-6 -6v-24a6,6 0,0 1,6 -6z" />
-    <path android:fillColor="#1E1E2E" android:pathData="M42,60m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
-    <path android:fillColor="#1E1E2E" android:pathData="M66,60m-6,0a6,6 0,1 1,12 0a6,6 0,1 1,-12 0" />
-    <path android:fillColor="#CBA6F7" android:pathData="M52,30h4v12h-4z" />
-    <path android:fillColor="#CBA6F7" android:pathData="M54,28m-5,0a5,5 0,1 1,10 0a5,5 0,1 1,-10 0" />
+    <path android:fillColor="#CBA6F7" android:fillType="evenOdd" android:pathData="M34.8,43.8h38.4a10.8,10.8 0,0 1,10.8 10.8v18a10.8,10.8 0,0 1,-10.8 10.8h-38.4a10.8,10.8 0,0 1,-10.8 -10.8v-18a10.8,10.8 0,0 1,10.8 -10.8zM36.3,49.8h35.4a6.3,6.3 0,0 1,6.3 6.3v15a6.3,6.3 0,0 1,-6.3 6.3h-35.4a6.3,6.3 0,0 1,-6.3 -6.3v-15a6.3,6.3 0,0 1,6.3 -6.3z" />
+    <path android:fillColor="#CBA6F7" android:pathData="M51.9,32.4h4.2v12.6h-4.2z" />
+    <path android:fillColor="#CBA6F7" android:pathData="M54,24.6h0a5.1,5.1 0,0 1,5.1 5.1v0a5.1,5.1 0,0 1,-5.1 5.1h-0a5.1,5.1 0,0 1,-5.1 -5.1v-0a5.1,5.1 0,0 1,5.1 -5.1z" />
+    <path android:fillColor="#CBA6F7" android:pathData="M43.2,57.6h0a4.05,4.05 0,0 1,4.05 4.05v3.9a4.05,4.05 0,0 1,-4.05 4.05h-0a4.05,4.05 0,0 1,-4.05 -4.05v-3.9a4.05,4.05 0,0 1,4.05 -4.05z" />
+    <path android:fillColor="#CBA6F7" android:pathData="M64.8,57.6h0a4.05,4.05 0,0 1,4.05 4.05v3.9a4.05,4.05 0,0 1,-4.05 4.05h-0a4.05,4.05 0,0 1,-4.05 -4.05v-3.9a4.05,4.05 0,0 1,4.05 -4.05z" />
 </vector>

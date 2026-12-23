@@ -70,7 +70,7 @@ Development sessions also have project skills in `.claude/skills/`: `clank-servi
 |---|---|
 | A dashboard file, its alerts included | At once, on every open display |
 | A widget, the board, the kit or a stylesheet in `client/` | At once: each display loads its dashboards again within a second or two, even while Clank is speaking |
-| The shell's own files (`client/index.html`, `client.js`, `conversation.js`, `clocks.js`, `client.css`, `talk.css`) | The whole display loads again, once Clank has finished speaking |
+| The shell's own files (`client/index.html`, `client.js`, `conversation.js`, `clocks.js`, `client.css`, `talk.css`), and `face.js` and `face.css` | The whole display loads again, once Clank has finished speaking |
 | `[sources]` or `[variables]` in the config | When sources are reloaded: Clank's `reload_sources` tool, or `POST /api/sources/reload` |
 | A Python file, or anything else in the config | After a restart. A "Restart to apply changes" button appears on every display; the server tries the new version first and refuses one that would not start |
 | Clank's system prompt | At the next conversation, not the next request: a conversation in progress keeps the prompt it began with (see `docs/operations.md`) |
@@ -127,6 +127,7 @@ alarm screen, other apps (app only)         <--  WebSocket /ws: dashboards, alar
 | `client/board.html`, `board.js`, `board.css` | The widget board: grid, edit mode, settings forms |
 | `client/widgets/*.js` | Widget types, loaded automatically; `show.js` holds the ready-made ones that show any source |
 | `client/talk.css` | How Clank's button moves in each look while it is pressed and while he listens, and the foot of the screen with it |
+| `client/face.js`, `face.css` | Clank's head, on his button and wherever else he is drawn, and what his eyes and mouth do as he waits, listens, thinks, speaks, has answered or sleeps |
 | `client/dashboard.js`, `dashboard.css`, `palette.css`, `type.css`, `themes.css` | Shared helpers, base styles, every colour, the typefaces, and the looks a display can wear |
 | `client/hands.js` | Clank's eyes and hand on a dashboard: reading what is in view, pressing, typing, scrolling, and the fence that keeps a press of his from changing anything |
 | `client/zoom.js` | Looking closer at a graph: the gestures, the controls, and how Clank reaches one |

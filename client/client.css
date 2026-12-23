@@ -1687,7 +1687,7 @@ textarea.memory-field {
   height: var(--dock-height);
 }
 
-/* Clank's face is a filled shape, not a line drawing. */
+/* Clank's head is a filled shape, not a line drawing (face.css). */
 #talk svg {
   width: 27px;
   height: 27px;
