@@ -514,7 +514,7 @@ const THEMES = [
   { name: "hardware", title: "Hardware", about: "A grey device with pale LCD windows and keys" },
   { name: "glance", title: "Glance", about: "No boxes: thin type on black" },
   { name: "pixel", title: "Pixel", about: "An old handheld, outlined and square" },
-  { name: "neon", title: "Neon", about: "A rainy city at night, seen through dark glass" },
+  { name: "noir", title: "Noir", about: "Near-black and smoke, lit by one amber lamp" },
 ];
 // A drawing made to look at one look (?theme= in the address) keeps it,
 // whatever the displays wear, and hands it on to its dashboards.

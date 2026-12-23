@@ -13,7 +13,7 @@ The aim: someone walks past, stops, and wants to touch it. A dashboard that is c
 5. **Color it.** An accent for every widget, five or more between them, neighbors unlike each other. One or two tiles dressed `wash` or `solid`, no more.
 6. **Look, and be hard on it.** `check_dashboard`, then `preview`. The preview gives advice marked "Design:"; act on each unless it is plainly wrong for this page. Then ask of the picture: would I stop for this? What is the dullest tile, and what would replace it? Change that one, and look once more. Two such rounds, three at most: the person is waiting, and they will say what they want different.
 7. **Press it.** `preview` with `widget`, and with `tap`, for three different widgets: the page behind a thing should have a picture, figures and a sentence worth reading.
-8. **Every look and the tablet upright**: hardware, pixel, glance and neon, then 800 by 1186.
+8. **Every look and the tablet upright**: hardware, pixel, glance and noir, then 800 by 1186.
 
 **Get it on the page early.** This guide and the playbook are all the reading it takes: once you have your angles and a source or two that answer, write the whole layout with `show-*` widgets and draw it. Improve what you can see. Reading the kit, the board or other widgets' code is only for writing a widget of your own, and that comes after the page stands.
 
@@ -144,5 +144,5 @@ These are plain functions any widget may call (`client/graphics.js` has every op
 - [ ] Something live, and something to play with or be surprised by
 - [ ] Three widgets pressed: the pages behind them have figures, words and a button
 - [ ] No "Design:" advice left that you have not weighed, and nothing else reported
-- [ ] Right in hardware, pixel, glance and neon, and upright on the tablet
+- [ ] Right in hardware, pixel, glance and noir, and upright on the tablet
 - [ ] In the group it belongs with, and `display_ready` says it is showing

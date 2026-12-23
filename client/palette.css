@@ -347,46 +347,44 @@
   color-scheme: dark;
 }
 
-/* Neon: wet black and petrol glass, a sodium haze behind it, one electric
-   yellow. The haze and the sign are for the city itself (see themes.css). */
-:root[data-theme="neon"],
-[data-theme="neon"] {
-  --rosewater: #ffd8c9;
-  --flamingo: #ffb3ad;
-  --pink: #ff5fae;
-  --mauve: #bd8bff;
-  --red: #ff5262;
-  --maroon: #ff828b;
-  --peach: #ff9d4d;
-  --yellow: #fbe933;
-  --green: #4fe89c;
-  --teal: #35dfc6;
-  --sky: #4fdcf5;
-  --sapphire: #3fb9f7;
-  --blue: #6ea3ff;
-  --lavender: #aeaaff;
-  --text: #e9f3f0;
-  --subtext0: #9dbabb;
-  --overlay0: #64868b;
-  --surface2: #38606a;
-  --surface1: #1f3f49;
-  --surface0: #0e1a22;
-  --base: #080c14;
-  --mantle: #050910;
-  --crust: #030509;
+/* Noir: a dark room with one amber lamp. Every colour is dulled, as if seen
+   through smoke; only the amber is allowed to be warm. */
+:root[data-theme="noir"],
+[data-theme="noir"] {
+  --rosewater: #d9bfae;
+  --flamingo: #cfa195;
+  --pink: #c98a93;
+  --mauve: #a397b8;
+  --red: #d8604c;
+  --maroon: #c97a68;
+  --peach: #d9925a;
+  --yellow: #d6b25e;
+  --green: #8fb082;
+  --teal: #6fa8a0;
+  --sky: #86b0b6;
+  --sapphire: #6d9fb0;
+  --blue: #7f9cba;
+  --lavender: #a0a4be;
+  --text: #ddd6c8;
+  --subtext0: #979a93;
+  --overlay0: #6a6f6b;
+  --surface2: #3d4443;
+  --surface1: #252b2b;
+  --surface0: #0e1212;
+  --base: #060808;
+  --mantle: #040505;
+  --crust: #020303;
   --bg: var(--base);
   --inset: var(--mantle);
   --surface: var(--surface0);
   --line: var(--surface1);
   --overlay: var(--surface2);
   --muted: var(--subtext0);
-  --accent: var(--yellow);
+  --lamp: #e8963a;
+  --accent: var(--lamp);
   --on-accent: var(--crust);
   --good: var(--green);
   --bad: var(--red);
-  --map-water: #0a2029;
-  --haze: #f58a1f;
-  --haze-far: #8a3340;
-  --sign: #ff3d94;
+  --map-water: #0b1415;
   color-scheme: dark;
 }

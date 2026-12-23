@@ -766,39 +766,25 @@ body {
   background: var(--green);
 }
 
-.theme-swatch[data-theme="neon"] {
-  background: linear-gradient(to top, var(--haze), var(--haze-far) 40%, var(--bg));
+.theme-swatch[data-theme="noir"] {
+  background: radial-gradient(90% 90% at 95% -10%, color-mix(in srgb, var(--lamp) 32%, transparent), transparent), var(--bg);
 }
 
-.theme-swatch[data-theme="neon"] .theme-tile {
-  border-color: var(--sky);
-  border-radius: 2px 2px 14px;
-  corner-shape: round round bevel round;
+.theme-swatch[data-theme="noir"] .theme-tile {
+  border-radius: 2px;
 }
 
-.theme-swatch[data-theme="neon"] .theme-tile-tall {
-  border-color: var(--haze);
-  background: linear-gradient(to top, var(--haze), var(--haze-far) 55%, var(--bg));
+.theme-swatch[data-theme="noir"] .theme-number {
+  color: var(--lamp);
+  font-weight: 400;
 }
 
-.theme-swatch[data-theme="neon"] .theme-number {
-  color: var(--on-scrim);
-  font-weight: 500;
-  text-shadow: 0 0 2px var(--sign), 0 0 8px var(--sign);
+.theme-swatch[data-theme="noir"] .theme-title {
+  background: var(--muted);
 }
 
-.theme-swatch[data-theme="neon"] .theme-title {
-  background: var(--sky);
-}
-
-.theme-swatch[data-theme="neon"] .theme-dot:not(.on) {
-  background: var(--text);
-}
-
-.theme-swatch[data-theme="neon"] .theme-talk {
-  border-color: var(--sign);
-  border-radius: 30%;
-  corner-shape: bevel;
+.theme-swatch[data-theme="noir"] .theme-talk {
+  border-radius: 3px;
 }
 
 /* Groups locked with a PIN (see "Groups locked with a PIN" in client.js). */

@@ -182,7 +182,7 @@ Rules that keep widgets working:
 - **A graph a finger can read is always preferred.** Anything over time that the widget has room for is a `chart()`, never a drawing of your own and never a picture of a graph from somewhere else: `chart()` answers a finger with the value at each moment, and a drawing cannot. A `sparkline()` is only for the glance on a tile; the same widget filling the screen shows the real chart. If the data has a past, find it (see "Making it feel live") so there is something to read.
 - **Lists** use `listRow({ figure, main, aside, onTap })`, each part text or a node; buttons use `actionButton(label, onTap)`; an empty state uses `message(text)`.
 - **Colours come from the palette only**: `var(--accent)`, `var(--text)`, `var(--muted)`, `var(--surface)`, `var(--overlay)`, `var(--line)`, and the named colours (`var(--green)`, `var(--red)`, `var(--peach)`, `var(--blue)`, `var(--mauve)` and the rest in `client/palette.css`). Never a literal colour: the four flavours depend on it, and so do the looks.
-- **The display may be wearing any of six looks** (Classic, Tonal, Hardware, Glance, Pixel, Neon; `client/themes.css`). A widget is written once and each look dresses it, which works as long as the widget keeps to the palette's roles, never names a typeface (text inherits `var(--font)`), and gives its one large number a class ending in `-figure` (`house-figure`, `aqi-figure`), which a look sets in a face of its own. Draw a new widget in a light look and a square one before calling it done: `preview` draws in the look the displays wear, and a development session has `look.py --theme hardware` and `--theme pixel`. Text set in a look's face can run wider than in Inter, so leave room.
+- **The display may be wearing any of six looks** (Classic, Tonal, Hardware, Glance, Pixel, Noir; `client/themes.css`). A widget is written once and each look dresses it, which works as long as the widget keeps to the palette's roles, never names a typeface (text inherits `var(--font)`), and gives its one large number a class ending in `-figure` (`house-figure`, `aqi-figure`), which a look sets in a face of its own. Draw a new widget in a light look and a square one before calling it done: `preview` draws in the look the displays wear, and a development session has `look.py --theme hardware` and `--theme pixel`. Text set in a look's face can run wider than in Inter, so leave room.
 - **No emoji, no icon fonts, no images from the web for decoration.** Icons come from `icon()`, trend lines from `sparkline()`, charts from `chart()` (see "The kit"); draw your own SVG only for a shape none of those can make, such as a gauge or a map. Pictures that are the content (a photo of the day) are fine.
 - **Load nothing from another site.** No script, stylesheet or font from a CDN: the display must work with only this computer reachable. What the kit needs is already in `client/vendor/`.
 - **Prefix class names** with the widget's name so styles cannot collide.
@@ -195,7 +195,7 @@ Rules that keep widgets working:
 
 ## The looks
 
-The display wears one of six looks, and the person changes it whenever they like (Theme, in the overview). You do not choose it and must not build for one: **anything you build or rework is drawn in every look, and fixed until it is right in all of them, before you say it is done.** `preview` takes `theme`; draw `hardware` and `pixel` first, since nearly everything that goes wrong shows in one of those two, then `glance`, `neon`, `tonal` and `classic`. A dashboard with tabs is drawn tab by tab.
+The display wears one of six looks, and the person changes it whenever they like (Theme, in the overview). You do not choose it and must not build for one: **anything you build or rework is drawn in every look, and fixed until it is right in all of them, before you say it is done.** `preview` takes `theme`; draw `hardware` and `pixel` first, since nearly everything that goes wrong shows in one of those two, then `glance`, `noir`, `tonal` and `classic`. A dashboard with tabs is drawn tab by tab.
 
 | Look | What is different about it | What breaks there |
 |---|---|---|
@@ -205,7 +205,7 @@ The display wears one of six looks, and the person changes it whenever they like
 | `glance` | True black and no tile at all: no background, no border, a hairline over each widget | Anything that leaned on the tile's edge or its colour to be seen or to be separated from its neighbour |
 | `pixel` | Every corner square, thick black outlines, pixel lettering with wide digits, `--line` is black | Text that no longer fits; a shape that only meant something round; a faint divider turned heavy |
 
-| `neon` | A city at night behind everything, tiles of dark glass a little of it shows through, the lower right corner of a tile cut off, squarish lettering somewhat wider than Inter | Something drawn hard into the lower right corner; faint text low on the page, over the haze |
+| `noir` | Near-black, every color dulled, one amber accent, squarish lettering somewhat wider than Inter | Two colors told apart only by being vivid; a dark shape on a dark tile |
 
 What keeps a widget right in all six, each of which was learned from a widget that broke:
 

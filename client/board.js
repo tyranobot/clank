@@ -52,10 +52,6 @@ let layoutTakenAt = 0;
 
 const byId = (id) => document.getElementById(id);
 const boardName = new URLSearchParams(location.search).get("name");
-
-// Drawn by itself, not inside the display: a look whose backdrop is painted by
-// the display, behind every dashboard, then has the dashboard paint it.
-document.documentElement.classList.toggle("alone", window.parent === window);
 const boardUrl = `/api/dashboards/${encodeURIComponent(boardName)}`;
 const grid = byId("grid");
 const widgetTypes = new Map();

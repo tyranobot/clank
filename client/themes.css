@@ -41,8 +41,8 @@
   --label-font: "Silkscreen", "Pixelify Sans", monospace;
 }
 
-:root[data-theme="neon"],
-[data-theme="neon"] {
+:root[data-theme="noir"],
+[data-theme="noir"] {
   --font: "Chakra Petch", "Inter", system-ui, sans-serif;
   --figure-font: var(--font);
   --label-font: var(--font);
@@ -787,237 +787,143 @@
 }
 
 /* =====================================================================
-   Neon: a city at night in the rain, seen through dark glass. The city is
-   painted once, behind every dashboard, and stays where it is while they
-   slide past; tiles are smoked glass with one corner cut off. The clock is
-   the one clear pane, with a lit sign in it.
+   Noir: a dark room, lit by one amber lamp through smoke. No pictures and
+   nothing that moves: only near-black, a little light, and figures lit
+   like an old terminal's.
    ===================================================================== */
 
-/* The city. The display paints it; a dashboard paints its own only when it
-   is drawn alone, and is otherwise clear. Its two skylines are shapes
-   (client/neon/), filled here; the near one's windows are holes in it. */
-:root[data-theme="neon"] {
-  --sky-fade: linear-gradient(to top,
-    color-mix(in oklab, var(--haze) 92%, var(--base)) 0,
-    color-mix(in oklab, var(--haze) 58%, var(--haze-far)) 24%,
-    color-mix(in oklab, var(--haze-far) 60%, var(--base)) 42%,
-    color-mix(in oklab, var(--teal) 9%, var(--base)) 72%,
-    var(--base));
+/* The light: amber from the upper right, its cold shadow on the left. It is
+   gone well before the foot of the page, where the strip of buttons is. */
+:root[data-theme="noir"] body:has(#grid) {
+  background:
+    radial-gradient(75% 70% at 92% -12%, color-mix(in srgb, var(--lamp) 24%, transparent), transparent),
+    radial-gradient(60% 65% at 0 0, color-mix(in srgb, var(--teal) 9%, transparent), transparent),
+    var(--bg);
+  background-attachment: fixed;
 }
 
-:root[data-theme="neon"]:not(:has(#track), .alone),
-:root[data-theme="neon"] body {
-  background: none;
-}
-
-:root[data-theme="neon"]:is(:has(#track), .alone) {
-  background: var(--sky-fade) var(--base) no-repeat fixed;
-}
-
-:root[data-theme="neon"]:is(:has(#track), .alone) body::before,
-:root[data-theme="neon"]:is(:has(#track), .alone) body::after {
-  content: "";
-  position: fixed;
-  z-index: -1;
-  inset: auto 0 0;
-  pointer-events: none;
-}
-
-:root[data-theme="neon"]:is(:has(#track), .alone) body::before {
-  height: 62vh;
-  background: linear-gradient(to top, color-mix(in oklab, var(--haze) 30%, var(--base)), color-mix(in oklab, var(--haze-far) 40%, var(--base)));
-  -webkit-mask: url("/client/neon/far.svg") 0 100% / auto 100% repeat-x;
-  mask: url("/client/neon/far.svg") 0 100% / auto 100% repeat-x;
-}
-
-:root[data-theme="neon"]:is(:has(#track), .alone) body::after {
-  height: 44vh;
-  background: var(--crust);
-  -webkit-mask: url("/client/neon/near.svg") 30% 100% / auto 100% repeat-x;
-  mask: url("/client/neon/near.svg") 30% 100% / auto 100% repeat-x;
-}
-
-/* A tile: smoked glass, its lower right corner cut. A browser that cannot
-   cut a corner (corner-shape) rounds it. */
-:root[data-theme="neon"] .widget {
-  border: 1px solid color-mix(in srgb, var(--sky) 30%, var(--line));
-  border-radius: 0.2rem 0.2rem 1.5rem 0.2rem;
-  corner-shape: round round bevel round;
-  background: color-mix(in srgb, color-mix(in srgb, var(--surface) 96%, var(--text)) 91%, transparent);
+/* Tiles are smoked glass: a trace of the light comes through them. */
+:root[data-theme="noir"] .widget {
+  border: 1px solid var(--line);
+  border-radius: 0.2rem;
+  background: color-mix(in srgb, color-mix(in srgb, var(--surface) 97%, var(--text)) 84%, transparent);
   box-shadow: none;
 }
 
-:root[data-theme="neon"] .widget-title {
-  color: var(--sky);
-  font-size: 0.78rem;
-  letter-spacing: 0.06em;
-}
-
-/* The time a tile was last refreshed keeps clear of the cut corner. */
-:root[data-theme="neon"] .widget:not(.maximized) .widget-stamp {
-  margin-right: 0.9rem;
-}
-
-:root[data-theme="neon"] .label:not(.widget-title) {
-  letter-spacing: 0.06em;
-}
-
-/* The clock: a clear pane on the same city, nearer, with rain falling and
-   the time as a sign in it. */
-:root[data-theme="neon"] .widget[data-type="clock"]:not(.maximized) {
-  isolation: isolate;
-  border-color: color-mix(in srgb, var(--haze) 60%, var(--line));
-  background: var(--sky-fade) var(--base);
-}
-
-:root[data-theme="neon"] .widget[data-type="clock"]:not(.maximized)::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: 30% 0 0;
-  background: var(--crust);
-  -webkit-mask: url("/client/neon/near.svg") 62% 100% / auto 72% repeat-x, url("/client/neon/far.svg") 26% 100% / auto 100% repeat-x;
-  mask: url("/client/neon/near.svg") 62% 100% / auto 72% repeat-x, url("/client/neon/far.svg") 26% 100% / auto 100% repeat-x;
-}
-
-:root[data-theme="neon"] .widget[data-type="clock"]:not(.maximized)::after {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -320px 0 0;
-  background: color-mix(in srgb, var(--sky) 55%, transparent);
-  -webkit-mask: url("/client/neon/rain.svg") 0 0 / 240px 320px;
-  mask: url("/client/neon/rain.svg") 0 0 / 240px 320px;
-  animation: neon-rain 0.9s linear infinite;
-}
-
-@keyframes neon-rain {
-  to { transform: translateY(320px); }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  :root[data-theme="neon"] .widget[data-type="clock"]:not(.maximized)::after {
-    animation: none;
-  }
-}
-
-:root[data-theme="neon"] .clock-time {
-  color: color-mix(in srgb, var(--sign) 14%, var(--on-scrim));
+:root[data-theme="noir"] .widget-title {
+  color: var(--muted);
+  font-size: 0.72rem;
   font-weight: 500;
-  letter-spacing: 0;
-  text-shadow:
-    0 0 0.03em var(--sign),
-    0 0 0.12em var(--sign),
-    0 0 0.4em color-mix(in srgb, var(--sign) 70%, transparent);
+  letter-spacing: 0.1em;
 }
 
-:root[data-theme="neon"] .widget[data-type="clock"]:not(.maximized) :is(.clock-date, .clock-period) {
-  color: var(--on-scrim);
-  -webkit-text-fill-color: currentColor;
-  font-weight: 600;
-  text-shadow: 0 0 0.3em var(--crust), 0 0 0.7em var(--crust);
+:root[data-theme="noir"] .label:not(.widget-title) {
+  font-weight: 500;
+  letter-spacing: 0.08em;
 }
 
-:root[data-theme="neon"] .widget.maximized {
-  border-color: color-mix(in srgb, var(--sky) 30%, var(--line));
+/* A tile washed with its widget's colour (see graphics.css) is only tinged. */
+:root[data-theme="noir"] .widget[data-dress="wash"]:not(.maximized) {
+  background: linear-gradient(150deg, color-mix(in oklab, var(--tile-accent, var(--page-accent)) 20%, var(--bg)), color-mix(in oklab, var(--tile-accent, var(--page-accent)) 5%, var(--surface)) 80%);
+}
+
+/* The clock stands in the lamp's light, which falls through a blind. */
+:root[data-theme="noir"] .widget[data-type="clock"]:not(.maximized) {
+  isolation: isolate;
   background: var(--surface);
 }
 
-:root[data-theme="neon"] .sheet-panel {
-  border-color: color-mix(in srgb, var(--sky) 45%, var(--line));
-  border-radius: 0.2rem 0.2rem 1.5rem 0.2rem;
-  corner-shape: round round bevel round;
+:root[data-theme="noir"] .widget[data-type="clock"]:not(.maximized)::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  background: repeating-linear-gradient(172deg, transparent 0 0.75rem, color-mix(in srgb, var(--lamp) 17%, transparent) 1.05rem 1.75rem, transparent 2.05rem);
+  -webkit-mask: radial-gradient(85% 110% at 88% 8%, var(--crust), transparent);
+  mask: radial-gradient(85% 110% at 88% 8%, var(--crust), transparent);
+}
+
+:root[data-theme="noir"] .clock-time {
+  color: var(--lamp);
+  font-weight: 400;
+  letter-spacing: 0;
+  text-shadow: 0 0 0.35em color-mix(in srgb, var(--lamp) 32%, transparent);
+}
+
+:root[data-theme="noir"] .clock-date {
+  color: var(--text);
+}
+
+:root[data-theme="noir"] .widget.maximized {
+  background: var(--surface);
+}
+
+:root[data-theme="noir"] .sheet-panel {
+  border-radius: 0.3rem;
 }
 
 /* A line of four scores that no longer fitted in this wider lettering. */
-:root[data-theme="neon"] .ttt-score {
+:root[data-theme="noir"] .ttt-score {
   gap: 0.5em;
   font-size: 0.7rem;
 }
 
-/* Controls have their corners cut too: a round one becomes an octagon. */
-:root[data-theme="neon"] :where(.button, .choice, .choice-option, .side-tab, .fam-drop-button, .sp-kind) {
-  corner-shape: bevel;
+:root[data-theme="noir"] :where(.button, .icon-button, .fam-round, .ticker-next, .fam-drop-button, .sp-kind) {
+  border-color: var(--overlay);
+  border-radius: 0.2rem;
+  background: none;
 }
 
-:root[data-theme="neon"] :where(.button, .fam-drop-button, .sp-kind) {
-  border-color: color-mix(in srgb, var(--sky) 40%, var(--line));
-  border-radius: 0.5rem;
+:root[data-theme="noir"] .choice {
+  border-radius: 0.25rem;
 }
 
-:root[data-theme="neon"] :where(.icon-button, .fam-round, .ticker-next) {
-  border-color: color-mix(in srgb, var(--sky) 40%, var(--line));
-  border-radius: 30%;
-  corner-shape: bevel;
+:root[data-theme="noir"] .choice > .choice-option {
+  border-radius: 0.15rem;
 }
 
-:root[data-theme="neon"] .button.primary {
-  border-color: var(--accent);
+:root[data-theme="noir"] .side-tab {
+  border-radius: 0.2rem;
 }
 
-:root[data-theme="neon"] .choice {
-  border-radius: 0.6rem;
-}
-
-:root[data-theme="neon"] .choice > .choice-option {
-  border-radius: 0.45rem;
-}
-
-:root[data-theme="neon"] .side-tab {
-  border-radius: 0.6rem;
-}
-
-:root[data-theme="neon"] .side-tab[aria-pressed="true"] {
-  background: var(--accent);
-  color: var(--on-accent);
-}
-
-/* The strip of buttons, at street level: dark glass, and Clank's own lit
-   in the sign's pink. Said with little weight, so that what the button
-   shows while Clank listens, thinks or speaks still outranks it. */
-:where(:root[data-theme="neon"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
-  border-color: color-mix(in srgb, var(--sky) 45%, var(--line));
-  border-radius: 30%;
-  corner-shape: bevel;
+/* The strip of buttons: unlit, with Clank's own edged by the lamp. Said with
+   little weight, so that what his button shows while he listens, thinks or
+   speaks still outranks it. */
+:where(:root[data-theme="noir"]) :is(#talk, #type, #voice, #ears, #over, #bell, #groups) {
+  border-color: var(--line);
+  border-radius: 5px;
   background: var(--surface);
-  color: var(--text);
+  color: var(--muted);
 }
 
-:root[data-theme="neon"] #groups {
-  border-radius: 10px;
+:where(:root[data-theme="noir"]) #talk {
+  border-color: color-mix(in srgb, var(--lamp) 65%, var(--line));
+  color: var(--lamp);
 }
 
-:where(:root[data-theme="neon"]) #talk {
-  border-color: var(--sign);
-  background: color-mix(in srgb, var(--sign) 22%, var(--crust));
-  color: var(--on-scrim);
-}
-
-:root[data-theme="neon"] :is(#voice, #ears, #over)[aria-pressed="false"] {
-  color: var(--peach);
-}
-
-:root[data-theme="neon"] #dots button {
+:root[data-theme="noir"] #dots button {
   border-radius: 0;
 }
 
-:root[data-theme="neon"] :is(.group-card, .theme-card) {
-  border-radius: 4px 4px 24px;
-  corner-shape: round round bevel round;
+:root[data-theme="noir"] #dots button[aria-current="true"] {
+  height: 4px;
+}
+
+:root[data-theme="noir"] :is(.group-card, .theme-card) {
+  border-radius: 5px;
   box-shadow: none;
 }
 
-:root[data-theme="neon"] :is(.group-arrange, .group-tick-done, .group-remove, #restart) {
-  border-radius: 10px;
-  corner-shape: bevel;
+:root[data-theme="noir"] :is(.group-arrange, .group-tick-done, .group-remove, #restart) {
+  border-radius: 4px;
 }
 
-:root[data-theme="neon"] .group-card-item {
+:root[data-theme="noir"] .group-card-item {
   border-radius: 3px;
   background: var(--line);
 }
 
-:root[data-theme="neon"] #answer {
-  border-top: 2px solid var(--sign);
+:root[data-theme="noir"] #answer {
+  border-top: 1px solid var(--lamp);
   border-radius: 0;
 }

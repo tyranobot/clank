@@ -52,7 +52,7 @@ def main() -> None:
     )
     parser.add_argument(
         "--theme",
-        help="draw it in one of the looks (tonal, hardware, glance, pixel, neon, classic)",
+        help="draw it in one of the looks (tonal, hardware, glance, pixel, noir, classic)",
     )
     parser.add_argument("--out", type=Path)
     args = parser.parse_args()
