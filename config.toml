@@ -2040,3 +2040,5 @@ client_variables = ["category"]
 url = "https://opentdb.com/api.php?amount=20&type=multiple&category={category}"
 select = "results[].{question: question, answer: correct_answer, choices: incorrect_answers, level: difficulty}"
 refresh_seconds = 21600
+# It refuses a second request within five seconds of the last.
+gap_seconds = 6

@@ -102,6 +102,9 @@ def key_digest(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
 
+# The longest a source may be told to wait between two requests.
+MOST_GAP_SECONDS = 10
+
 # The numbers of a source that keeps history are noted this often at most.
 HISTORY_SECONDS = 60
 # A copy kept from the last run of the server is shown for no longer than this.
@@ -136,6 +139,8 @@ class SourceCache:
         self.refreshing: dict[str, asyncio.Task] = {}
         # slot -> a digest of the data last fetched, to tell when it changes
         self.fingerprints: dict[str, str] = {}
+        # source -> when it was last asked, for one with `gap_seconds`
+        self.asked: dict[str, float] = {}
         # source -> when its numbers were last put into the history store
         self.noted: dict[str, float] = {}
         # Called after a background refresh with the source's name, when the
@@ -246,7 +251,19 @@ class SourceCache:
             lifetime = min(lifetime, FAILURE_RETRY_SECONDS)
         return time.time() - entry.checked_at < lifetime
 
+    async def keep_gap(self, source: Source) -> None:
+        """Wait until a source may be asked again, where its service refuses
+        requests that come close together (`gap_seconds` in the config). Fetches
+        of one source take turns, so the next in line waits here."""
+        gap = source.options.get("gap_seconds")
+        if not isinstance(gap, int | float) or gap <= 0:
+            return
+        since = time.monotonic() - self.asked.get(source.name, -MOST_GAP_SECONDS)
+        await asyncio.sleep(max(0, min(gap, MOST_GAP_SECONDS) - since))
+        self.asked[source.name] = time.monotonic()
+
     async def fetch(self, source: Source, key: str, previous: Entry | None) -> Entry:
+        await self.keep_gap(source)
         now = time.time()
         provider = self.providers[source.type]
         try:

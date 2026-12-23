@@ -44,7 +44,7 @@ A subject the project already has widgets for (sports, weather, satellites, eart
 
 Everything is a setting in the layout, and everything they take is on this page: there is no need to read `client/widgets/show.js`.
 
-**Where the things come from.** Either a source, `"source": "launches"`, with `"rows": "results"` for the way to the list in its data (dots between steps; leave it out if the data is the list) and `"values": {...}` if the source takes any. Or written out: `"items": [{ "name": "Jupiter", "text": "...", "size": 139820 }, ...]`, where the names `name`, `text`, `icon`, `tag`, `colour`, `picture`, `link`, `article`, `figure` and `more` are understood without being mapped.
+**Where the things come from.** Either a source, `"source": "launches"`, with `"rows": "results"` for the way to the list in its data (dots between steps; leave it out if the data is the list; add `"single": true` if what is there is one thing and not a list, such as a picture of the day) and `"values": {...}` if the source takes any. Or written out: `"items": [{ "name": "Jupiter", "text": "...", "size": 139820 }, ...]`, where the names `name`, `text`, `icon`, `tag`, `colour`, `picture`, `link`, `article`, `figure` and `more` are understood without being mapped.
 
 **Which field goes where.** Any text setting may hold fields in braces: `"name": "{mission.name}"`, `"text": "{pad.location} · {net|datetime}"`. A path may go into lists by number (`{images.0.url}`). If every field in a setting is missing, the line is left out. After a `|` comes how to write it, one after another if need be:
 

@@ -135,7 +135,9 @@
     if (Array.isArray(settings.items) && settings.items.length) return settings.items.map((item) => (typeof item === "string" ? { text: item } : item));
     if (!settings.source) throw new Error("Choose a source in this widget's settings");
     const data = await load(settings.source, settings.values);
-    const found = follow(data, settings.rows ?? "");
+    const at = follow(data, settings.rows ?? "");
+    // One thing alone, such as a picture of the day, is a list of one.
+    const found = settings.single && at && typeof at === "object" && !Array.isArray(at) ? [at] : at;
     let things = Array.isArray(found) ? found : found && typeof found === "object" ? Object.entries(found).map(([key, value]) => (value && typeof value === "object" && !Array.isArray(value) ? { key, ...value } : { key, value })) : null;
     if (!things) throw new Error(`There is no list at "${settings.rows ?? ""}" in ${settings.source}`);
     things = things.filter((thing) => thing !== null && thing !== undefined).map((thing) => (typeof thing === "object" ? thing : { value: thing }));
@@ -236,28 +238,30 @@
   // and buttons: `link` to read it in full, `ask` to hand Clank a request.
 
   function thingPage(context, thing, title) {
-    const { settings, load, detail, open, ask } = context;
-    detail(title || "More", async (content) => {
-      const article = await articleOf(articleName(settings, thing), load);
-      const url = words(settings.largePicture, thing) || words(settings.picture, thing) || article?.picture;
-      const page = element("div", "show-page");
-      if (url) page.append(photo(url, { width: 1100, className: "show-page-picture", icon: words(settings.icon, thing) || "image" }));
-      const side = element("div", "show-page-words");
-      const pairs = (settings.facts ?? []).map(([label, template]) => [label, words(template, thing)]);
-      if (pairs.some(([, value]) => value)) side.append(facts(pairs));
-      for (const text of [words(settings.more ?? settings.text, thing), article?.text]) {
-        if (text) side.append(element("p", "show-page-text", text));
-      }
-      const buttons = element("div", "show-page-buttons");
-      const link = words(settings.link, thing);
-      if (/^https?:\/\//.test(link)) buttons.append(actionButton(settings.linkLabel ?? "Read more", () => open(link), "button primary"));
-      if (article?.link) buttons.append(actionButton("Wikipedia", () => open(article.link)));
-      const request = words(settings.ask, thing) || `Tell me something interesting about ${title}`;
-      buttons.append(actionButton(settings.askLabel ?? "Ask Clank", () => ask(request)));
-      side.append(buttons);
-      page.append(side);
-      content.replaceChildren(page);
-    });
+    context.detail(title || "More", (content) => fillPage(context, content, thing, title));
+  }
+
+  async function fillPage(context, content, thing, title) {
+    const { settings, load, open, ask } = context;
+    const article = await articleOf(articleName(settings, thing), load);
+    const url = words(settings.largePicture, thing) || words(settings.picture, thing) || article?.picture;
+    const page = element("div", "show-page");
+    if (url) page.append(photo(url, { width: 1100, className: "show-page-picture", icon: words(settings.icon, thing) || "image" }));
+    const side = element("div", "show-page-words");
+    const pairs = (settings.facts ?? []).map(([label, template]) => [label, words(template, thing)]);
+    if (pairs.some(([, value]) => value)) side.append(facts(pairs));
+    for (const text of [words(settings.more ?? settings.text, thing), article?.text]) {
+      if (text) side.append(element("p", "show-page-text", text));
+    }
+    const buttons = element("div", "show-page-buttons");
+    const link = words(settings.link, thing);
+    if (/^https?:\/\//.test(link)) buttons.append(actionButton(settings.linkLabel ?? "Read more", () => open(link), "button primary"));
+    if (article?.link) buttons.append(actionButton("Wikipedia", () => open(article.link)));
+    const request = words(settings.ask, thing) || `Tell me something interesting about ${title}`;
+    buttons.append(actionButton(settings.askLabel ?? "Ask Clank", () => ask(request)));
+    side.append(buttons);
+    page.append(side);
+    content.replaceChildren(page);
   }
 
   const titleOf = (settings, thing) => words(settings.name ?? "{name}", thing) || words("{title}", thing) || words("{text}", thing) || words("{key}", thing);
@@ -689,6 +693,7 @@
         if (!things.length) return body.replaceChildren(message(settings.empty ?? "No pictures right now"));
         pictures = await withPictures(settings, things, load);
         // One picture needs no wall of cards: it opens on its own page.
+        if (maximized && things.length === 1) return fillPage(context, body, things[0], titleOf(settings, things[0]));
         if (maximized) {
           return body.replaceChildren(
             cards(things.map((thing, index) => ({ ...dress(thing, index), title: titleOf(settings, thing), text: words(settings.text, thing), picture: pictures.get(thing), onTap: () => thingPage(context, thing, titleOf(settings, thing)) })))
