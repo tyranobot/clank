@@ -17,6 +17,7 @@ outside that folder are refused because nothing is there to approve them.
 import asyncio
 import base64
 import contextlib
+import copy
 import io
 import json
 import os
@@ -37,6 +38,7 @@ import numpy
 from desk_display import reflexes
 from desk_display.brain import Asked, Brain, BrainError, Thinker, is_own, new_session
 from desk_display.dashboards import is_valid_name
+from desk_display.memory import shown
 from desk_display.speech import create_speaker
 
 CONVERT_TIMEOUT_SECONDS = 30
@@ -75,6 +77,7 @@ LOOKING = {
     "mcp__workshop__read_source": "One moment.",
     "mcp__workshop__read_history": "One moment.",
     "mcp__workshop__brief": "One moment.",
+    "mcp__workshop__weather": "Let me check the forecast.",
     "mcp__workshop__mcp_call_tool": "Let me look that up.",
 }
 
@@ -92,6 +95,8 @@ ACTIVITIES = {
     "mcp__workshop__list_sources": "Checking the data sources",
     "mcp__workshop__read_source": "Reading the live data",
     "mcp__workshop__read_history": "Looking back through the history",
+    "mcp__workshop__brief": "Gathering the day",
+    "mcp__workshop__weather": "Checking the forecast",
     "mcp__workshop__reload_sources": "Loading the new source",
     "mcp__workshop__check_dashboard": "Checking the layout",
     "mcp__workshop__preview": "Drawing a preview",
@@ -121,6 +126,10 @@ ACTIVITIES = {
     "mcp__drive__rewrite_doc": "Rewriting a document",
     "mcp__drive__write_cells": "Changing a spreadsheet",
     "mcp__drive__add_rows": "Adding to a spreadsheet",
+    "mcp__memory__remember": "Making a note of it",
+    "mcp__memory__recall": "Thinking back",
+    "mcp__memory__change": "Making a note of it",
+    "mcp__memory__forget": "Forgetting it",
     "mcp__alarms__set_alarm": "Setting an alarm",
     "mcp__alarms__set_timer": "Starting a timer",
     "mcp__alarms__list_alarms": "Checking your alarms",
@@ -254,11 +263,15 @@ WOKEN_NOTE = (
 # same request is then given to the full model, in the same conversation. It
 # is never shown or said.
 HAND_OVER = "(hand over)"
+# And what it replies, asked something while the full model is at a long piece
+# of work, when what was said is about that work: to do it otherwise, or not.
+NEW_PLAN = "(change of plan)"
+STOP_WORK = "(stop the work)"
 QUICK_NOTE = (
     " You are answering as the quick version of yourself, so that people are not kept"
     " waiting: you can answer, look things up and use the tools you have. You cannot edit"
     " or write any file, so you cannot build or change a dashboard, a widget, a source or"
-    " an alert, undo a change, or keep a note; nor can you look at or press inside an app"
+    " an alert, or undo a change; nor can you look at or press inside an app"
     " on the tablet. If the request needs any of that, or working something out over many"
     " steps, or a tool you find you may not use, do not attempt it and do not explain:"
     f" reply with exactly {HAND_OVER} and nothing else, and the fuller version of you takes"
@@ -517,6 +530,22 @@ PHONE_NOTE = (
 )
 
 
+# Said to the quick model when it answers while the full one is at work.
+BESIDE_NOTE = (
+    " You are in the middle of a longer piece of work for them, and it goes on by itself"
+    ' while you answer this. They asked: "{asked}". It began {ago} ago, and just now you'
+    " were at this step: {doing}. If they ask how it is going, tell them from this in a"
+    " sentence, as something you yourself are doing. Otherwise answer what they ask and say"
+    " nothing of the work. If what they say now changes that piece of work (a correction, an"
+    f" addition to it, another way to do it), reply with exactly {NEW_PLAN} and nothing else."
+    f" If they want it stopped or given up, reply with exactly {STOP_WORK} and nothing else."
+    f" If they ask for something else that you cannot do here, reply with exactly {HAND_OVER}:"
+    " it is then done as soon as this work is finished."
+)
+# What he says to a request that waits for the work in hand.
+LATER = "I'll do that as soon as I've finished this."
+
+
 class VoiceAssistant:
     def __init__(
         self, settings: VoiceSettings, client: httpx.AsyncClient, state_path: Path
@@ -553,6 +582,11 @@ class VoiceAssistant:
         self.may_see: Callable[[str], bool] = lambda name: True
         # Also set by the server: the names of the sources it has loaded.
         self.source_names: Callable[[], list[str]] = list
+        # And what he has in mind when a conversation begins: the weather and
+        # the calendar for the next days, in words, so that the questions
+        # asked most are answered with nothing looked up.
+        self.at_hand: Callable[[], Awaitable[str]] | None = None
+        self.known = ""
         # Also set by the server: what does a plain request at once
         # (reflexes.py). It is given the request, the dashboard in view and
         # the device, and answers with the reply, or None to leave it to
@@ -565,6 +599,17 @@ class VoiceAssistant:
         # The request Claude is at work on, from the moment it is his until
         # his reply is kept: what to remember if he is cut off before then.
         self.in_hand: dict | None = None
+        # The full model's work, while it is at it: {asked, began, doing,
+        # client, task}. Until it is done, what else is asked is answered by
+        # `side`, a second self with a conversation of its own; `beside` is
+        # what that one is told of the work.
+        self.work: dict | None = None
+        self.side: VoiceAssistant | None = None
+        self.beside = ""
+        # One sentence is made into speech at a time.
+        self.mouth = asyncio.Lock()
+        # How many of `asides` he was told of with the request in hand.
+        self.told = 0
         # A Claude Code started before its request was known, and what it was
         # started with: it serves only a request that would start it so.
         self.warm: asyncio.subprocess.Process | None = None
@@ -689,7 +734,7 @@ class VoiceAssistant:
             notes = self.settings.notes_path.read_text(encoding="utf-8").strip()
         except OSError:
             return ""
-        return notes[: self.settings.notes_max_chars]
+        return shown(notes, self.settings.notes_max_chars)
 
     async def transcribe(self, wav: bytes) -> str:
         settings = self.settings
@@ -711,7 +756,42 @@ class VoiceAssistant:
         """Whether the next request goes to the quick model first. Not once
         the conversation has been handed over, and not while Claude is let in
         to what is locked: that is for the model trusted with it."""
+        if self.beside:
+            return True
         return bool(self.settings.quick_model) and not self.full and not self.let_in
+
+    def at_work_for(self, client: str) -> bool:
+        """Whether a long piece of work is under way that this display asked
+        for, and other things can be asked meanwhile."""
+        return self.other_self() is not None and self.work["client"] == client
+
+    def other_self(self) -> "VoiceAssistant | None":
+        """The self that answers while this one is at a long piece of work, or
+        None when there is no such work, or nobody to do it: no quick model,
+        or he has been let in to what is locked, which only the full model is
+        trusted with."""
+        if self.work is None or not self.settings.quick_model or self.let_in:
+            return None
+        if self.side is None:
+            side = copy.copy(self)
+            side.lock, side.warming = asyncio.Lock(), asyncio.Lock()
+            side.session_id = side.in_hand = side.warm = side.cooling = side.work = None
+            side.warm_command, side.asides, side.full = [], [], False
+            side.exchanges, side.last_turn_at = list(self.exchanges), time.time()
+            side.save_state = lambda: None
+            self.side = side
+        minutes = round((time.time() - self.work["began"]) / 60)
+        self.side.beside = BESIDE_NOTE.format(
+            asked=self.work["asked"][:600].replace('"', "'"),
+            ago="less than a minute" if minutes < 1 else f"about {minutes} min",
+            doing=self.work["doing"],
+        )
+        return self.side
+
+    def stop_work(self) -> None:
+        """Stop the long piece of work, whoever asked for it."""
+        if self.work is not None:
+            self.work["task"].cancel()
 
     def mcp_servers(self, quick: bool = False) -> dict:
         """How Claude Code should start each extra tool module."""
@@ -769,11 +849,12 @@ class VoiceAssistant:
         elif self.was_on_phone:
             context += LEFT_PHONE_NOTE
         context += self.kept_out()[1]
+        self.told = len(self.asides)
         if self.asides and self.session_id is not None:
             done = "; ".join(f'"{asked}" (answered: "{said}")' for asked, said in self.asides)
             context += (
-                " Since your last reply these plain requests were done at once by the"
-                f" display server, without you: {done}."
+                " Since your last reply these were asked and answered without you, by the"
+                f" display server or by the quick version of yourself: {done}."
             )
         context += note
         # And with the names of what is live here, so that he goes straight to
@@ -785,11 +866,13 @@ class VoiceAssistant:
                 " workshop's read_source; where one covers what is asked, use it and not the"
                 f" web, which is much slower: {', '.join(names)}."
             )
+        if self.known and self.session_id is None:
+            context += f" What you know without looking, as of now. {self.known}"
         # A new conversation starts with the notes kept from earlier ones.
         notes = self.read_notes() if self.session_id is None else ""
         if notes:
             name = self.settings.notes_path.name
-            context += f" Your notes from earlier conversations ({name}):\n{notes}\n"
+            context += f" What you remember from earlier conversations ({name}):\n{notes}\n"
         return f"[{context}]\n\n{text}"
 
     async def ask(
@@ -814,6 +897,10 @@ class VoiceAssistant:
             # The conversation so far was with the other kind of brain, which
             # keeps its own record of it: this one is told what was said.
             self.session_id = None
+        self.known = ""
+        if self.session_id is None and self.at_hand is not None:
+            with contextlib.suppress(Exception):
+                self.known = await self.at_hand()
         if self.session_id is None:
             # Or it was cut short by an error. Empty where there was none.
             note += self.said_so_far()
@@ -976,8 +1063,13 @@ class VoiceAssistant:
         that it is there by the time they finish. Starting it and his tools
         takes over a second, which every request used to wait through. One
         that no request comes for is ended after a while."""
-        if self.lock.locked() or self.settings.brain_thinker or not self.settings.enabled:
+        if self.lock.locked() and (side := self.other_self()):
+            await side.warm_up(device)
+            return
+        if self.lock.locked() or not self.settings.enabled:
             # At work: the conversation it would take up is not finished.
+            return
+        if self.settings.brain_thinker:
             return
         self.freshen()
         quick = self.quick_now()
@@ -1068,7 +1160,8 @@ class VoiceAssistant:
         spoken = plain_words(sentence).removeprefix("- ").strip()
         if not spoken:
             return None
-        audio = await asyncio.to_thread(self.speaker.speak, spoken)
+        async with self.mouth:
+            audio = await asyncio.to_thread(self.speaker.speak, spoken)
         return {
             "type": "audio",
             "format": "wav",
@@ -1118,6 +1211,115 @@ class VoiceAssistant:
         interrupted: bool = False,
         device: dict | None = None,
         words: str | None = None,
+        later: bool = False,
+    ) -> AsyncIterator[dict]:
+        """The events of one exchange, as `exchange` gives them. While he is at
+        a long piece of work the request is answered beside it, by the quick
+        model, and the work goes on. One that is about the work stops it, and
+        he takes it up again with what was said ("instead" goes first, for the
+        display to let go of what was under way). One that needs the full
+        model waits its turn: with `later` (a display that can hold on to it,
+        and whose own work this is) it is given back as a "later" event, to be
+        asked again when the work is done; otherwise it waits here."""
+        side = self.other_self() if self.lock.locked() else None
+        shown = False
+        if side is not None:
+            began = time.time()
+            told = None
+            exchange = side.exchange(
+                recording, dashboard, must_hear, typed, quiet, named, doubt, False, device, words
+            )
+            async with contextlib.aclosing(exchange):
+                async for event in exchange:
+                    if event["type"] == "beside":
+                        told = event
+                        break
+                    if event["type"] == "done":
+                        self.take_aside(side, began)
+                    yield event
+            if told is None:
+                return
+            heard, what = told["heard"], told["what"]
+            silent = typed is not None or quiet
+            if what == STOP_WORK:
+                yield {"type": "instead"}
+                self.stop_work()
+                async for event in self.say(heard, "Stopped.", silent):
+                    yield event
+                return
+            if what == HAND_OVER and later and self.at_work_for((device or {}).get("client", "")):
+                yield {"type": "later", "text": heard, "aloud": typed is None}
+                async for event in self.say(heard, LATER, silent, keep=False):
+                    yield event
+                return
+            if what == NEW_PLAN and self.work is not None:
+                yield {"type": "instead"}
+                self.stop_work()
+                interrupted = True
+            elif what == HAND_OVER:
+                yield {"type": "activity", "text": "Finishing something else first", "step": 1}
+            # It is his now, and there is no more doubt that it was meant for
+            # him, unless the words were never judged (the passphrase).
+            shown = what != "words"
+            must_hear, named, doubt = None, None, ""
+            typed, words = (heard, None) if typed is not None else (None, heard)
+        exchange = self.exchange(
+            recording, dashboard, must_hear, typed, quiet, named, doubt, interrupted, device,
+            words, shown,
+        )  # fmt: skip
+        async with contextlib.aclosing(exchange):
+            async for event in exchange:
+                yield event
+
+    async def say(
+        self, heard: str, said: str, silent: bool, keep: bool = True
+    ) -> AsyncIterator[dict]:
+        """A reply of the server's own to a request already shown."""
+        yield {"type": "text", "delta": said}
+        event = None if silent else await self.speech_event(said)
+        if event:
+            yield event
+        if keep:
+            self.keep_exchange(heard, said, silent)
+            self.asides = [*self.asides, (heard[:200], said)][-MAX_ASIDES:]
+        yield {"type": "done", "steps": 0, "model": "none"}
+
+    def keep_exchange(self, heard: str, reply: str, typed: bool) -> None:
+        self.last_turn_at = time.time()
+        self.exchanges.append(
+            {
+                "heard": heard[:MAX_EXCHANGE_CHARS],
+                "reply": reply.strip()[:MAX_EXCHANGE_CHARS],
+                "at": self.last_turn_at,
+                "typed": typed,
+            }
+        )
+        del self.exchanges[:-MAX_EXCHANGES]
+        with contextlib.suppress(OSError):
+            self.save_state()
+
+    def take_aside(self, side: "VoiceAssistant", began: float) -> None:
+        """What was asked and answered beside the work belongs to the one
+        conversation, and he is told of it when he is next asked something."""
+        last = side.exchanges[-1] if side.exchanges else None
+        if last is None or last["at"] < began:
+            return
+        self.keep_exchange(last["heard"], last["reply"], last["typed"])
+        self.asides = [*self.asides, (last["heard"][:200], last["reply"][:300])][-MAX_ASIDES:]
+
+    async def exchange(
+        self,
+        recording: bytes,
+        dashboard: str | None = None,
+        must_hear: re.Pattern | None = None,
+        typed: str | None = None,
+        quiet: bool = False,
+        named: re.Pattern | None = None,
+        doubt: str = "",
+        interrupted: bool = False,
+        device: dict | None = None,
+        words: str | None = None,
+        shown: bool = False,
     ) -> AsyncIterator[dict]:
         """Events for one exchange: transcript, text deltas, audio per sentence, done.
 
@@ -1138,7 +1340,11 @@ class VoiceAssistant:
         name) are given the milder WOKEN_NOTE in place of `doubt`. With
         `interrupted`, the wake phrase stopped work he was doing: he is told,
         and words that only say to stop end the turn the same quiet way. With
-        `words`, the recording has already been written down, as those.
+        `words`, the recording has already been written down, as those, and
+        with `shown` the display has them already.
+
+        In the self that answers beside a long piece of work, a request that
+        is not for it ends with a "beside" event, for `turn` to act on.
         """
         async with self.lock:
             self.was_on_phone = self.device.get("shell") == "phone"
@@ -1171,6 +1377,13 @@ class VoiceAssistant:
                 is_named = named is not None and bool(named.search(heard))
                 overheard = unsure and not is_named
                 self.freshen()
+                if self.beside and only_stop(heard):
+                    yield {"type": "beside", "what": STOP_WORK, "heard": heard}
+                    return
+                if self.beside and self.passphrase and self.passphrase.search(heard):
+                    # Only the full model may be let in, once it is free.
+                    yield {"type": "beside", "what": "words", "heard": heard}
+                    return
                 if self.passphrase is not None and self.passphrase.search(heard):
                     # The passphrase lets Claude in for this conversation. It
                     # is taken out of the words here, so that it is not shown
@@ -1230,7 +1443,9 @@ class VoiceAssistant:
                     held.append(event)
                     return []
 
-                if is_named:
+                if shown:
+                    pass
+                elif is_named:
                     # Words that begin with his name are shown at once: that
                     # they were not for him after all is too rare to make
                     # everybody wait to see what he heard.
@@ -1245,8 +1460,22 @@ class VoiceAssistant:
                 self.in_hand = {"heard": heard, "typed": typed is not None}
                 note = (WOKEN_NOTE if is_named else doubt) if unsure else ""
                 note += INTERRUPTED_NOTE if interrupted else ""
+                note += self.beside
+                signals = (HAND_OVER, NEW_PLAN, STOP_WORK) if self.beside else (HAND_OVER,)
                 while True:
                     quick = self.quick_now()
+                    if not quick:
+                        self.side = None
+                        self.work = {
+                            "asked": heard,
+                            "began": time.time(),
+                            "doing": "thinking it through",
+                            "client": self.device.get("client", ""),
+                            "task": asyncio.current_task(),
+                        }
+                        if self.other_self() is not None:
+                            # From here other things may be asked meanwhile.
+                            yield {"type": "job"}
                     extra = QUICK_NOTE if quick else FULL_NOTE if self.settings.quick_model else ""
                     # Text not yet passed on: the quick model's, while it may
                     # still turn out to be HAND_OVER.
@@ -1272,13 +1501,17 @@ class VoiceAssistant:
                             held = []
                         if kind == "activity":
                             steps += 1
+                            if self.work is not None:
+                                self.work["doing"] = delta
                             yield {"type": "activity", "text": delta, "step": steps}
                             if steps == 1 and self.looking and not (silent or said):
                                 event = await self.speech_event(self.looking)
                                 if event:
                                     yield event
                             continue
-                        if quick and (HAND_OVER.startswith(said) or said.startswith(HAND_OVER)):
+                        if quick and any(
+                            one.startswith(said) or said.startswith(one) for one in signals
+                        ):
                             unsent += delta
                             continue
                         delta, unsent = unsent + delta, ""
@@ -1295,8 +1528,13 @@ class VoiceAssistant:
                             event = await self.speech_event(sentence)
                             if event:
                                 yield event
-                    if not (quick and HAND_OVER in reply.lower()):
+                    signal = next((one for one in signals if quick and one in reply.lower()), "")
+                    if not signal:
                         break
+                    if self.beside:
+                        self.in_hand = None
+                        yield {"type": "beside", "what": signal, "heard": heard}
+                        return
                     # More than the quick model may do: the same request goes
                     # to the full one, which keeps the conversation from here.
                     self.full = True
@@ -1318,7 +1556,8 @@ class VoiceAssistant:
                     yield event
                 self.last_turn_at = time.time()
                 # He has now been told of whatever was done without him.
-                self.asides = []
+                self.asides = self.asides[self.told :]
+                self.work = None
                 self.exchanges.append(
                     {
                         "heard": heard[:MAX_EXCHANGE_CHARS],
@@ -1342,6 +1581,10 @@ class VoiceAssistant:
                             yield event
                 yield {"type": "error", "message": str(error)}
             finally:
+                if not self.beside:
+                    if self.side is not None:
+                        self.side.cool()
+                    self.work = self.side = None
                 self.keep_cut_off()
 
     def keep_cut_off(self) -> None:

@@ -573,6 +573,89 @@ body {
   color: var(--accent);
 }
 
+/* What he remembers: lines to read, one of them open for changing. */
+#group-sheet.recalling {
+  display: block;
+}
+
+.memory-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 16px;
+}
+
+.memory-line {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: 13px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font: 400 16px/1.45 var(--font);
+  text-align: left;
+  overflow-wrap: anywhere;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* A long one shows its beginning; opened, it is shown whole. */
+.memory-words {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  line-clamp: 3;
+}
+
+.memory-line.open {
+  border-color: var(--accent);
+  cursor: default;
+}
+
+.memory-add,
+.memory-doing {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.memory-add {
+  margin-bottom: 8px;
+}
+
+.memory-field {
+  box-sizing: border-box;
+  flex: 1 1 260px;
+  min-width: 0;
+  padding: 11px 18px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  font: 400 16px/1.45 var(--font);
+}
+
+textarea.memory-field {
+  display: block;
+  width: 100%;
+  max-height: 50vh;
+  margin-bottom: 12px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  resize: none;
+  outline: none;
+}
+
+.memory-forget {
+  margin-left: auto;
+  color: var(--red);
+}
+
 .theme-card {
   box-sizing: border-box;
   display: flex;

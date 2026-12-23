@@ -28,7 +28,7 @@ from jmespath.exceptions import JMESPathError
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
-from desk_display import mcp_client, savepoints
+from desk_display import forecast, mcp_client, savepoints
 from desk_display.alerts import source_names
 from desk_display.brief import gather as gather_brief
 from desk_display.config import Settings, load_settings
@@ -535,12 +535,53 @@ def create_server(workshop: Workshop) -> MCPServer:
 
     @server.tool()
     def brief() -> dict:
-        """The day in brief, in one call: the weather now and for the rest of
-        today, what is on the calendar today and tomorrow, when to leave for
-        what has a place, the drive to work on a working morning, and the
-        important email waiting. For "good morning", "what's my day like",
-        "brief me". Whatever is not set up is left out."""
-        return gather_brief(lambda name: workshop.ask_server("GET", f"/api/data/{name}")["data"])
+        """The day in brief, in one call: the weather now, for the rest of
+        today and tomorrow, what is on the calendar today and tomorrow, when
+        to leave for what has a place, the drive to work on a working morning,
+        the alarms set, and the important email waiting. For "good morning",
+        "good night", "what's my day like", "brief me". Whatever is not set up
+        is left out."""
+        return gather_brief(
+            lambda name: workshop.ask_server("GET", f"/api/data/{name}")["data"],
+            alarms=workshop.ask_server("GET", "/api/alarms").get("alarms"),
+        )
+
+    @server.tool()
+    def weather(when: str = "today", place: str = "") -> dict:
+        """The weather, for any day and any place, already put in words: how
+        warm in each part of the day, the sky, and when rain or snow comes and
+        goes. `when` is a day and, if they asked, a part of it: "today",
+        "tonight", "tomorrow morning", "Thursday", "weekend", "week",
+        "2026-12-25". `place` is empty for home, or a town as people say it
+        ("Savannah, Georgia", "Tokyo"). Past sixteen days ahead it says what
+        that week is usually like instead. Use this for every question about
+        the weather, never a web search."""
+        chosen = workshop.settings.variables
+        units = {
+            name: str(chosen.get(name, usual))
+            for name, usual in (
+                ("temperature_unit", "fahrenheit"),
+                ("wind_speed_unit", "mph"),
+                ("precipitation_unit", "inch"),
+            )
+        }
+
+        def read(url: str) -> dict:
+            response, body = workshop.fetch_public(url, {})
+            if response.status_code >= 400:
+                raise WorkshopError("The weather service did not answer.")
+            return json.loads(body)
+
+        try:
+            return forecast.answer(
+                when,
+                place,
+                lambda: workshop.ask_server("GET", "/api/data/weather")["data"],
+                units,
+                read,
+            )
+        except (forecast.ForecastError, ValueError) as error:
+            raise WorkshopError(str(error)) from None
 
     @server.tool()
     def read_history(source: str, field: str, days: float = 1, per: str = "hour") -> dict:

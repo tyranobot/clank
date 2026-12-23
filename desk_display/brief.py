@@ -1,4 +1,5 @@
-"""The day in brief: what Clank is handed when someone says good morning.
+"""The day in brief: what Clank is handed when someone says good morning, or
+good night.
 
 One call gathers the weather, what is on the calendar, when to leave for it,
 the drive to work, and the email waiting, each boiled down to the few facts
@@ -6,24 +7,17 @@ worth saying, so that he need not read five sources one after another. A
 source that is not set up, or cannot be read just now, is simply left out.
 """
 
+import contextlib
 from collections.abc import Callable
 from datetime import datetime, timedelta
+
+from desk_display.forecast import Forecast, ForecastError
 
 # The sources read, by the names config.toml gives them.
 SOURCES = ("weather", "calendar", "holidays", "leave_by", "commute_to_work", "mail")
 MAX_EVENTS = 6
 MAX_MAIL = 3
 MAX_TEXT = 120
-# The weather codes Open-Meteo gives (the WMO's), in words.
-SKIES = {
-    0: "clear", 1: "mostly clear", 2: "partly cloudy", 3: "overcast", 45: "fog", 48: "freezing fog",
-    51: "light drizzle", 53: "drizzle", 55: "heavy drizzle", 56: "freezing drizzle",
-    57: "freezing drizzle", 61: "light rain", 63: "rain", 65: "heavy rain", 66: "freezing rain",
-    67: "freezing rain", 71: "light snow", 73: "snow", 75: "heavy snow", 77: "snow grains",
-    80: "light showers", 81: "showers", 82: "heavy showers", 85: "snow showers",
-    86: "heavy snow showers", 95: "thunderstorms", 96: "thunderstorms with hail",
-    99: "thunderstorms with hail",
-}  # fmt: skip
 
 
 def clock(moment: datetime) -> str:
@@ -31,39 +25,15 @@ def clock(moment: datetime) -> str:
 
 
 def weather(data: dict, now: datetime) -> dict | None:
-    """Now, and the rest of today: high, low, and the likeliest rain or snow."""
-    current = data.get("current") or {}
-    if "temperature_2m" not in current:
+    """Now, what is left of today, and tomorrow."""
+    forecast = Forecast(data)
+    right_now = forecast.right_now()
+    if not right_now or not forecast.hours:
         return None
-    units = (data.get("current_units") or {}).get("temperature_2m", "")
-    told = {
-        "now": f"{round(current['temperature_2m'])}{units}",
-        "feels_like": f"{round(current.get('apparent_temperature', current['temperature_2m']))}{units}",
-        "sky": SKIES.get(current.get("weather_code"), ""),
-    }
-    hourly = data.get("hourly") or {}
-    today = now.strftime("%Y-%m-%d")
-    hours = [
-        index
-        for index, time in enumerate(hourly.get("time") or [])
-        if str(time).startswith(today) and str(time)[11:13] >= now.strftime("%H")
-    ]
-    temperatures = [hourly["temperature_2m"][i] for i in hours if "temperature_2m" in hourly]
-    if temperatures:
-        told["high_rest_of_today"] = f"{round(max(temperatures))}{units}"
-        told["low_rest_of_today"] = f"{round(min(temperatures))}{units}"
-    chances = (
-        [(hourly["precipitation_probability"][i] or 0, i) for i in hours]
-        if ("precipitation_probability" in hourly)
-        else []
-    )
-    if chances and max(chances)[0] >= 30:
-        chance, index = max(chances)
-        code = (hourly.get("weather_code") or [None] * (index + 1))[index]
-        told["wet"] = (
-            f"{round(chance)}% chance of {SKIES.get(code, 'rain')} around "
-            f"{clock(datetime.fromisoformat(hourly['time'][index]))}"
-        )
+    told = {"now": right_now}
+    for word, day in (("rest_of_today", now), ("tomorrow", now + timedelta(days=1))):
+        with contextlib.suppress(ForecastError):
+            told[word] = forecast.line(day.date())
     return told
 
 
@@ -115,8 +85,11 @@ def mail(data: dict) -> dict | None:
     }
 
 
-def gather(read: Callable[[str], object], now: datetime | None = None) -> dict:
-    """The brief. `read` gives a source's data by name, or raises."""
+def gather(
+    read: Callable[[str], object], now: datetime | None = None, alarms: list[dict] | None = None
+) -> dict:
+    """The brief. `read` gives a source's data by name, or raises; `alarms`
+    are the ones set, as the alarm clock describes them."""
     now = now or datetime.now()
     held = {}
     for name in SOURCES:
@@ -143,6 +116,36 @@ def gather(read: Callable[[str], object], now: datetime | None = None) -> dict:
     # The drive to work is news on a working morning and not otherwise.
     if now.weekday() < 5 and now.hour < 11 and (found := drive(held.get("commute_to_work", {}))):
         told["drive_to_work"] = found
+    if alarms is not None:
+        told["alarms_set"] = [
+            {key: one.get(key) for key in ("when", "label", "repeat") if one.get(key)}
+            for one in alarms
+            if one.get("kind") == "alarm"
+        ][:MAX_EVENTS]
     if "mail" in held and (found := mail(held["mail"])):
         told["mail"] = found
     return told
+
+
+def weather_at_hand(data: dict) -> str:
+    """The weather for the next days in a few lines, for the start of a
+    conversation."""
+    told = Forecast(data).at_a_glance()
+    return f"The weather at home: {told}" if told else ""
+
+
+def calendar_at_hand(data: dict, now: datetime | None = None) -> str:
+    """What is on today and tomorrow, for the start of a conversation."""
+    now = now or datetime.now()
+    told = []
+    for word, day in (("today", now), ("tomorrow", now + timedelta(days=1))):
+        events = [
+            f"{event['title']} ({event['at']}{', ' + event['place'] if 'place' in event else ''})"
+            for event in events_on(data, day)
+        ]
+        told.append(f"{word} ({day:%A}): {'; '.join(events) if events else 'nothing'}")
+    return (
+        "The calendar, "
+        + ". ".join(told)
+        + ". (For other days, or if something was just added, look with the calendar tools.)"
+    )

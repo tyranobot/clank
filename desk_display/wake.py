@@ -186,6 +186,11 @@ def to_wav(samples: numpy.ndarray) -> bytes:
     return buffer.getvalue()
 
 
+# How long after the phrase the sound is read for a word or two said on its
+# heels, "stop" above all, instead of waiting out the whole time for a request.
+GLANCE_SECONDS = 1.6
+
+
 class Ear:
     """One display's microphone. Feed it sound; it says what happened."""
 
@@ -240,6 +245,8 @@ class Ear:
         # there has been since a request seemed to end (see `linger`).
         self.pause_told = False
         self.resumed_samples = 0
+        # Whether it has been said that nothing has followed the phrase yet.
+        self.glanced = False
 
     @property
     def wake_strong(self) -> bool:
@@ -288,6 +295,7 @@ class Ear:
         self.state = "capturing"
         # Whether this request began with the wake phrase (and so includes it).
         self.woken = with_lead_in
+        self.glanced = False
         self.level_known = with_lead_in
         self.followed = False
         self.follow_left = 0
@@ -327,7 +335,9 @@ class Ear:
         Returns "wake" when the wake phrase is heard, "request" when a request
         has ended and `recording()` holds it, "nothing" when the wait for a
         request ran out, "pause" when the speaker has paused in a request
-        that may or may not be over, "more" when they have gone on with one
+        that may or may not be over, "glance" when nothing it counts as speech
+        has followed the phrase for a moment (though a word or two on its
+        heels may have, too short to count), "more" when they have gone on with one
         that had seemed to be (see `linger`), and None otherwise.
         """
         if self.state == "deaf" or len(sound) < 2:
@@ -487,6 +497,9 @@ class Ear:
             return "request"
         if since_wake >= self.settings.max_request_seconds:
             return "nothing"
+        if self.woken and not spoke and not self.glanced and since_wake >= GLANCE_SECONDS:
+            self.glanced = True
+            return "glance"
         if not spoke and since_wake >= self.settings.no_speech_seconds:
             return "nothing"
         if spoke and not self.pause_told and self.far_samples >= PAUSE_SECONDS * SAMPLE_RATE:

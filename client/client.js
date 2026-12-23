@@ -730,7 +730,125 @@ function drawArranging() {
   groupSheet.replaceChildren(bar, head, rows);
 }
 
+// ---- What Clank remembers ----
+//
+// His memory is a list of lines he is shown as each conversation begins. Here
+// a person can read it, put a line right, add one or have one forgotten.
+let recalling = false;
+let remembered = null;
+// The line open for changing, and whether its Forget has been tapped once.
+let recallOpen = null;
+
+function setRecalling(on) {
+  recalling = on;
+  recallOpen = null;
+  groupSheet.classList.remove("dense", "denser");
+  groupSheet.classList.toggle("recalling", on);
+  drawGroupSheet();
+  if (on) readMemory("GET");
+}
+
+async function readMemory(method, body) {
+  try {
+    const ask = body ? { method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) } : { method };
+    const reply = await fetch("/api/memory", ask);
+    const said = await reply.json().catch(() => ({}));
+    if (!reply.ok) throw new Error(said.error ?? "His memory could not be read.");
+    remembered = said.lines;
+    recallOpen = null;
+    if (recalling && !groupSheet.hidden) drawGroupSheet();
+    return true;
+  } catch (error) {
+    showNotice(error instanceof TypeError ? "His memory could not be read." : error.message);
+    return false;
+  }
+}
+
+function memoryButton(className, text, act) {
+  const button = shellElement("button", className, text);
+  button.type = "button";
+  button.addEventListener("click", act);
+  return button;
+}
+
+// A line open for changing: its words in a box, and what may be done.
+function memoryEditor(line) {
+  const box = shellElement("form", "memory-line open");
+  const field = shellElement("textarea", "memory-field");
+  field.value = line;
+  field.maxLength = 1500;
+  field.setAttribute("aria-label", "What he remembers");
+  const fit = () => {
+    field.style.height = "auto";
+    field.style.height = `${field.scrollHeight + 2}px`;
+  };
+  field.addEventListener("input", fit);
+  requestAnimationFrame(() => {
+    fit();
+    field.focus();
+  });
+  const row = shellElement("div", "memory-doing");
+  const save = shellElement("button", "group-arrange on", "Save");
+  save.type = "submit";
+  // A thing forgotten is gone, so it takes two taps.
+  const forget = memoryButton("group-arrange memory-forget", "Forget", () => {
+    if (forget.dataset.sure) return readMemory("DELETE", { was: line });
+    forget.dataset.sure = "1";
+    forget.textContent = "Tap again to forget it";
+  });
+  row.append(save, memoryButton("group-arrange", "Cancel", () => {
+    recallOpen = null;
+    drawGroupSheet();
+  }), forget);
+  box.append(field, row);
+  box.addEventListener("submit", (event) => {
+    event.preventDefault();
+    const words = field.value.trim();
+    if (words && words !== line) readMemory("PUT", { was: line, line: words });
+    else {
+      recallOpen = null;
+      drawGroupSheet();
+    }
+  });
+  return box;
+}
+
+function drawRecalling() {
+  const bar = shellElement("div", "group-bar");
+  bar.append(shellElement("span", "group-arrange-title", "Memory"), shellElement("span", "group-hint", "What Clank keeps from one conversation to the next. Tap a line to change it."), memoryButton("group-arrange on", "Done", () => setRecalling(false)));
+  const list = shellElement("div", "memory-list");
+  const add = shellElement("form", "memory-add");
+  const field = shellElement("input", "memory-field");
+  field.type = "text";
+  field.maxLength = 1500;
+  field.placeholder = "Something for him to remember";
+  field.setAttribute("aria-label", field.placeholder);
+  const button = shellElement("button", "group-arrange", "Remember");
+  button.type = "submit";
+  add.append(field, button);
+  add.addEventListener("submit", (event) => {
+    event.preventDefault();
+    if (field.value.trim()) readMemory("POST", { line: field.value.trim() });
+  });
+  list.append(add);
+  if (remembered && !remembered.length) list.append(shellElement("p", "group-hint", "Nothing yet. Tell him something worth knowing, or write it here."));
+  // The newest is at the foot of the file, and is what a person looks for.
+  for (const line of [...(remembered ?? [])].reverse()) {
+    if (line === recallOpen) list.append(memoryEditor(line));
+    else {
+      const row = memoryButton("memory-line", "", () => {
+        recallOpen = line;
+        drawGroupSheet();
+      });
+      row.append(shellElement("span", "memory-words", line));
+      list.append(row);
+    }
+  }
+  groupSheet.replaceChildren(bar, list);
+}
+
 function drawGroupSheet() {
+  if (recalling) return drawRecalling();
   if (arranging) return drawArranging();
   if (theming) return drawTheming();
   if (minding) return drawMinding();
@@ -744,7 +862,10 @@ function drawGroupSheet() {
   const models = shellElement("button", "group-arrange", "Model");
   models.type = "button";
   models.addEventListener("click", () => setMinding(true));
-  bar.append(shellElement("span", "group-hint", "Tap a group to go to it"), models, looks, toggle);
+  const memory = shellElement("button", "group-arrange", "Memory");
+  memory.type = "button";
+  memory.addEventListener("click", () => setRecalling(true));
+  bar.append(shellElement("span", "group-hint", "Tap a group to go to it"), memory, models, looks, toggle);
   const cards = [];
   for (const name of [...groups.map((entry) => entry.name), ALL]) {
     const locked = isLocked(name);
@@ -778,7 +899,7 @@ function drawGroupSheet() {
 const SHEET_FITS = ["", "dense", "denser"];
 function fitGroupSheet() {
   groupSheet.classList.remove("dense", "denser");
-  if (arranging || theming || minding || groupSheet.hidden) return;
+  if (arranging || theming || minding || recalling || groupSheet.hidden) return;
   for (const fit of SHEET_FITS) {
     groupSheet.classList.remove("dense", "denser");
     if (fit) groupSheet.classList.add(fit);
@@ -791,7 +912,8 @@ function openGroupSheet() {
   arranging = false;
   theming = false;
   minding = false;
-  groupSheet.classList.remove("arranging", "theming", "minding");
+  recalling = false;
+  groupSheet.classList.remove("arranging", "theming", "minding", "recalling");
   drawGroupSheet();
   groupSheet.hidden = false;
   fitGroupSheet();
@@ -1110,7 +1232,7 @@ function stopClank() {
   saying = null;
   if (turnAbort) {
     turnAbort.abort();
-    postVoice("stop").catch(() => {});
+    postVoice("stop", { id: turnAbort.errand ?? "" }).catch(() => {});
   }
   // What was waiting to be sent goes back in the box, not to a Clank who has
   // just been told to stop.
@@ -1122,6 +1244,10 @@ function stopClank() {
   earSend({ type: "cancel" });
   if (!turnComplete) endWorking(false);
   turnComplete = true;
+  turnAbort = null;
+  // Something quick was stopped, asked during a long piece of work: he is
+  // still at that, and it can be stopped in its turn.
+  if (bringBack()) return;
   setVoiceState("idle");
   settleEar();
   lingerThenClose();
@@ -1494,6 +1620,10 @@ function speechFinished() {
   }
   // More of a reply being read out again is on its way.
   if (saying) return;
+  // That was something asked during a long piece of work. Back to the work,
+  // unless he asked something himself and there is a microphone to answer to.
+  const asksBack = earOpen() && !ear?.spent && !typing() && !lastTyped && replyLine?.textContent.trim().endsWith("?");
+  if (behind && !asksBack && bringBack()) return;
   // Something typed while he was at work: it is next.
   if (sendWaiting()) return;
   if (talkButton.dataset.state !== "listening") setVoiceState("idle");
@@ -1587,6 +1717,18 @@ function handleVoiceEvent(event) {
     // From here he is thinking; say so under what was heard.
     showActivity(lastActivity);
   }
+  // From here he can be asked something else while he goes on.
+  if (event.type === "job") live.job = true;
+  if (event.type === "instead") dropBehind();
+  // It waits for the work he is at, in sight, and goes when that is done.
+  if (event.type === "later" && !waitingToSend.some((one) => one.text === event.text)) {
+    waitingToSend.push({ text: event.text, aloud: event.aloud, line: null });
+  }
+  if (event.type === "text" && !heardLine?.isConnected && live.heard && event.delta.trim()) {
+    // Something else was said since this was asked: say again what it was.
+    openPanel();
+    heardLine = line("heard", live.heard);
+  }
   if (event.type === "text") {
     live.reply += event.delta;
     showReply(true);
@@ -1623,6 +1765,68 @@ function handleVoiceEvent(event) {
 // first words. When he finishes a job that took a while, the pill says so for
 // a few seconds before it goes.
 
+// A long piece of work goes on while something else is asked: it is put
+// behind, and what comes of it is kept, until that has been answered. Then it
+// is what he is at again. `of` is the number the server gives a spoken
+// request, to tell the two apart; a typed one is known by `abort`.
+let behind = null;
+
+// Put what he is at behind what is about to be asked. Whether it can be: only
+// a long piece of work goes on beside something else.
+function putBehind() {
+  if (turnComplete || behind || !live.job) return false;
+  behind = { live, startedAt: turnStartedAt, activity: lastActivity, typed: lastTyped, takenUp, abort: turnAbort, kept: [], over: false };
+  if (heardLine?.classList.contains("status")) heardLine.remove();
+  activityLine?.remove();
+  activityLine = null;
+  turnAbort = null;
+  takenUp = false;
+  turnComplete = true;
+  return true;
+}
+
+// What happens in the work behind, while it is there.
+function keepBehind(event) {
+  if (event.type === "activity") behind.activity = event.text;
+  if (event.type !== "working") behind.kept.push(event);
+  if (["done", "error", "nothing"].includes(event.type)) behind.over = true;
+}
+
+// Take it up again. Whether there was any.
+function bringBack() {
+  if (!behind) return false;
+  const back = behind;
+  behind = null;
+  settlePast();
+  earSend({ type: "resume" });
+  ({ live, takenUp, typed: lastTyped, abort: turnAbort, startedAt: turnStartedAt, activity: lastActivity } = back);
+  overheard = false;
+  turnComplete = false;
+  clearTimeout(workingTimer);
+  clearInterval(workingTimer);
+  workingPill.hidden = false;
+  workingPill.classList.remove("done");
+  workingTimer = setInterval(showWorking, 1000);
+  setVoiceState("thinking");
+  showActivity(lastActivity);
+  for (const event of back.kept) handleVoiceEvent(event);
+  if (back.over) finishTurn();
+  return true;
+}
+
+// It was given up for what was just asked.
+function dropBehind() {
+  if (!behind) return;
+  if (behind.live.of) givenUp = behind.live.of;
+  if (behind.abort) {
+    behind.abort.dropped = true;
+    behind.abort.abort();
+  }
+  behind = null;
+}
+// The last spoken request given up so: what still comes of it is not shown.
+let givenUp = 0;
+
 const workingPill = document.getElementById("working");
 const workingText = document.getElementById("working-text");
 const workingTime = document.getElementById("working-time");
@@ -1650,6 +1854,8 @@ function elapsed(milliseconds) {
 
 function showWorking() {
   const time = elapsed(Date.now() - turnStartedAt);
+  // What the box is for changes while he is at a long piece of work.
+  composeText.placeholder = live.job && !turnComplete ? "Ask something else, or change what he's doing" : "Type to Clank";
   workingText.textContent = lastActivity;
   workingTime.textContent = time;
   if (activityLine?.isConnected) activityLine.textContent = `${lastActivity} · ${time}`;
@@ -1681,6 +1887,7 @@ function beginTurn() {
 // `finished` is false when the turn was stopped or came to nothing.
 function endWorking(finished) {
   clearInterval(workingTimer);
+  composeText.placeholder = "Type to Clank";
   activityLine?.remove();
   activityLine = null;
   const took = Date.now() - turnStartedAt;
@@ -1784,7 +1991,8 @@ async function followTurn(ask) {
   const take = (event) => {
     if (event.type !== "working") seen += 1;
     over = over || ["done", "error", "nothing"].includes(event.type);
-    handleVoiceEvent(event);
+    if (behind?.abort === mine) keepBehind(event);
+    else handleVoiceEvent(event);
   };
   let asked = false;
   let lostAt = 0;
@@ -1792,7 +2000,7 @@ async function followTurn(ask) {
   try {
     for (;;) {
       try {
-        const response = await (asked ? fetch(`/api/voice/live?from=${seen}`, { signal: mine.signal, cache: "no-store" }) : ask(mine.signal));
+        const response = await (asked ? fetch(`/api/voice/live?from=${seen}&id=${mine.errand ?? ""}`, { signal: mine.signal, cache: "no-store" }) : ask(mine.signal));
         if (response.status === 204) throw Object.assign(new Error("Clank lost track of that request. Please ask again."), { final: true });
         if (!response.ok) {
           // He never took it, or the server is on its way back up.
@@ -1801,8 +2009,9 @@ async function followTurn(ask) {
         }
         const again = asked;
         asked = true;
+        mine.errand = response.headers.get("X-Errand") ?? mine.errand;
         lostAt = 0;
-        if (lastActivity === RECONNECTING) lastActivity = doing;
+        if (lastActivity === RECONNECTING && turnAbort === mine) lastActivity = doing;
         await readLines(response, take);
         if (over || again) break;
       } catch (error) {
@@ -1819,8 +2028,10 @@ async function followTurn(ask) {
         // Time spent put away does not count: a phone picked up again an
         // hour later still wants its answer.
         if (document.visibilityState === "visible" && Date.now() - lostAt > RECONNECT_FOR_MS) throw new Error("The connection to Clank was lost. He may still be working on it.");
-        if (lastActivity !== RECONNECTING) doing = lastActivity;
-        lastActivity = RECONNECTING;
+        if (turnAbort === mine) {
+          if (lastActivity !== RECONNECTING) doing = lastActivity;
+          lastActivity = RECONNECTING;
+        }
         await pause(1500);
         if (document.visibilityState !== "visible") {
           await new Promise((resolve) => document.addEventListener("visibilitychange", resolve, { once: true }));
@@ -1829,12 +2040,15 @@ async function followTurn(ask) {
       }
     }
   } catch (error) {
+    if (mine.dropped) return;
     if (error.name === "AbortError") showNotice("Stopped.");
+    else if (behind?.abort === mine) keepBehind({ type: "error", message: error.message });
     else {
       reportProblem(`a request failed: ${error.name}: ${error.message}`);
       showNotice(error.message, live.heard);
     }
   }
+  if (behind?.abort === mine) behind.over = true;
   // Another request may have begun since this one was stopped.
   if (turnAbort === mine) finishTurn();
 }
@@ -1842,7 +2056,7 @@ async function followTurn(ask) {
 async function sendRecording(recording) {
   beginTurn();
   await followTurn((signal) =>
-    fetch(`/api/voice/turn?${new URLSearchParams(currentView())}`, {
+    fetch(`/api/voice/turn?${new URLSearchParams({ ...currentView(), later: "1" })}`, {
       signal,
       method: "POST",
       headers: { "Content-Type": recording.type.split(";")[0] || "audio/webm" },
@@ -2115,10 +2329,11 @@ async function sendTyped(text, aloud = false) {
   showActivity(lastActivity);
   scrollPanelToEnd(true);
   setVoiceState("thinking");
-  await followTurn((signal) => postVoice("text", { text, aloud, ...currentView() }, signal));
+  await followTurn((signal) => postVoice("text", { text, aloud, later: true, ...currentView() }, signal));
 }
 
-// Sent while he is at work, a message waits its turn, in sight, and goes when
+// Sent while he is at a long piece of work, a message is answered beside it.
+// While he is at anything shorter it waits its turn, in sight, and goes when
 // he has finished. {text, aloud, line}.
 let waitingToSend = [];
 const MAX_WAITING = 5;
@@ -2127,6 +2342,7 @@ function sendOrWait(text, aloud = false) {
   if (turnComplete) return sendTyped(text, aloud);
   // The same button pressed twice is one request.
   if (text === live.heard || waitingToSend.some((one) => one.text === text) || waitingToSend.length >= MAX_WAITING) return;
+  if (putBehind()) return sendTyped(text, aloud);
   waitingToSend.push({ text, aloud, line: panel.hidden ? null : line("heard queued", text) });
   scrollPanelToEnd(true);
 }
@@ -2552,6 +2768,7 @@ async function openEar(fromTap = false) {
       if (ear?.socket !== socket) return;
       closeEar();
       // A request that was under way went with the connection.
+      if (behind && !behind.abort) behind = null;
       if (!turnComplete && !turnAbort) finishTurn();
       else if (talkButton.dataset.state === "listening") setVoiceState("idle");
       setTimeout(openEar, earRetryMs);
@@ -2583,10 +2800,18 @@ function listenNow() {
 }
 
 function handleEarEvent(event) {
+  if (event.of) {
+    if (behind?.live.of === event.of) return keepBehind(event);
+    if (event.of <= givenUp || (live.of && live.of !== event.of)) return;
+    live.of = event.of;
+  }
   if (event.type === "wake") {
-    // Said while he was at work, the phrase has stopped that work.
-    if (event.interrupt && !turnComplete) endWorking(false);
-    if (event.interrupt) turnComplete = true;
+    // Said while he was at work, the phrase has stopped that work, or if it
+    // is a long one put it behind what is asked now.
+    if (!putBehind() && event.interrupt) {
+      if (!turnComplete) endWorking(false);
+      turnComplete = true;
+    }
     stopSpeaking();
     overheard = false;
     earSend({ type: "view", ...currentView() });
@@ -2618,6 +2843,7 @@ function handleEarEvent(event) {
     turnComplete = true;
     overheard = false;
     if (heardLine?.classList.contains("status")) heardLine.remove();
+    if (bringBack()) return;
     setVoiceState("idle");
     if (panelLog.childElementCount) lingerThenClose(true);
     else closePanel();
