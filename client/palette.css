@@ -259,6 +259,8 @@
   --key-edge: #a3a5a2;
   --key-hot: #e8500a;
   --key-hot-edge: #9e3606;
+  /* The lamp under that key. */
+  --key-lamp: #ffc04a;
   /* Under the usual names every ground colour of this look is light, crust
      included: things laid over a dashboard (the box a finger reads a chart
      in, the edit bar) are a ground with the text's ink on it. The one dark
