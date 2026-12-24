@@ -10,7 +10,7 @@ import hashlib
 import json
 import re
 import time
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from urllib.parse import quote
@@ -26,11 +26,15 @@ FAILURE_RETRY_SECONDS = 60
 # means within this long, or two and a half of the source's own refresh
 # periods if that is longer, so a widget that asks every ten minutes still
 # counts as watching.
-WATCH_SECONDS = 120
+WATCH_SECONDS = 300
 WATCH_PERIODS = 2.5
 # How many copies fetched with a display's own values (a location, a stock
 # symbol) are kept at once.
-MAX_VALUE_SLOTS = 100
+MAX_VALUE_SLOTS = 250
+# How many copies of one source may be fetched at the same moment: a page may
+# want eighty players or four stocks, and one after another they are slow. A
+# source with `gap_seconds` is asked one at a time.
+FETCHES_AT_ONCE = 4
 # What a dashboard may send as the value of a client variable: a number, a
 # symbol or a plain name such as "usd-coin". Nothing that could change the
 # shape of an address.
@@ -102,6 +106,12 @@ def key_digest(key: str) -> str:
     return hashlib.sha256(key.encode()).hexdigest()
 
 
+def copy_name(values: dict) -> str:
+    """Tells the copies of one source apart for a display, without saying what
+    the values are: empty for the plain copy."""
+    return key_digest(json.dumps(values, sort_keys=True))[:12] if values else ""
+
+
 # The longest a source may be told to wait between two requests.
 MOST_GAP_SECONDS = 10
 
@@ -145,7 +155,8 @@ class SourceCache:
         self.noted: dict[str, float] = {}
         # Called after a background refresh with the source's name, when the
         # data was fetched, and whether it differs from what was held.
-        self.refreshed: Callable[[str, float, bool], Awaitable[None]] | None = None
+        # The last word says which of the source's copies it was (copy_name).
+        self.refreshed: Callable[[str, float, bool, str], Awaitable[None]] | None = None
         # Runs an action a source declares in the config, where the server
         # allows those: (source, context, action name, params).
         self.declared_actions: Callable[..., Awaitable[object]] | None = None
@@ -153,7 +164,11 @@ class SourceCache:
         self.context = FetchContext(
             client=context.client, variables=context.variables, read=self.get
         )
-        self.locks = {name: asyncio.Lock() for name in sources}
+        # slot -> held while that copy is being fetched, so it is fetched once,
+        # and how many hold it or wait for it
+        self.locks: dict[str, tuple[asyncio.Lock, int]] = {}
+        # source -> how many of its copies may be fetched at once
+        self.gates = {name: self.gate_for(source) for name, source in sources.items()}
         for source in sources.values():
             if source.options.get("persist"):
                 self.load_saved(source)
@@ -186,7 +201,12 @@ class SourceCache:
             self.problems.pop(name, None)
         self.sources = sources
         self.context = FetchContext(client=self.context.client, variables=variables, read=self.get)
-        self.locks = {name: self.locks.get(name) or asyncio.Lock() for name in sources}
+        self.gates = {
+            name: self.gates[name]
+            if name in self.gates and name not in changed
+            else self.gate_for(source)
+            for name, source in sources.items()
+        }
         for name in added:
             if sources[name].options.get("persist"):
                 self.load_saved(sources[name])
@@ -195,6 +215,27 @@ class SourceCache:
         for name in removed:
             state.let_go(f"source.{name}")
         return {"added": added, "removed": removed, "changed": changed}
+
+    @staticmethod
+    def gate_for(source: Source) -> asyncio.Semaphore:
+        return asyncio.Semaphore(1 if source.options.get("gap_seconds") else FETCHES_AT_ONCE)
+
+    @contextlib.asynccontextmanager
+    async def turn(self, name: str, slot: str) -> AsyncIterator[None]:
+        """Hold one copy of a source while it is fetched, and a place among the
+        few of that source fetched at once."""
+        lock, holders = self.locks.get(slot) or (asyncio.Lock(), 0)
+        self.locks[slot] = (lock, holders + 1)
+        try:
+            async with lock, self.gates[name]:
+                yield
+        finally:
+            # Kept only while somebody holds it or waits for it.
+            holders = self.locks[slot][1] - 1
+            if holders:
+                self.locks[slot] = (lock, holders)
+            else:
+                del self.locks[slot]
 
     def remember(self, name: str) -> None:
         """Start with the copies the last run of the server held for a source,
@@ -348,7 +389,7 @@ class SourceCache:
             entry is not None and entry.key == key_digest(key) and entry.fetched_at is not None
         )
         if not servable:
-            async with self.locks[name]:
+            async with self.turn(name, slot):
                 entry = self.entries.get(slot)
                 if not self.is_current(entry, source, key):
                     entry = await self.fetch(source, key, entry)
@@ -358,7 +399,11 @@ class SourceCache:
         self.note(name, entry)
         if entry.fetched_at is None:
             raise SourceError(entry.error)
-        return {"data": entry.data, "fetched_at": entry.fetched_at}
+        return {
+            "data": entry.data,
+            "fetched_at": entry.fetched_at,
+            "copy": copy_name(values),
+        }
 
     async def start_standing(self) -> None:
         """Read once every source that says `always`: one that gathers what
@@ -414,7 +459,7 @@ class SourceCache:
             key = self.providers[source.type].key(source, self.context, values)
         except SourceError:
             return
-        async with self.locks[name]:
+        async with self.turn(name, slot):
             previous = self.entries.get(slot)
             if self.is_current(previous, source, key):
                 return
@@ -422,7 +467,7 @@ class SourceCache:
             changed = self.store(slot, entry)
         self.note(name, entry)
         if self.refreshed is not None and not entry.failed and entry.fetched_at is not None:
-            await self.refreshed(name, entry.fetched_at, changed)
+            await self.refreshed(name, entry.fetched_at, changed, copy_name(values))
 
     async def keep_warm(self) -> None:
         """Refresh every watched source as it goes stale, for the life of the

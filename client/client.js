@@ -89,9 +89,40 @@ function show(name, smooth) {
     current = name;
     return chooseGroup(groups.find((group) => group.dashboards.includes(name))?.name ?? ALL);
   }
+  // It asks for what it lacks while it is still on its way.
+  if (name !== current) getReady(name, false);
   track.scrollTo({ left: entry.frame.offsetLeft, behavior: smooth ? "smooth" : "instant" });
   setCurrent(name);
+  readyNeighboursSoon();
 }
+
+// ---- The dashboards on each side, kept up to date ----
+//
+// While somebody is using the display, the dashboards one swipe away are told
+// to fetch and draw what has changed (getReady in board.js), so that a swipe
+// arrives at one that is already up to date. With nobody touching it they
+// rest, and the services behind them are left in peace.
+const READY_EVERY_MS = 15000;
+// Not while the strip is still moving: drawing then makes a swipe stutter.
+const READY_AFTER_MOVING_MS = 400;
+let readyTimer = null;
+
+function getReady(name, draw) {
+  entries.get(name)?.frame.contentWindow?.postMessage({ type: "get-ready", draw }, location.origin);
+}
+
+function readyNeighbours() {
+  if (document.visibilityState !== "visible" || Date.now() - lastTouch > IDLE_AFTER_MS) return;
+  const at = order.indexOf(current);
+  for (const name of [order[at + 1], order[at - 1]]) if (name) getReady(name, true);
+}
+
+function readyNeighboursSoon() {
+  clearTimeout(readyTimer);
+  readyTimer = setTimeout(readyNeighbours, READY_AFTER_MOVING_MS);
+}
+
+setInterval(readyNeighbours, READY_EVERY_MS);
 
 function createEntry(name) {
   const frame = document.createElement("iframe");
@@ -1053,6 +1084,7 @@ function step(offset) {
 
 track.addEventListener("scroll", () => {
   restFarFrames();
+  readyNeighboursSoon();
   const name = order[Math.round(track.scrollLeft / track.clientWidth)];
   if (name && name !== current) setCurrent(name);
 });
@@ -3594,6 +3626,8 @@ function alertsLookedAt() {
 }
 
 function touched() {
+  // The first touch after a rest: a swipe is likely to follow.
+  if (Date.now() - lastTouch > IDLE_AFTER_MS) readyNeighboursSoon();
   lastTouch = Date.now();
   keepOpen();
   // A touch after the display switched by itself means it is wanted here.

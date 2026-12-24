@@ -400,7 +400,7 @@ function loadSources() {
 
 // A copy this recent is not checked again.
 const SOURCE_FRESH_MS = 3000;
-const sourceData = new Map(); // key -> { name, values, entry, at, pending }
+const sourceData = new Map(); // key -> { name, values, entry, at, used, pending }
 
 function sourceKey(name, values) {
   return `${name}?${new URLSearchParams(values ?? {})}`;
@@ -410,7 +410,7 @@ function sourceKey(name, values) {
 // source if what comes back is newer than what was held.
 function fetchSource(name, values) {
   const key = sourceKey(name, values);
-  const held = sourceData.get(key) ?? { name, values };
+  const held = sourceData.get(key) ?? { name, values, used: Date.now() };
   sourceData.set(key, held);
   held.pending ??= loadSourceEntry(name, values)
     .then((entry) => {
@@ -426,17 +426,34 @@ function fetchSource(name, values) {
 
 async function heldSource(name, values) {
   const held = sourceData.get(sourceKey(name, values));
+  if (held) held.used = Date.now();
   if (!held?.entry) return fetchSource(name, values);
   if (Date.now() - held.at > SOURCE_FRESH_MS) fetchSource(name, values).catch(() => {});
   return held.entry;
 }
 
+// Many copies of a source may arrive together (every player in a league), so
+// the widgets that use it are drawn once for all that come within a moment.
+const REDRAW_TOGETHER_MS = 60;
+const toRedraw = new Set();
+let redrawTimer = null;
+
 function redrawUsersOf(name) {
-  if (tabList().some((tab) => tab.when?.source === name)) followMoment();
+  toRedraw.add(name);
+  redrawTimer ??= setTimeout(() => {
+    redrawTimer = null;
+    const names = [...toRedraw];
+    toRedraw.clear();
+    redrawNow(names);
+  }, REDRAW_TOGETHER_MS);
+}
+
+function redrawNow(names) {
+  if (tabList().some((tab) => names.includes(tab.when?.source))) followMoment();
   for (const instance of instances.values()) {
-    if (!instance.sources.has(name)) continue;
+    if (!names.some((name) => instance.sources.has(name))) continue;
     for (const entry of instance.tasks) {
-      if (isOnScreen()) entry.run();
+      if (isOnScreen() || mayDrawUnseen()) entry.run();
       else entry.missed = true;
     }
   }
@@ -444,13 +461,15 @@ function redrawUsersOf(name) {
 
 // The server fetched a source again. If its data changed, fetch it, which
 // redraws its users; if not, only the "Refreshed" times need to move on.
-function sourceRefreshed({ name, fetched_at: fetchedAt, changed }) {
+// `copy` says which of its copies that was: one symbol's, one player's.
+function sourceRefreshed({ name, fetched_at: fetchedAt, changed, copy }) {
   for (const held of sourceData.values()) {
     if (held.name !== name || !held.entry) continue;
+    if (copy !== undefined && held.entry.copy !== undefined && held.entry.copy !== copy) continue;
     if (!changed) {
       held.entry.fetched_at = fetchedAt;
       held.at = Date.now();
-    } else if (isOnScreen()) {
+    } else if (isOnScreen() || mayDrawUnseen()) {
       fetchSource(held.name, held.values).catch(() => {});
     } else {
       held.at = 0;
@@ -462,6 +481,49 @@ function sourceRefreshed({ name, fetched_at: fetchedAt, changed }) {
     instance.refreshed.set(name, fetchedAt);
     showRefreshed(instance);
   }
+}
+
+// ---- Ready before it is looked at ----
+//
+// While somebody is using the display, the shell tells the dashboards on each
+// side of the one in view to get ready ("get-ready", every so often), and one
+// that is on its way into view the moment it is sent for. Getting ready asks
+// for whatever has gone out of date and, for a neighbour, draws it, so that a
+// swipe arrives at a dashboard that is already up to date.
+
+// How long one word from the shell lets a dashboard draw out of sight.
+const DRAW_UNSEEN_MS = 20000;
+// What no widget has read for this long (a game once opened) is left alone.
+const STILL_USED_MS = 20 * 60000;
+// Until the server has said how often its sources are fetched.
+const USUAL_PERIOD_SECONDS = 60;
+let drawUnseenUntil = 0;
+
+function mayDrawUnseen() {
+  return Date.now() < drawUnseenUntil;
+}
+
+function runMissed() {
+  for (const instance of instances.values()) {
+    instance.tasks.filter((entry) => entry.missed).forEach((entry) => entry.run());
+  }
+}
+
+// Ask again for what is known to have changed, or was last checked longer ago
+// than its source's own period. What comes back newer is drawn.
+function checkOverdue() {
+  const now = Date.now();
+  for (const held of sourceData.values()) {
+    if (!held.entry || now - held.used > STILL_USED_MS) continue;
+    const period = (refreshPeriods?.get(held.name) ?? USUAL_PERIOD_SECONDS) * 1000;
+    if (now - held.at > period) fetchSource(held.name, held.values).catch(() => {});
+  }
+}
+
+function getReady({ draw }) {
+  drawUnseenUntil = draw ? Date.now() + DRAW_UNSEEN_MS : 0;
+  if (draw) runMissed();
+  checkOverdue();
 }
 
 function forgetSource(name) {
@@ -621,6 +683,7 @@ window.addEventListener("message", (event) => {
   if (event.origin !== location.origin) return;
   if (event.data?.type === "layout-changed") reloadLayout();
   if (event.data?.type === "source") sourceRefreshed(event.data);
+  if (event.data?.type === "get-ready" && !isOnScreen()) getReady(event.data);
   // Another dashboard, or Clank, sent the display here with something in mind.
   if (event.data?.type === "arrive") arrive(event.data);
   // Clank asked for a widget to fill the screen, or for none to.
@@ -1111,9 +1174,8 @@ function applyLayout(next) {
 
 onScreenChange((visible) => {
   if (!visible) return;
-  for (const instance of instances.values()) {
-    instance.tasks.filter((entry) => entry.missed).forEach((entry) => entry.run());
-  }
+  runMissed();
+  checkOverdue();
 });
 
 document.addEventListener("visibilitychange", () => {

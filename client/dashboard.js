@@ -182,6 +182,9 @@ function onScreenChange(listener) {
 // How much of the dashboard must show for it to count as in front, and how
 // long a partly shown one waits before it counts as arrived anyway.
 const FRONT_RATIO = 0.98;
+// The least of it that must show for it to be on screen at all. One lying just
+// past the edge touches the screen, which a browser calls intersecting.
+const SHOWING_RATIO = 0.01;
 const ARRIVE_ANYWAY_MS = 1500;
 let arrived = true;
 let arriveTimer = null;
@@ -197,12 +200,12 @@ function setArrived(next) {
 new IntersectionObserver(
   (changes) => {
     const latest = changes[changes.length - 1];
-    onScreen = latest.isIntersecting;
+    onScreen = latest.intersectionRatio >= SHOWING_RATIO;
     if (latest.intersectionRatio >= FRONT_RATIO) setArrived(true);
     else if (!onScreen) setArrived(false);
     else if (!arrived) arriveTimer ??= setTimeout(() => setArrived(true), ARRIVE_ANYWAY_MS);
   },
-  { threshold: [0, FRONT_RATIO] }
+  { threshold: [0, SHOWING_RATIO, FRONT_RATIO] }
 ).observe(document.documentElement);
 
 // Run `task` now and then every `seconds`. Runs are skipped while the dashboard

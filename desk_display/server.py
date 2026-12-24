@@ -494,13 +494,19 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
     # The tablet app's service: when it last asked for work, and what is waiting for it.
     courier: dict = {"seen": 0.0, "asks": asyncio.Queue()}
 
-    async def source_refreshed(name: str, fetched_at: float, changed: bool) -> None:
+    async def source_refreshed(name: str, fetched_at: float, changed: bool, copy: str) -> None:
         """A source was fetched again in the background: tell the displays. If
         the data changed they fetch it and redraw now, rather than when each
         widget next asks; if not, they only note that it is still current."""
         write_status()
         await hub.broadcast(
-            {"type": "source", "name": name, "fetched_at": fetched_at, "changed": changed}
+            {
+                "type": "source",
+                "name": name,
+                "fetched_at": fetched_at,
+                "changed": changed,
+                "copy": copy,
+            }
         )
 
     source_cache.refreshed = source_refreshed
