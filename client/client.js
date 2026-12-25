@@ -697,9 +697,10 @@ function drawMinding() {
 // ---- Clank's free time ----
 //
 // Whether he goes off by himself now and then, and how often; kept by the
-// server, for every display (desk_display/own_time.py). What he left and
-// nobody has looked at marks his button and the dashboard's dot, quietly:
-// nothing is said, and nothing opens.
+// server, for every display (desk_display/own_time.py). What he leaves is
+// made known as an alert is: a line across the top as it comes, and a mark on
+// the dashboard's dot until somebody has looked. Nothing is said, and nothing
+// opens.
 let freeing = false;
 let freeTime = null;
 const FREE_TIMES = [
@@ -724,7 +725,7 @@ async function askFreeTime(action, params) {
 
 function takeFreeTime(said) {
   freeTime = said;
-  document.body.toggleAttribute("data-news", said.news.length > 0);
+  if (said.left && (said.left.dashboard !== current || inUse())) showBanner(said.left);
   markDots();
   newsLookedAt();
   if (freeing && !groupSheet.hidden) drawGroupSheet();
@@ -758,7 +759,7 @@ function drawFreeing() {
   const done = shellElement("button", "group-arrange on", "Done");
   done.type = "button";
   done.addEventListener("click", () => setFreeing(false));
-  bar.append(shellElement("span", "group-arrange-title", "Free time"), shellElement("span", "group-hint", "What Clank gets up to when nobody needs him. He never speaks up about it: a light comes on, on his button or a dashboard's dot."), done);
+  bar.append(shellElement("span", "group-arrange-title", "Free time"), shellElement("span", "group-hint", "What Clank gets up to when nobody needs him. He never speaks up about it: a line across the top says what he left, and its dashboard's dot is marked."), done);
   const cards = FREE_TIMES.map(({ mode, title, about }) => {
     const card = shellElement("button", "theme-card brain-card");
     card.type = "button";
@@ -1009,8 +1010,7 @@ function drawGroupSheet() {
     const card = shellElement("button", locked ? "group-card locked" : "group-card");
     card.type = "button";
     card.setAttribute("aria-current", String(name === group));
-    if (openAlerts.some((alert) => members.includes(alert.dashboard))) card.dataset.alert = "";
-    if (members.some(hasNews)) card.dataset.news = "";
+    if (members.some(isMarked)) card.dataset.alert = "";
     const head = shellElement("span", "group-card-head");
     head.append(shellElement("span", "group-card-name", name), shellElement("span", "group-card-count", locked ? "Locked" : String(members.length)));
     const list = shellElement("span", "group-card-list");
@@ -3600,16 +3600,17 @@ function inUse() {
   return busy || Date.now() - lastTouch < IDLE_AFTER_MS;
 }
 
+// A dashboard with something nobody has looked at: an alert, or what Clank
+// left in his free time.
+const isMarked = (name) => openAlerts.some((alert) => alert.dashboard === name) || hasNews(name);
+
 function markDots() {
   for (const [name, entry] of entries) {
-    const marked = name !== current && openAlerts.some((alert) => alert.dashboard === name);
-    if (marked) entry.dot.dataset.alert = "";
-    else delete entry.dot.dataset.alert;
-    entry.dot.toggleAttribute("data-news", name !== current && hasNews(name));
+    entry.dot.toggleAttribute("data-alert", name !== current && isMarked(name));
   }
   // Something to see in a dashboard of another group marks the groups button.
-  groupButton.toggleAttribute("data-alert", openAlerts.some((alert) => !order.includes(alert.dashboard)));
-  groupButton.toggleAttribute("data-news", Boolean(freeTime?.news.some((name) => !order.includes(name))));
+  const marked = [...openAlerts.map((alert) => alert.dashboard), ...(freeTime?.news ?? [])];
+  groupButton.toggleAttribute("data-alert", marked.some((name) => !order.includes(name)));
 }
 
 // Somebody looking at a dashboard has seen what it had to say. The display

@@ -271,21 +271,6 @@ body {
   box-shadow: 0 0 0 3px color-mix(in srgb, var(--peach) 30%, transparent);
 }
 
-/* One where Clank left something in his free time: lit, not warned of. */
-#dots button[data-news]:not([data-alert]) {
-  background: var(--news);
-  box-shadow: 0 0 9px 2px color-mix(in srgb, var(--news) 60%, transparent);
-}
-
-#groups[data-news]:not([data-alert]) {
-  border-color: color-mix(in srgb, var(--news) 60%, transparent);
-  box-shadow: 0 0 12px color-mix(in srgb, var(--news) 35%, transparent);
-}
-
-.group-card[data-news]:not([data-alert]) {
-  box-shadow: 0 0 18px color-mix(in srgb, var(--news) 40%, transparent);
-}
-
 /* A dashboard outside the group in view: kept loaded, not drawn, no dot. */
 #track iframe.out,
 #dots button.out {

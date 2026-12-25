@@ -3,8 +3,8 @@
 Switched on by a person, he goes off by himself now and then, looks into
 something that caught his interest, and leaves what he found on a page of his
 own; now and then he makes a whole dashboard. Nobody is told aloud and nothing
-opens by itself: his button glows and the dashboard's dot is marked until
-somebody has looked.
+opens by itself: a line across the top of the displays says what he left, as
+for an alert, and the dashboard's dot is marked until somebody has looked.
 
 He reads strangers' pages with nobody watching, so he goes with almost
 nothing. A run is a fresh Claude Code (or a model at an endpoint) in an empty
@@ -34,6 +34,7 @@ from datetime import datetime
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from desk_display.alerts import MAX_TEXT
 from desk_display.brain import Asked, BrainError, new_session
 from desk_display.cards import card_from, words
 from desk_display.dashboards import LayoutError, trash_dashboard, validate_layout, write_layout
@@ -262,7 +263,7 @@ class OwnTime:
         assistant: VoiceAssistant,
         config: dict,
         variables: dict[str, object],
-        changed: Callable[[], Awaitable[None]],
+        changed: Callable[[dict | None], Awaitable[None]],
         locked: Callable[[], set[str] | frozenset[str]] = frozenset,
     ) -> None:
         self.path = path
@@ -342,10 +343,10 @@ class OwnTime:
         fresh.write_text(text, encoding="utf-8")
         fresh.replace(self.path)
 
-    async def tell(self) -> None:
+    async def tell(self, left: dict | None = None) -> None:
         self.revision += 1
         self.save()
-        await self.changed()
+        await self.changed(left)
 
     def find(self, entry_id: object) -> dict:
         for entry in self.entries:
@@ -375,8 +376,28 @@ class OwnTime:
             hidden.add(PAGE)
         return hidden
 
-    def message(self, closed: set[str] | frozenset[str] = frozenset()) -> dict:
+    def announcement(self, entry: dict) -> dict | None:
+        """What the displays show across the top as he leaves something, in
+        the shape of an alert (see alerts.py)."""
+        said = {
+            "find": "Clank left you something",
+            "idea": "Clank has an idea",
+            "dashboard": "Clank made you a dashboard",
+        }.get(entry["kind"])
+        if said is None:
+            return None
+        made = entry["kind"] == "dashboard"
         return {
+            "dashboard": entry["dashboard"] if made else PAGE,
+            "dashboard_title": entry["title"] if made else "Clank",
+            "text": said if made else words(f"{said}: {entry['title']}", MAX_TEXT),
+        }
+
+    def message(
+        self, closed: set[str] | frozenset[str] = frozenset(), left: dict | None = None
+    ) -> dict:
+        return {
+            "left": None if left and left["dashboard"] in closed else left,
             "type": "own-time",
             "mode": self.mode,
             "running": self.run_now["kind"] if self.run_now else None,
@@ -848,7 +869,7 @@ class OwnTime:
         if interest and interest.lower() != self.interest.get("about", "").lower():
             self.interest = {"about": interest, "since": time.time()}
         self.entries.append(entry)
-        await self.tell()
+        await self.tell(self.announcement(entry))
         return {"ok": True}
 
     async def links_from(self, given: object) -> list[dict]:

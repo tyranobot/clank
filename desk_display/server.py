@@ -583,10 +583,13 @@ def create_app(settings: Settings, http_client: httpx.AsyncClient | None = None)
         settings.voice, http_client, settings.cache_dir / "voice-session.json"
     )
 
-    async def own_time_changed() -> None:
+    async def own_time_changed(left: dict | None = None) -> None:
         """He went off, came back or left something, or a person had their say
-        on it: the displays mark what is new, and take or lose a dashboard."""
-        await hub.broadcast_each(lambda display: free_time.message(locks.closed_to(display)))
+        on it: the displays mark what is new, and take or lose a dashboard.
+        What he left is shown as an alert is, unless alerts are paused, but is
+        never sent to a phone."""
+        told = None if alerts.paused() else left
+        await hub.broadcast_each(lambda display: free_time.message(locks.closed_to(display), told))
         # A tap is answered by what it changed, on every display at once.
         await hub.broadcast(
             {"type": "source", "name": "own_time", "fetched_at": time.time(), "changed": True}

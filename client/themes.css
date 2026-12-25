@@ -442,6 +442,10 @@
   background: var(--key-edge);
 }
 
+:root[data-theme="hardware"] #dots button[data-alert] {
+  background: var(--peach);
+}
+
 :root[data-theme="hardware"] #dots button[aria-current="true"] {
   background: var(--key-hot);
 }
