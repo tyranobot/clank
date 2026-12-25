@@ -758,7 +758,7 @@ function drawFreeing() {
   const done = shellElement("button", "group-arrange on", "Done");
   done.type = "button";
   done.addEventListener("click", () => setFreeing(false));
-  bar.append(shellElement("span", "group-arrange-title", "Free time"), shellElement("span", "group-hint", "What Clank gets up to when nobody needs him. He never speaks up about it: his button glows."), done);
+  bar.append(shellElement("span", "group-arrange-title", "Free time"), shellElement("span", "group-hint", "What Clank gets up to when nobody needs him. He never speaks up about it: a light comes on, on his button or a dashboard's dot."), done);
   const cards = FREE_TIMES.map(({ mode, title, about }) => {
     const card = shellElement("button", "theme-card brain-card");
     card.type = "button";

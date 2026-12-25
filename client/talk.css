@@ -895,13 +895,20 @@ body[data-clank="listening"] #hearing {
 :root[data-theme="hardware"] { --news: var(--key-hot); }
 :root[data-theme="blocks"] { --news: var(--yellow); }
 
-:root:is([data-theme="hardware"], [data-theme="blocks"]) body[data-news] #talk[data-state="idle"] .glow {
+:root[data-theme="blocks"] body[data-news] #talk[data-state="idle"] .glow {
   box-shadow: 0 0 20px 11px var(--news);
 }
 
 body[data-news] #talk[data-state="idle"] .glow {
   box-shadow: 0 0 16px 5px color-mix(in srgb, var(--news) 65%, transparent);
   animation: talk-news 5.5s ease-in-out infinite;
+}
+
+/* Hardware's key keeps still while he does nothing: there the lit dot alone
+   says that he left something. */
+:root[data-theme="hardware"] body[data-news] #talk[data-state="idle"] .glow {
+  box-shadow: none;
+  animation: none;
 }
 
 @keyframes talk-news {
